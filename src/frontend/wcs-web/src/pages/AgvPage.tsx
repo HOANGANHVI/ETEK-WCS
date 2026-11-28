@@ -1,5 +1,8 @@
+import { CreateTaskDialog } from './TaskDialogs'
+import { Link } from 'react-router-dom'
+import { Button } from '../components/ui'
 import { AmrMapPanel } from '../components/AmrMapPanel'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { api } from '../api/client'
 import { AgvCard } from '../components/AgvCard'
 import { FleetPanel } from '../components/FleetPanel'
@@ -20,6 +23,9 @@ const WORK_EVENTS = ['TaskCreated', 'TaskStateChanged', 'OrderChanged', 'RcsMess
 export function AgvPage() {
   const t = useT()
   const now = useClock(5000).getTime()
+  // CR-072
+  const [creating, setCreating] = useState(false)
+  const [createdNote, setCreatedNote] = useState<string | null>(null)
   const agvs = useApi(useCallback(() => api.agvs(), []), [...EVENTS])
   const fleet = useFleet()
   // CR-028 / CR-031: when the RCS chooses the AMR, or the list comes from the REAL RCS, there is ONE fleet list from the RCS: no AGV1 / AGV2 cards and no per-AGV history
@@ -49,7 +55,11 @@ export function AgvPage() {
     <>
       <PageHeader
         title={t('agv.pageTitle')}
+        actions={<Button variant="primary" onClick={() => { setCreatedNote(null); setCreating(true) }}>{t('tasks.create')}</Button>}
       />
+      {createdNote && <div className="notice notice-ok" role="status">{createdNote} <Link to="/tasks">{t('agv.taskOpenList')}</Link></div>}
+      {creating && <CreateTaskDialog onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setCreatedNote(t('agv.taskCreated')); tasks.reload(); work.reload() }}
+        onOrderCreated={() => { setCreating(false); setCreatedNote(t('agv.taskCreated')); work.reload() }} />}
       {!managed && (
         <Panel title={t('agv.sumTitle')} subtitle={t('agv.sumSub', { n: agvs.data?.length ?? 0 })} className="mb">
           <StackedSummary items={summary} ariaLabel={t('agv.sumTitle')} emptyTitle={t('agv.sumEmpty')} />
