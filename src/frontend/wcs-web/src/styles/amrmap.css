@@ -21,8 +21,16 @@
 .amr-map-hit { cursor: pointer; }
 .amr-map-target { fill: transparent; }
 .amr-map-hit.named .amr-map-point { fill: var(--amber); opacity: 1; }
-.amr-map-ring { fill: none; stroke: var(--bad); stroke-width: 3px; vector-effect: non-scaling-stroke; }
-.amr-map-hit:focus-visible .amr-map-target { stroke: var(--navy-500); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+/* CR-072: a small see-through disc marks the chosen point; the browser's own focus outline (a thick dark circle on SVG) is replaced by it */
+.amr-map-ring { fill: rgba(37, 99, 235, .18); stroke: rgba(37, 99, 235, .7); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.amr-map-hit:focus, .amr-map-hit:focus-visible, .amr-map-robot:focus, .amr-map-robot:focus-visible, .sim-robot:focus, .sim-robot:focus-visible { outline: none; }
+.amr-map-hit:focus-visible .amr-map-target { fill: rgba(37, 99, 235, .12); stroke: rgba(37, 99, 235, .6); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.sim-robot:focus-visible .amr-body { stroke: var(--amber); stroke-width: 4px; }
+.amr-map-robot text, .sim-robot text, .sim-halo { pointer-events: none; }   /* a name never hides the point under it */
+.point-racks { margin: 10px 0; }
+.point-racks li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); list-style: none; }
+.point-racks ul { margin: 0 0 8px; padding: 0; }
+.point-racks .btn-row { flex-wrap: nowrap; }
 .amr-map-name { fill: var(--heading); font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; vector-effect: non-scaling-stroke; pointer-events: none; }
 .amr-map-dot.named { background: var(--amber); }
 

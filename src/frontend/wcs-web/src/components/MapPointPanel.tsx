@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
 import { Link } from 'react-router-dom'
 import type { MapDataRow, MapPoint, MapPointNote } from '../api/rcsMapTypes'
@@ -11,8 +11,8 @@ import { Field } from '../pages/config/FormKit'
 import { Button, Pill } from './ui'
 
 /** CR-066: one point of the map: what the file says, and the name and WCS location WCS adds. An Admin edits; everyone reads. */
-export function MapPointPanel({ point, note, notes, mapSha256, row = null, dataRows = [], mapping = null, conflicts = [], canEdit, onSaved, onClose }: {
-  point: MapPoint; note: MapPointNote | null; notes: MapPointNote[]; mapSha256: string; row?: MapDataRow | null; dataRows?: MapDataRow[]; mapping?: PointMapping | null; conflicts?: MapDataRow[]; canEdit: boolean; onSaved: () => void; onClose: () => void
+export function MapPointPanel({ point, note, notes, mapSha256, row = null, dataRows = [], mapping = null, conflicts = [], extra = null, canEdit, onSaved, onClose }: {
+  point: MapPoint; note: MapPointNote | null; notes: MapPointNote[]; mapSha256: string; row?: MapDataRow | null; dataRows?: MapDataRow[]; mapping?: PointMapping | null; conflicts?: MapDataRow[]; extra?: ReactNode; canEdit: boolean; onSaved: () => void; onClose: () => void
 }) {
   const t = useT()
   const locations = useApi(useCallback(() => api.locations(), []), ['InventoryChanged'])
@@ -47,6 +47,7 @@ export function MapPointPanel({ point, note, notes, mapSha256, row = null, dataR
         {point.storageType && <><dt>{'StorageType'}</dt><dd className="mono">{point.storageType}</dd></>}
         {!canEdit && <><dt>{t('agv.pointName')}</dt><dd>{note?.name ?? '–'}</dd><dt>{t('agv.pointLocation')}</dt><dd>{note?.locationCode ?? '–'}</dd></>}
       </dl>
+      {extra}
       {row && (
         <section className="map-excel" data-section="excel">
           <h4>{t('agv.pointExcelTitle')}</h4>

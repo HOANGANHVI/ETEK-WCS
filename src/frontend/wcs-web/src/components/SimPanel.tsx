@@ -38,7 +38,6 @@ export function SimPanel({ live, isAdmin, selected, onSelect, onChanged }: { liv
             {!live.active && <Button size="sm" variant="primary" onClick={() => void run(() => api.amrConfig(true, speed))}>{t('agv.simStart')}</Button>}
             {live.active && <Button size="sm" variant="primary" onClick={() => void run(() => api.amrPause(!live.paused))}>{t(live.paused ? 'agv.simResume' : 'agv.simPause')}</Button>}
             {live.active && <Button size="sm" variant="danger" onClick={() => { if (open.length === 0 || window.confirm(t('agv.simStopConfirm', { n: open.length }))) void run(() => api.amrConfig(false, live.speedMultiplier)) }}>{t('agv.simStop')}</Button>}
-            <Link to="/tasks">{t('agv.simNewTask')}</Link>
           </>
         )}
       </div>

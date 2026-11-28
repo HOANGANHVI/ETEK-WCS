@@ -7,6 +7,8 @@ import { boundsOf, drawY, isLive, mapCodesOf, placeAmr, nearestDistances, pointL
 import { api } from '../api/client'
 import { describeError } from '../i18n/vi'
 import { MapPointPanel } from './MapPointPanel'
+import { PointRacks } from './PointRacks'
+import { Link } from 'react-router-dom'
 import { AmrIcon, RackIcon, Racks, Routes } from './SimLayer'
 import { SimMover } from './SimMover'
 import { useTrail } from '../hooks/useTrail'
@@ -67,7 +69,7 @@ function Roads({ map, bounds, upp, showNames, selected, onSelect }: { map: RcsMa
           <g key={p.id} className={`amr-map-hit${n ? ' named' : ''}${odd.has(p.id) ? ` no-data ${odd.get(p.id)?.toLowerCase()}` : ''}${kind ? ` kind-${kind}` : ''}${p.id === selected ? ' selected' : ''}`} data-point={p.id} role="button" tabIndex={0} aria-label={`#${p.id}${text ? ` ${text}` : ''}`}
             onClick={() => onSelect(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id) } }}>
             <circle cx={p.x} cy={y} r={Math.min(Math.max(r, 9 * upp), half * 0.95)} className="amr-map-target" />
-            {p.id === selected && <circle cx={p.x} cy={y} r={Math.max(r * 2, 11 * upp)} className="amr-map-ring" />}
+            {p.id === selected && <circle cx={p.x} cy={y} r={Math.max(r * 1.6, 9 * upp)} className="amr-map-ring" />}
             <circle cx={p.x} cy={y} r={big || odd.has(p.id) ? Math.max(r * 1.5, 4.5 * upp) : Math.min(r, half * 0.95)} className="amr-map-point" />
             <title>{`#${p.id} (${p.x}, ${p.y})${text ? ` · ${text}` : ''}`}</title>
           </g>
@@ -158,7 +160,10 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
   const placed = fleet.amrs.filter((a) => !simCodes.has(a.robotCode)).map((a) => placeAmr(map, bounds, a))
   const drawn = placed.filter((p): p is Extract<Placement, { kind: 'drawn' }> => p.kind === 'drawn')
   const missed = placed.filter((p) => p.kind !== 'drawn')
-  const sel = fleet.amrs.find((a) => a.robotCode === selected) ?? null
+  // CR-072: a simulated AMR is described by the simulator, any other one by the fleet data
+  const simSel = sim?.robots.find((r) => r.robotCode === selected) ?? null
+  const simSelRun = simSel ? simRuns.find((r) => r.robotCode === simSel.robotCode) ?? sim?.runs.find((r) => r.robotCode === simSel.robotCode) ?? null : null
+  const sel = simSel ? null : fleet.amrs.find((a) => a.robotCode === selected) ?? null
   const chosen = map.geometry.points.find((p) => p.id === point) ?? null
   const dataRows = useMemo(() => rowsByPoint(map.geometry.mapData), [map])
   const kinds = useMemo(() => {
@@ -223,8 +228,8 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
               <SimMover key={r.robotCode} path={toDraw(run?.path ?? [])} travelled={(run?.travelled ?? 0) / map.info.mmPerUnit} at={[x, y]} time={run?.at ?? sim.time ?? 0} heading={rotate} upp={upp} body={<AmrIcon rotate={0} />}
                 className={`sim-robot state-${state}${sim.paused ? ' paused' : ''}${run && run.requestCode === selectedRun ? ' selected' : ''}`} data-amr={r.robotCode} data-state={state} data-x={r.x} data-y={r.y}
                 data-carrying={run?.carrying ? 'yes' : 'no'} role="button" tabIndex={0} aria-label={r.robotCode}
-                onClick={() => { const any = run ?? sim.runs.find((z) => z.robotCode === r.robotCode); if (any) onSimSelect(any.requestCode); setPoint(null); setSelected(null) }}
-                onKeyDown={(e) => { if (e.key === 'Enter' && run) onSimSelect(run.requestCode) }}>
+                onClick={() => { const any = run ?? sim.runs.find((z) => z.robotCode === r.robotCode); if (any) onSimSelect(any.requestCode); pickAmr(r.robotCode) }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (run) onSimSelect(run.requestCode); pickAmr(r.robotCode) } }}>
                 <circle className="sim-halo" r={20} />
                 {run?.carrying && run.phase !== 'Dropping' && <g className="sim-carried"><RackIcon full={rackFull} /></g>}
                 {run?.phase === 'Picking' && <g className="sim-lift"><RackIcon full={rackFull} /></g>}
@@ -235,11 +240,33 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
             )
           })}
         </svg>
-        {chosen && <MapPointPanel key={`${chosen.id}-${map.info.sha256}-${map.info.importedAt}`} point={chosen} note={(map.points ?? []).find((n) => n.pointId === chosen.id && n.current) ?? null} notes={map.points ?? []}
+        {chosen && <MapPointPanel extra={<PointRacks map={map} pointId={chosen.id} canEdit={canEdit} />} key={`${chosen.id}-${map.info.sha256}-${map.info.importedAt}`} point={chosen} note={(map.points ?? []).find((n) => n.pointId === chosen.id && n.current) ?? null} notes={map.points ?? []}
           mapSha256={map.info.sha256} mapping={map.geometry.mapData ? pointMapping(map.geometry.mapData, chosen.id) : null}
           conflicts={(map.geometry.mapData?.rows ?? []).filter((r) => r.conflictPointId === chosen.id)} row={dataRows.get(chosen.id) ?? null} dataRows={map.geometry.mapData?.rows ?? []} canEdit={canEdit} onSaved={onChanged} onClose={() => setPoint(null)} />}
+        {simSel && (
+          <aside className="amr-map-detail" data-amr-detail={simSel.robotCode}>
+            <div className="amr-map-detail-head"><strong className="mono">{simSel.robotCode}</strong>
+              <Pill tone="warn">{t('agv.amrSimulated')}</Pill>
+              <button type="button" className="modal-x" aria-label={t('common.close')} onClick={() => setSelected(null)}>×</button></div>
+            <dl className="kv2">
+              <dt>{t('agv.mapActivity')}</dt><dd>{simSelRun ? t(`agv.simAction_${simSelRun.action}` as MsgKey) : t('agv.simState_idle')}{simSelRun?.stalled ? ` · ${t('agv.simStalled')}` : ''}</dd>
+              <dt>{t('agv.fleetColPos')}</dt><dd className="mono">{simSel.x}, {simSel.y} mm</dd>
+              <dt>{t('agv.fleetColDir')}</dt><dd>{simSel.dir ?? '–'}°</dd>
+              <dt>{t('agv.mapBattery')}</dt><dd>{simSel.battery} %</dd>
+              <dt>{t('agv.cardMap')}</dt><dd className="mono">{sim?.mapCode ?? '–'}</dd>
+              <dt>{t('agv.simOrder')}</dt><dd className="mono">{simSelRun ? simSelRun.orderId ? <Link to={`/routing?order=${simSelRun.orderId}`}>{simSelRun.order}</Link> : simSelRun.order : '–'}</dd>
+              {simSelRun && <>
+                <dt>{t('agv.simPick')}</dt><dd>{simSelRun.pick ?? '–'}</dd>
+                <dt>{t('agv.simDrop')}</dt><dd>{simSelRun.drop ?? '–'}</dd>
+                <dt>{t('agv.simRack')}</dt><dd className="mono">{simSelRun.rackId ?? '–'}{simSelRun.carrying ? ` · ${t('agv.simOnAmr')}` : ''}</dd>
+                <dt>{t('agv.simProgress')}</dt><dd className="num">{Math.round(simSelRun.progress)}%</dd>
+              </>}
+            </dl>
+            {simSelRun?.failure && <div className="notice notice-bad" role="alert">{simSelRun.failure}</div>}
+          </aside>
+        )}
         {sel && (
-          <aside className="amr-map-detail">
+          <aside className="amr-map-detail" data-amr-detail={sel.robotCode}>
             <div className="amr-map-detail-head"><strong className="mono">{sel.robotCode}</strong>
               <Pill tone={isLive(sel, fleet, loadFailed) ? 'ok' : 'muted'}>{isLive(sel, fleet, loadFailed) ? t('agv.mapLive') : t('agv.mapLost')}</Pill>
               <button type="button" className="modal-x" aria-label={t('common.close')} onClick={() => setSelected(null)}>×</button></div>

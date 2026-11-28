@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-072 Actions on AGV monitoring (2026-11-28) – branch feature/cr-072-map-actions, NOT MERGED
+
+- Soft highlight of a map point, information of a simulated AMR, racks of a point managed there, task creation on the page. Frontend only.
+
 ## CR-071 Even movement of the simulated AMR (2026-11-28) – MERGED into main (30756d8)
 
 - The map draws the simulated AMR by the simulation clock, at an even speed; the simulator uses the time that really passed.
