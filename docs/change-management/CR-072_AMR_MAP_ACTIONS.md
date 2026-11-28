@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED, IMPLEMENTED – nhánh feature/cr-072-map-actions, CHƯA MERGE` |
+| **Trạng thái** | `APPROVED, IMPLEMENTED – đã MERGE vào main (de81b08)` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-28 (bốn nội dung cần sửa) |
 | **Migration** | Không |
 

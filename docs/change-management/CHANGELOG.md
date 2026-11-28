@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-072 Actions on AGV monitoring (2026-11-28) – branch feature/cr-072-map-actions, NOT MERGED
+## CR-072 Actions on AGV monitoring (2026-11-28) – MERGED into main (de81b08)
 
 - Soft highlight of a map point, information of a simulated AMR, racks of a point managed there, task creation on the page. Frontend only.
 
