@@ -91,6 +91,16 @@ export function approachOffset(current: number | null, wanted: number, frameMs: 
   return current + Math.max(-most, Math.min(most, wanted - current))
 }
 
+/**
+ * CR-074: the heading of the body after one frame. While there is still way to draw, it follows the road; once the AMR stands, it turns to the heading the simulator reports,
+ * so it can never stay at the angle where a turn was interrupted (frames skipped, arrival right after a corner).
+ */
+export function bodyAngle(angle: number, line: Point[], done: number, zoom: number, reported: number, frameMs: number): number {
+  const standing = lengthOf(line) - done <= Math.min(2 * zoom, 0.05)
+  const wanted = standing ? reported : headingAt(line, done, 7 * zoom)
+  return wanted === null ? angle : turnTowards(angle, wanted, frameMs * 0.9)
+}
+
 /** One step towards a heading by the shorter way round. */
 export function turnTowards(current: number, wanted: number, most: number): number {
   const delta = ((((wanted - current) % 360) + 540) % 360) - 180
