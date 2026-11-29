@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED, IMPLEMENTED – nhánh feature/cr-073-rack-exchange, CHƯA MERGE` |
+| **Trạng thái** | `APPROVED, IMPLEMENTED – đã MERGE vào main (3328978)` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-28 (yêu cầu và bốn quyết định) |
 | **Migration** | `AddExchangeGroups` |
 
