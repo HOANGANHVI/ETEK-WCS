@@ -117,6 +117,8 @@ public interface IRoutingRepository
     Task<IReadOnlyList<PlcStation>> ListLinkedPortsAsync(CancellationToken ct = default);
     /// <summary>CR-040: the PLC → WCS points of a station, as the IO configuration declares them (read only).</summary>
     Task<IReadOnlyList<StationIoPoint>> ListPlcInputPointsAsync(string stationId, CancellationToken ct = default);
+    /// <summary>CR-077: every IO point of a station (both directions), as the IO configuration declares them (read only).</summary>
+    Task<IReadOnlyList<StationIoPoint>> ListStationPointsAsync(string stationId, CancellationToken ct = default);
     /// <summary>CR-040: the request key of an open transport order that uses the rack (null = none).</summary>
     Task<string?> FindOrderOwningRackAsync(Guid rackId, CancellationToken ct = default);
 }

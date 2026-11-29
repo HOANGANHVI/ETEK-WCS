@@ -51,7 +51,7 @@ public sealed record AmrSimulationView(bool Enabled, double SpeedMultiplier, boo
 /// CR-069: with an imported RCS map the AMRs drive along its connections between the points of the locations (no point or no route = the run fails, nothing moves across the map);
 /// without a map positions and distances stay synthetic.
 /// </summary>
-public sealed class AmrExecutionSimulator
+public sealed class AmrExecutionSimulator : IAmrSimulationStatus
 {
     private const double SpeedMmPerSecond = 1000, PortRadius = 1500, HandlingSeconds = 2, RetrySeconds = 2, Spacing = 5000;
     private const double MapPortRadius = 700, OnPoint = 300;   // CR-069: on a map a station is left beyond 0.7 m; an AMR within 0.3 m of a point stands on it
@@ -70,11 +70,14 @@ public sealed class AmrExecutionSimulator
         public readonly List<string> Events = [];
         // CR-069: the route being driven, and what the monitor shows about the work
         public List<(double X, double Y)>? Path; public double Along, At; public List<(double X, double Y)> Next = [];
+        // CR-077: the PLC handshake of an order created from a simulated signal
+        public string? PlcWait; public bool HandedOver, PutDown, LeftStation;
         public Guid? OrderId; public string? ProcessCode, StepKey, RackCode, RackKind; public int? LegSequence; public DateTimeOffset? CreatedAt, PickedAt, DroppedAt;
     }
 
     private readonly IServiceScopeFactory _scopes;
     private readonly RcsSimulator _rcs;
+    private readonly PlcHandshakeState _handshakes;   // CR-077
     private readonly IClock _clock;
     private readonly bool _realDispatch;
     private readonly ILogger<AmrExecutionSimulator> _logger;
@@ -95,8 +98,9 @@ public sealed class AmrExecutionSimulator
     private double _time;   // CR-071: milliseconds simulated
     private int _mapAge;
 
-    public AmrExecutionSimulator(IServiceScopeFactory scopes, RcsSimulator rcs, IClock clock, IOptions<AmrSimulationOptions> options, IOptions<RealDispatchOptions> real, ILogger<AmrExecutionSimulator> logger)
+    public AmrExecutionSimulator(IServiceScopeFactory scopes, RcsSimulator rcs, IClock clock, IOptions<AmrSimulationOptions> options, IOptions<RealDispatchOptions> real, ILogger<AmrExecutionSimulator> logger, PlcHandshakeState handshakes)
     {
+        _handshakes = handshakes;
         _scopes = scopes; _rcs = rcs; _clock = clock; _realDispatch = real.Value.Enabled; _logger = logger;
         _rcs.CreateInterceptor = InterceptTaskCreate;
         if (options.Value.Enabled && !_realDispatch) Configure(true, options.Value.SpeedMultiplier);
@@ -119,7 +123,7 @@ public sealed class AmrExecutionSimulator
             }
             else
             {   // switching off forgets the runs: nothing in WCS is changed; legs and tasks stay as they are and can be handled by hand
-                _runs.Clear(); _faults.Clear(); foreach (var r in _robots.Values) r.Run = null; _connected = true; _rcs.Unreachable = false; Paused = false; _mapAge = 0;
+                _runs.Clear(); _faults.Clear(); _handshakes.Clear(); foreach (var r in _robots.Values) r.Run = null; _connected = true; _rcs.Unreachable = false; Paused = false; _mapAge = 0;
             }
             Publish();
         }
@@ -146,12 +150,12 @@ public sealed class AmrExecutionSimulator
             var done = _runs.Values.Where(r => r.Phase is AmrRunPhase.Completed or AmrRunPhase.Cancelled).Reverse().Take(10);
             return new(true, Paused, SpeedMultiplier, _connected, _map?.MapId, _map?.MapCode, Robots(),
                 open.Concat(done).Select(r => new AmrLiveRun(r.RequestCode, r.IsTask ? "Task" : "Leg", r.OrderId, r.Parent, r.ProcessCode, r.LegSequence, r.StepKey, r.Robot?.Code ?? r.RequestedRobot, r.RackCode, r.RackKind,
-                    r.Picked && !r.Dropped, r.Source, r.Destination, r.Phase.ToString(), ActionOf(r), r.Stalled, r.Failure, ProgressOf(r), Line(r.Path), Math.Round(r.Along), Line(r.Next),
+                    (r.Picked || r.HandedOver) && !(r.Dropped || r.PutDown), r.Source, r.Destination, r.Phase.ToString(), ActionOf(r), r.Stalled, r.Failure, ProgressOf(r), Line(r.Path), Math.Round(r.Along), Line(r.Next),
                     r.CreatedAt, r.PickedAt, r.DroppedAt, r.Path is null ? _time : r.At)).ToList(), _time);
         }
     }
 
-    private static string ActionOf(Run r) => r.Phase switch
+    private static string ActionOf(Run r) => r.PlcWait is not null ? "WaitingPlc" : r.Phase switch
     {
         AmrRunPhase.Queued => "Queued", AmrRunPhase.ToSource => "MovingToPick", AmrRunPhase.Picking => "Picking", AmrRunPhase.WaitingForTrigger => "Waiting", AmrRunPhase.ToDestination => "MovingToDrop",
         AmrRunPhase.Dropping => "Dropping", AmrRunPhase.Leaving => "Leaving", AmrRunPhase.Completed => "Completed", AmrRunPhase.Failed => "Failed", _ => "Cancelled",
@@ -368,9 +372,12 @@ public sealed class AmrExecutionSimulator
                 if (await TravelAsync(run, run.Source, seconds, sp, ct)) { run.Phase = AmrRunPhase.Picking; run.Handling = 0; Note(run, $"at {run.Source}: pick trigger"); }
                 break;
             case AmrRunPhase.Picking:
-                if ((run.Handling += seconds) < HandlingSeconds) break;
+                var pickGate = await PlcGateAsync(run, drop: false, seconds, sp, ct);
+                if (pickGate == PlcGate.Hold) break;
+                if (pickGate == PlcGate.None && (run.Handling += seconds) < HandlingSeconds) break;
                 if (Take(AmrFault.PickFailure)) { await FailAsync(run, "PICK_FAILED", sp, ct); break; }
                 if (!await ReportAsync(run, drop: false, sp, ct)) break;
+                if (pickGate == PlcGate.Passed) sp.GetRequiredService<PlcSignalHandshake>().Close(run.EntityId, false);
                 run.Picked = true; run.SourceExitPending = !run.IsTask; run.TravelTotal = 0; run.Path = null; run.Along = 0; run.Next = [];
                 run.Phase = run.Destination is null ? AmrRunPhase.WaitingForTrigger : AmrRunPhase.ToDestination;
                 break;
@@ -379,7 +386,8 @@ public sealed class AmrExecutionSimulator
                 // the AMR waits outside the port it picked at, so that port is released
                 if (run.SourceExitPending)
                 {
-                    if (_map is not null) { if (!await LeaveOnMapAsync(run, run.Source!, seconds, sp, ct)) break; }
+                    if (run.LeftStation) { }   // CR-077: the AMR already stands outside
+                    else if (_map is not null) { if (!await LeaveOnMapAsync(run, run.Source!, seconds, sp, ct)) break; }
                     else { var src = Place(run.Source); Move(run.Robot!, (src.X, src.Y + PortRadius * 2), seconds); }
                     await ExitIfOutsideAsync(run, run.Source!, sp, ct);
                 }
@@ -389,23 +397,64 @@ public sealed class AmrExecutionSimulator
                 var arrived = await TravelAsync(run, run.Destination, seconds, sp, ct);
                 if (run.Phase == AmrRunPhase.Failed) break;
                 if (run.SourceExitPending) await ExitIfOutsideAsync(run, run.Source!, sp, ct);
-                if (arrived) { run.Phase = AmrRunPhase.Dropping; run.Handling = 0; Note(run, $"at {run.Destination}: drop trigger"); }
+                if (arrived) { run.Phase = AmrRunPhase.Dropping; run.Handling = 0; run.LeftStation = false; Note(run, $"at {run.Destination}: drop trigger"); }
                 break;
             case AmrRunPhase.Dropping:
-                if ((run.Handling += seconds) < HandlingSeconds) break;
+                var dropGate = await PlcGateAsync(run, drop: true, seconds, sp, ct);
+                if (dropGate == PlcGate.Hold) break;
+                if (dropGate == PlcGate.None && (run.Handling += seconds) < HandlingSeconds) break;
                 if (Take(AmrFault.DropFailure)) { await FailAsync(run, "DROP_FAILED", sp, ct); break; }
                 if (!await ReportAsync(run, drop: true, sp, ct)) break;
+                if (dropGate == PlcGate.Passed) sp.GetRequiredService<PlcSignalHandshake>().Close(run.EntityId, true);
                 run.Dropped = true; run.DestinationExitPending = !run.IsTask; run.Phase = AmrRunPhase.Leaving; run.Path = null; run.Along = 0;
                 break;
             case AmrRunPhase.Leaving:
                 // the AMR stays in the destination port after the drop: nothing releases the port until it really leaves
                 if (Take(AmrFault.ExitStall)) { run.Stalled = true; Note(run, $"stalled in the port of {run.Destination} (not leaving)"); break; }
-                if (_map is not null) { if (!await LeaveOnMapAsync(run, run.Destination!, seconds, sp, ct)) break; }
+                if (run.LeftStation) { }
+                else if (_map is not null) { if (!await LeaveOnMapAsync(run, run.Destination!, seconds, sp, ct)) break; }
                 else { var dest = Place(run.Destination); Move(run.Robot!, (dest.X, dest.Y - PortRadius * 2), seconds); }
                 if (run.SourceExitPending) await ExitIfOutsideAsync(run, run.Source!, sp, ct);
                 if (run.DestinationExitPending) await ExitIfOutsideAsync(run, run.Destination!, sp, ct);
                 if (!run.DestinationExitPending && !run.SourceExitPending) { Finish(run, AmrRunPhase.Completed, "completed"); _rcs.SetStatus(run.RequestCode, RcsTaskStatus.Completed); }
                 break;
+        }
+    }
+
+    private enum PlcGate { None, Hold, Passed }
+
+    /// <summary>
+    /// CR-077: at a PLC station an order created from a simulated signal goes on only as far as the PLC signals allow: wait for ready, transfer, drive out, wait for "mission completed".
+    /// None = no handshake here (another kind of order, or a position without a PLC port). Passed = WCS may record the pick or drop now.
+    /// </summary>
+    private async Task<PlcGate> PlcGateAsync(Run run, bool drop, double seconds, IServiceProvider sp, CancellationToken ct)
+    {
+        if (run.IsTask || run.OrderId is not { } order || !PlcSignalHandshake.Applies(run.Parent)) return PlcGate.None;
+        var handshake = sp.GetRequiredService<PlcSignalHandshake>();
+        if ((drop ? run.DroppedAt : run.PickedAt) is not null) { run.PlcWait = null; return PlcGate.Passed; }   // confirmed by an operator meanwhile
+        var location = (drop ? run.Destination : run.Source)!;
+        var session = await handshake.ArriveAsync(run.EntityId, order, run.Parent, location, drop, ct);
+        if (session is null) return PlcGate.None;
+        switch (session.Stage)
+        {
+            case HandshakeStage.StationBusy or HandshakeStage.WaitingReady:
+                run.PlcWait = PlcSignalNames.Ready; run.Handling = 0; run.LeftStation = false; return PlcGate.Hold;
+            case HandshakeStage.Transferring:
+                run.PlcWait = null;
+                if ((run.Handling += seconds) < HandlingSeconds) return PlcGate.Hold;
+                if (drop) run.PutDown = true; else run.HandedOver = true;
+                run.Path = null; run.Along = 0; handshake.Transferred(run.EntityId, drop); Note(run, $"{(drop ? "rack put down" : "rack lifted")} at {location}: driving out");
+                return PlcGate.Hold;
+            case HandshakeStage.Leaving:
+                if (_map is not null) { if (!await LeaveOnMapAsync(run, location, seconds, sp, ct)) return PlcGate.Hold; }
+                else { var p = Place(location); Move(run.Robot!, (p.X, p.Y + (drop ? -2 : 2) * PortRadius), seconds); }
+                var at = Place(location);
+                if (Math.Sqrt(Math.Pow(at.X - run.Robot!.X, 2) + Math.Pow(at.Y - run.Robot.Y, 2)) <= (_map is null ? PortRadius : MapPortRadius)) return PlcGate.Hold;
+                run.LeftStation = true; await handshake.LeftAsync(run.EntityId, drop, ct); run.PlcWait = PlcSignalNames.MissionCompleted; return PlcGate.Hold;
+            case HandshakeStage.WaitingCompleted or HandshakeStage.Failed:
+                run.PlcWait = PlcSignalNames.MissionCompleted; return PlcGate.Hold;
+            default:
+                run.PlcWait = null; return PlcGate.Passed;
         }
     }
 
@@ -497,7 +546,7 @@ public sealed class AmrExecutionSimulator
             }
             return (ok, order?.RequestKey ?? run.Parent, leg?.DestinationLocationCode ?? run.Destination);
         }, ct);
-        if (!open) { Finish(run, AmrRunPhase.Cancelled, "the work is closed in WCS"); return false; }
+        if (!open) { if (!run.IsTask) sp.GetRequiredService<PlcSignalHandshake>().Forget(run.EntityId); Finish(run, AmrRunPhase.Cancelled, "the work is closed in WCS"); return false; }
         run.Parent = parent;
         // the destination of a running AMR comes from the trigger only (a lost one is repeated on request, see RecoverAsync)
         if (!run.IsTask && run.Destination is null && run.Phase == AmrRunPhase.Queued) run.Destination = dest;

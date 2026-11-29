@@ -9,7 +9,7 @@ import { setDemoSessionRole } from '../demo/session'
 import { ApiRequestError } from './errors'
 import type { AuditFilter, AuditRow, Me, Profile, Role, UserRow } from './authTypes'
 import type { LogDetail, LogFilter, LogPage, LogStats } from './logTypes'
-import type { AmrFault, AmrLive, AmrSimulation, SimFlow, SimStartResult, SimStation, SimStatus } from './simTypes'
+import type { AmrFault, AmrLive, AmrSimulation, SimFlow, SimStartResult, SimStation, SimMonitor, SimStatus } from './simTypes'
 import type { ExecMode, ExecutionModeView, LegacyAdoptionResult, ModeReadiness, ModeTransitionBody, ModeTransitionResult, ModeTransitionView, RcsMessageDetail, RcsMessageSummary } from './modeTypes'
 import type { DiagExportBody, DiagExportJob, DiagExportOptions } from './diagTypes'
 import type { AddressIssue, BulkApprovalPreview, BulkApprovalResult, HandshakeState, IoMapInfo, IoPointConfig, IoPointState, MonitorList, PlcConnection, PlcLogRow, PlcOverview, ProbeResultView, ReadNowResult, SavePlcConnectionBody, StationSnapshot, TestWriteResult } from './plcTypes'
@@ -339,6 +339,7 @@ const realApi = {
   amrRecover: (requestCode: string) => request<AmrSimulation>(`/api/simulator/amr/runs/${encodeURIComponent(requestCode)}/recover`, { method: 'POST' }),
   simStatus: () => request<SimStatus>('/api/plc-simulation/status'),
   simActivate: (confirmed: boolean) => request<SimStatus>('/api/plc-simulation/activate', { method: 'POST', body: JSON.stringify({ confirmed }) }),
+  simMonitor: () => request<SimMonitor>('/api/plc-simulation/monitor'),
   simStations: () => request<SimStation[]>('/api/plc-simulation/stations'),
   simSetSignal: (stationId: string, signal: string, value: string) =>
     request<SimStation>(`/api/plc-simulation/stations/${encodeURIComponent(stationId)}/signals/${encodeURIComponent(signal)}`, { method: 'PUT', body: JSON.stringify({ value }) }),

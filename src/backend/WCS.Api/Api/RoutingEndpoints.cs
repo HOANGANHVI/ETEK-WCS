@@ -126,8 +126,9 @@ public static class RoutingEndpoints
         sim.MapPost("activate", async (HttpContext c, SimActivateRequest r, PlcSimulationService s) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_ACTIVATE", "PlcSimulation", null, null, () => Task.FromResult(s.Activate(c.Actor().Username, r.Confirmed)), x => new { x.Active })));
         sim.MapGet("stations", async (HttpContext c, PlcSimulationService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListStationsAsync(ct)));
+        sim.MapGet("monitor", async (HttpContext c, PlcSimulationService s, CancellationToken ct) => ApiResults.Ok(c, await s.MonitorAsync(ct)));   // CR-077
         sim.MapPut("stations/{stationId}/signals/{signal}", async (HttpContext c, string stationId, string signal, SimSignalRequest r, PlcSimulationService s, CancellationToken ct) =>
-            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_SIGNAL", "PlcSimulation", $"{stationId}.{signal}", null, () => s.SetSignalAsync(stationId, signal, r.Value, ct), x => new { r.Value })));
+            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_SIGNAL", "PlcSimulation", $"{stationId}.{signal}", null, () => s.SetSignalAsync(stationId, signal, r.Value, ct), x => new { r.Value, result = x.Received?.Result, code = x.Received?.Code })));
         sim.MapPost("stations/{stationId}/evaluate", async (HttpContext c, string stationId, SimEvaluateRequest r, PlcSimulationService s, CancellationToken ct) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_EVALUATE", "PlcSimulation", stationId, null, () => s.EvaluateStationAsync(stationId, r.SafetyAcknowledged, ct), x => new { x.Outcome, x.Code, x.RequestId })));
         sim.MapPost("stations/{stationId}/reset", async (HttpContext c, string stationId, PlcSimulationService s, CancellationToken ct) =>

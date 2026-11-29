@@ -262,3 +262,67 @@ Hệ quả: process (kể cả PH2-04) có thể **Published** khi qua Publicati
 | §9 | Thêm OQ-53, OQ-54, OQ-55 | — |
 | §14 | **Mới:** điều kiện PLC/Station thuộc Readiness Gate; Scope không suy từ PLC | D-11, D-13 |
 | §1–§8, §10–§13 | **Không đổi** (không địa chỉ mới, không chọn baseline workbook, `AGV_TranferCompleted` vẫn THIẾU địa chỉ) | — |
+
+## 16. Mô phỏng PLC theo từng tín hiệu (CR-077, chỉ Simulator)
+
+> Chỉ áp dụng cho Simulator. **Chưa** được kỹ sư PLC xác nhận; không đọc, không ghi PLC thật. Xử lý tín hiệu PLC thật vẫn bị từ chối (`PLC_TRIGGER_NOT_APPROVED`).
+
+Màn hình **Mô phỏng PLC**: bật mô phỏng PLC, bật mô phỏng AMR, chọn trạm, gửi từng giá trị. Mỗi giá trị được xử lý ngay. Trạm do người dùng chọn; IO Map không có tín hiệu mã vị trí.
+
+### 16.1 Tín hiệu mỗi trạm (IO Map 22/11/2026)
+
+| Tín hiệu | Chiều | Kiểu | Giá trị | Trong Simulator |
+|---|---|---|---|---|
+| `PLC_MissionRequest` | PLC → WCS | INT | 0 tắt, 1 Pick, 2 Drop, 10 lỗi | Người dùng gửi |
+| `PLC_ReaddyTranfer` | PLC → WCS | INT | 0, 1 Pick, 2 Drop, 10 lỗi | Người dùng gửi |
+| `PLC_MissionCompleted` | PLC → WCS | INT | 0, 1 thất bại, 2 thành công | Người dùng gửi |
+| `AGV_RequestTranfer` | WCS → PLC | INT (chung thanh ghi) | 1 Pick, 4 Drop | Chỉ hiển thị |
+| `AGV_TranferCompleted` | WCS → PLC | INT (chung thanh ghi) | 3 Pick, **6** Drop | Chỉ hiển thị |
+| `Mission_Feedback` | WCS → PLC | INT | chưa xác định (PLC-OQ-06) | Hiển thị "chưa xác định", không ghi giá trị |
+
+`HeartBit` và tín hiệu dự phòng (cấp PLC) không thuộc mô phỏng này.
+
+### 16.2 Trình tự handshake
+
+Mỗi chặng handshake tại **cả trạm lấy và trạm thả** có cổng PLC (buffer / QC thủ công không có PLC thì không chờ).
+
+| Bước | Pick (trạm lấy) | Drop (trạm thả) | AMR |
+|---|---|---|---|
+| 1 | `PLC_MissionRequest = 1` (yêu cầu lấy) hoặc `= 2` (yêu cầu cấp) tại **trạm yêu cầu** | – | – |
+| 3 | WCS: `AGV_RequestTranfer = 1` | WCS: `= 4` | đến vị trí trạm, chờ |
+| 4 | chờ `PLC_ReaddyTranfer = 1` | chờ `= 2` | đứng chờ |
+| – | chuyển rack, rời trạm | chuyển rack, rời trạm | di chuyển ra |
+| 5 | WCS: `AGV_TranferCompleted = 3` | WCS: `= 6` | ngoài trạm |
+| 6 | chờ `PLC_MissionCompleted = 2` | chờ `= 2` | đứng chờ |
+| – | WCS ghi nhận Pick (rack InTransit), thanh ghi về 0 | WCS ghi nhận Drop (rack tại đích), thanh ghi về 0 | đi tiếp |
+
+Bước 2 (`Mission_Feedback`) chưa hiện thực.
+
+### 16.3 Tạo yêu cầu và Request_ID
+
+Yêu cầu hợp lệ khi: mô phỏng AMR bật; chế độ vận hành Simulator; trạm không gán cho task engine, không có yêu cầu hay giao dịch dở; **đúng một** quy trình đã công bố nhận loại yêu cầu tại trạm; yêu cầu lấy: có rack đúng loại, chưa bị giữ, tại trạm; yêu cầu cấp: trạm không có rack. Các điều kiện còn lại (Ready, bảo trì, tìm nguồn, tìm đích, hàng đợi, đổi rack) theo engine lệnh vận chuyển như hiện nay.
+
+`Request_ID` **không phải tín hiệu PLC**: Simulator tự sinh `SIM-<trạm>-<yyyyMMddHHmmssfff>`. Mã yêu cầu của lệnh: `PLCSIG:<PLC>:<trạm>:<Request_ID>`. Chỉ lệnh có tiền tố này mới chờ handshake; mọi lệnh khác không đổi.
+
+### 16.4 Accepted, Rejected, Waiting, Timeout
+
+| Tình huống | Kết quả |
+|---|---|
+| Yêu cầu hợp lệ | Accepted `REQUEST_ACCEPTED` |
+| `PLC_MissionRequest` chưa về 0 mà gửi 1/2 | Duplicate `REQUEST_NOT_RESET` |
+| Yêu cầu trước của trạm chưa xong | Rejected `STATION_REQUEST_OPEN` / `PORT_BUSY` |
+| Không đủ điều kiện | Rejected `PROCESS_NOT_FOUND`, `PROCESS_AMBIGUOUS`, `RACK_NOT_AT_STATION`, `STATION_OCCUPIED`, `AMR_SIMULATION_OFF`, `SIMULATION_REAL_ORDER`, hoặc mã của engine |
+| Giá trị ngoài IO Map | Rejected `INVALID_VALUE` |
+| `= 10` | Rejected `PLC_ERROR_NOT_DEFINED`: không đổi gì, WCS vẫn ở bước cũ |
+| Sai giá trị đang chờ | Rejected `WRONG_VALUE`: vẫn chờ |
+| Gửi khi WCS không chờ | Rejected `SIGNAL_NOT_EXPECTED` (giá trị giữ từ trước **không** được tính; phải gửi lại) |
+| `PLC_MissionCompleted = 1` | Dừng; tồn kho không đổi; giao dịch trạm cần đối soát; AMR chờ. Admin đối soát giao dịch và xác nhận Pick/Drop bằng chức năng hiện có |
+| Không gửi tín hiệu | Chờ không giới hạn. **Không có timeout** cho handshake này; không tự thành công |
+
+Quy tắc về 0, thời điểm giá trị được tính, thanh ghi về 0 khi đóng handshake: **quyết định của chủ dự án cho Simulator (2026-11-29)**.
+
+Lịch sử tín hiệu (500 dòng gần nhất) và handshake đang mở nằm trong bộ nhớ: khởi động lại WCS thì mất; nhật ký thao tác (audit) và sự kiện của lệnh vẫn lưu trong database. Tắt mô phỏng AMR hủy các handshake đang mở và mô phỏng AMR không tiếp tục các lệnh cũ.
+
+### 16.5 Chưa mô phỏng được / chưa xác nhận
+
+`Mission_Feedback`; xử lý giá trị 10; phục hồi sau `MissionCompleted = 1` bằng tín hiệu; timeout; `HeartBit`; interlock cửa/kẹp; một handshake mỗi PLC (D-1 / PLC-OQ-17, **không** được mô phỏng này áp đặt); vị trí chờ trước cửa riêng (AMR chờ tại điểm của trạm trên bản đồ). Câu hỏi: PLC-OQ-01…21.

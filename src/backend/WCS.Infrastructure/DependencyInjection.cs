@@ -151,6 +151,7 @@ public static class DependencyInjection
         // CR-050: AMR execution behind the simulated RCS. Off unless configured or switched on by an Admin.
         services.Configure<WCS.Infrastructure.Simulation.AmrSimulationOptions>(configuration.GetSection(WCS.Infrastructure.Simulation.AmrSimulationOptions.SectionName));
         services.AddSingleton<WCS.Infrastructure.Simulation.AmrExecutionSimulator>();
+        services.AddSingleton<WCS.Application.Routing.IAmrSimulationStatus>(sp => sp.GetRequiredService<WCS.Infrastructure.Simulation.AmrExecutionSimulator>());   // CR-077
         services.AddHostedService<WCS.Infrastructure.Simulation.AmrSimulationHostedService>();
         services.AddSingleton<StationSignalSimulator>();
         services.AddSingleton<IPlcAdapter>(sp => sp.GetRequiredService<PlcSimulator>());

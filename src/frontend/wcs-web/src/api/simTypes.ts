@@ -20,7 +20,17 @@ export interface SimStation {
   blocked?: boolean
   activeTransaction: { id: string; state: string; handshakeStep: number; requestId: string | null; operation: string } | null
   signals: SimSignal[]
+  /** CR-077: WCS → PLC signals of the station, and what WCS did with the value just sent */
+  outputs?: { signal: string; dataType: string; description: string; address: string | null }[] | null
+  received?: SimSignalEntry | null
 }
+
+/** CR-077: the WCS side of the signal-level simulation */
+export interface SimSignalEntry { id: number; at: string; station: string; signal: string; value: string; direction: 'PlcToWcs' | 'WcsToPlc'; result: string; code: string; detail: string; expected: string | null; orderId: string | null; requestId: string | null; step: string | null }
+export interface SimSession { legId: string; orderId: string; operation: 'Pick' | 'Drop'; stage: string; waitingSignal: string | null; expected: number | null; since: string; problem: string | null }
+export interface SimOrderState { orderId: string; requestId: string; processCode: string; state: string; stateReason: string | null; robotCode: string | null; rackCode: string | null; rackOnAmr: boolean; source: string | null; destination: string | null }
+export interface SimHandshakeStation { stationId: string; register: number; requestTransfer: number; transferCompleted: number; session: SimSession | null; order: SimOrderState | null }
+export interface SimMonitor { stations: SimHandshakeStation[]; history: SimSignalEntry[] }
 
 export interface SimTrigger {
   locationCode: string

@@ -36,7 +36,8 @@ public sealed record SimulationStartResult(string Outcome, string Code, string M
 /// </summary>
 public sealed class PlcSimulationService(IUnitOfWork uow, IRoutingRepository routing, IPlcRequestService plcRequests, IPlcInputHandler inputHandler, IRouteEngine engine, ILegDispatcher dispatcher,
     PlcSimulationState state, PlcSimulatedInputs inputs, WCS.Application.Plc.IStationEngineRouter engines, IOptions<RealDispatchOptions> realRcs, IOptions<RouteEngineOptions> routeOptions, IExecutionModeProvider mode, IClock clock,
-    IOptions<WCS.Application.Plc.PlcRuntimeOptions> plcRuntime, IPlcLinkStatus? link = null)
+    IOptions<WCS.Application.Plc.PlcRuntimeOptions> plcRuntime,
+    PlcSignalHandshake handshake, PlcHandshakeState handshakeState, IRackRepository racks, IPlcLinkStatus? link = null)
 {
     /// <summary>CR-050 (D-01): the refusal protects a PHYSICAL PLC. In the simulator PLC runtime there is none, so a connected (simulated) PLC does not block; both real modes still do.</summary>
     private bool PhysicalPlcOnline(bool? online) => online == true && WCS.Application.Plc.WritePolicy.EffectiveMode(plcRuntime.Value) != WCS.Domain.Plc.PlcRuntimeMode.Simulator;
@@ -84,7 +85,9 @@ public sealed class PlcSimulationService(IUnitOfWork uow, IRoutingRepository rou
                     string.IsNullOrWhiteSpace(p.ActualAddress) ? null : p.ActualAddress);
             }).ToList();
             var active = await routing.GetActiveTransactionForPortAsync(port.Id, t);
-            list.Add(new(port.Id, port.PlcId, port.LocationCode!, link?.IsOnline(port.PlcId), await routing.IsPortMappingApprovedAsync(port.Id, t), active?.ToDto(), signals, engines.EngineFor(port.Id).ToString(), PhysicalPlcOnline(link?.IsOnline(port.PlcId))));
+            var outputs = (await routing.ListStationPointsAsync(port.Id, t)).Where(p => p.Direction == WCS.Domain.Plc.PlcSignalDirection.SoftwareToPlc)
+                .Select(p => new SimOutputDto(p.SignalName, p.DataType.ToString(), p.Description, string.IsNullOrWhiteSpace(p.ActualAddress) ? null : p.ActualAddress)).ToList();
+            list.Add(new(port.Id, port.PlcId, port.LocationCode!, link?.IsOnline(port.PlcId), await routing.IsPortMappingApprovedAsync(port.Id, t), active?.ToDto(), signals, engines.EngineFor(port.Id).ToString(), PhysicalPlcOnline(link?.IsOnline(port.PlcId)), outputs));
         }
         return list;
     }, ct);
@@ -93,16 +96,48 @@ public sealed class PlcSimulationService(IUnitOfWork uow, IRoutingRepository rou
     public async Task<SimStationDto> SetSignalAsync(string stationId, string signal, string? value, CancellationToken ct = default)
     {
         EnsureActive();
-        await uow.ExecuteAsync(async t =>
+        var set = await uow.ExecuteAsync(async t =>
         {
             var port = await SimulatablePortAsync(stationId, t);
             var point = (await routing.ListPlcInputPointsAsync(port.Id, t)).FirstOrDefault(p => p.SignalName == signal)
                         ?? throw AppException.Rejected("SIGNAL_NOT_A_PLC_INPUT", $"{signal} is not a PLC to WCS signal of station {port.Id}; only those can be simulated.");
-            inputs.Set(port.Id, point.SignalName, Normalize(point.DataType, value), clock.UtcNow);
-            return 0;
+            var normalized = Normalize(point.DataType, value);
+            var before = inputs.Get(port.Id, point.SignalName)?.Value;
+            inputs.Set(port.Id, point.SignalName, normalized, clock.UtcNow);
+            return (port.Id, port.PlcId, Location: port.LocationCode!, Signal: point.SignalName, Before: before, Value: normalized);
         }, ct);
-        return (await ListStationsAsync(ct)).First(s => s.StationId == stationId);
+        // CR-077: a signal of the IO map is processed as it arrives, exactly one value at a time
+        var received = await handshake.ReceiveAsync(set.Id, set.PlcId, set.Location, set.Signal, set.Before, set.Value, ct);
+        return (await ListStationsAsync(ct)).First(s => s.StationId == stationId) with { Received = received };
     }
+
+    /// <summary>CR-077: what WCS puts out, what it waits for and every signal exchanged since WCS started.</summary>
+    public Task<SimMonitorDto> MonitorAsync(CancellationToken ct = default) => uow.ExecuteAsync(async t =>
+    {
+        var sessions = handshakeState.Sessions();
+        var requests = handshakeState.Requests();
+        var stations = new List<SimHandshakeStationDto>();
+        foreach (var port in await routing.ListLinkedPortsAsync(t))
+        {
+            var session = sessions.FirstOrDefault(x => string.Equals(x.Station, port.Id, StringComparison.OrdinalIgnoreCase));
+            var orderId = session?.OrderId ?? (requests.TryGetValue(port.Id, out var r) ? r : (Guid?)null);
+            var register = handshakeState.Register(port.Id);
+            SimOrderDto? order = null;
+            if (orderId is { } id && await routing.GetOrderAsync(id, t) is { } o)
+            {
+                var leg = o.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault();
+                var rack = leg?.RackId is { } rid ? await racks.GetAsync(rid, t) : null;
+                order = new(o.Id, o.RequestKey[(o.RequestKey.LastIndexOf(':') + 1)..], o.ProcessCode, o.State.ToString(), o.StateReason, leg?.RobotCode, rack?.ExternalRackId ?? rack?.Id.ToString("N")[..8],
+                    leg?.RackOnAgv ?? false, leg?.SourceLocationCode, leg?.DestinationLocationCode);
+            }
+            SimSessionDto? waiting = session is null ? null : new(session.LegId, session.OrderId, session.Drop ? "Drop" : "Pick", session.Stage.ToString(),
+                session.Stage == HandshakeStage.WaitingReady ? PlcSignalNames.Ready : session.Stage == HandshakeStage.WaitingCompleted ? PlcSignalNames.MissionCompleted : null,
+                session.Stage == HandshakeStage.WaitingReady ? (session.Drop ? 2 : 1) : session.Stage == HandshakeStage.WaitingCompleted ? 2 : null, session.Since, session.Problem);
+            stations.Add(new(port.Id, register, register is PlcSignalNames.RequestPick or PlcSignalNames.RequestDrop ? register : 0,
+                register is PlcSignalNames.PickDone or PlcSignalNames.DropDone ? register : 0, waiting, order));
+        }
+        return new SimMonitorDto(stations, handshakeState.History(200));
+    }, ct);
 
     /// <summary>CR-041: back to the normal state - every simulated value of the station is removed. Nothing already accepted is changed or cancelled.</summary>
     public async Task<SimStationDto> ResetStationAsync(string stationId, CancellationToken ct = default)
