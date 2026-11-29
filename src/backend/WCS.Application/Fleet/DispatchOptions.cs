@@ -33,6 +33,10 @@ public sealed class RcsRobotMapper(IAgvRepository agvs, IRcsFleetRepository flee
 {
     public sealed record Mapping(Guid? AgvId, string? AgvCode, bool InFleet);
 
+    /// <summary>CR-073: AMRs the current fleet source reported as idle (status "4" of queryAgvStatus) in an answer newer than <paramref name="since"/>.</summary>
+    public async Task<int> CountIdleAsync(DateTimeOffset since, CancellationToken ct = default) =>
+        (await fleet.ListAsync(query.Source, ct)).Count(s => s.Status == "4" && s.LastSeenAt >= since);
+
     public async Task<Mapping> MapAsync(string? robotCode, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(robotCode)) return new Mapping(null, null, false);

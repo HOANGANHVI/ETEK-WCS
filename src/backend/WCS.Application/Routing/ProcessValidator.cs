@@ -59,6 +59,14 @@ public sealed class ProcessValidator(ILocationRepository locations, IRoutingRepo
 
         var steps = version.Steps.OrderBy(s => s.Order).ToList();
         if (steps.Count == 0) { Err("NO_STEPS", "The version has no step."); return new ValidationOutcome(issues); }
+        if (process.ExchangeGroup is not null)
+        {   // CR-073: the engine swaps the racks of two stations; only this shape of route can do that
+            var moves = steps.Where(s => s.IsMovement).ToList();
+            if (process.RequestType != RequestType.PickupRequest || moves.Count != 1 || moves[0].StepKey != version.FirstStepKey || moves[0].SourceMode != SourceMode.Request
+                || moves[0].DestinationMode != DestinationMode.Candidates || moves[0].Resolution != DestinationResolution.AfterPick || moves[0].WaitBehavior != WaitBehavior.Wait
+                || steps.Any(s => s.Type is not RouteStepType.ProcessCompletion && !s.IsMovement))
+                Err("EXCHANGE_ROUTE_INVALID", "An exchange process is a pickup request with one movement step from the request location to candidate stations, chosen after the pick, that waits when it cannot go on.");
+        }
         var byKey = new Dictionary<string, RouteStep>(StringComparer.Ordinal);
         foreach (var s in steps)
             if (!byKey.TryAdd(s.StepKey, s)) Err("DUPLICATE_STEP_KEY", $"Step key '{s.StepKey}' is used more than once.", s.StepKey);

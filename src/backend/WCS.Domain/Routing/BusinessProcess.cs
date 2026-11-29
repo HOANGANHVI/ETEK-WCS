@@ -78,6 +78,20 @@ public class BusinessProcess
         if (s is not null) RequireReadiness(now);
     }
 
+    /// <summary>
+    /// CR-073: NULL = an ordinary process. Two processes with the same value (one moving full racks, one empty racks) swap the racks of two stations: an order of one runs only
+    /// together with an order of the other (an Exchange Group), never alone.
+    /// </summary>
+    public string? ExchangeGroup { get; private set; }
+
+    public void SetExchangeGroup(string? group, DateTimeOffset now)
+    {
+        var g = string.IsNullOrWhiteSpace(group) ? null : group.Trim().ToUpperInvariant();
+        if (g is { Length: > 60 }) throw new DomainException("EXCHANGE_GROUP_TOO_LONG", "An exchange group has at most 60 characters.");
+        ExchangeGroup = g; UpdatedAt = now;
+        if (g is not null) RequireReadiness(now);
+    }
+
     public IReadOnlyList<string> TriggerLocationCodes => TriggerLocationCodesCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public void Update(string name, string? description, RequestType requestType, RackKind rackKind, IEnumerable<string> triggers, bool enabled, DateTimeOffset now)

@@ -71,7 +71,7 @@ Quy tắc làm việc bắt buộc: [CLAUDE.md](../CLAUDE.md). Triển khai: [de
 1. Task concurrency: `PER_AGV`.
 2. Slide 8 / B1-B2 full-rack delivery flow: `REVIEW`, not approved for implementation.
 3. Rack inventory / bind-rack business ownership: `WCS`.
-4. A3/A4 and D1/D2: `UNCHANGED`, preserve the legacy process.
+4. A3/A4 and D1/D2: changed by CR-073 (2026-11-28) – direct rack exchange PH2-05/PH2-06; no longer protected.
 
 ## Change-control rule
 
@@ -87,7 +87,7 @@ The project owner approves changes to business behavior. Technical implementatio
 
 ## Important source limitations
 
-This package does not invent missing details. In particular, BP-04 remains REVIEW; legacy A3/A4 and D1/D2 process details require the original process document; PLC addresses, RCS production configuration, workstation codes and task templates require confirmation.
+This package does not invent missing details. In particular, BP-04 remains REVIEW; PLC addresses, RCS production configuration, workstation codes and task templates require confirmation.
 
 ## PLC interface documents – updated 2026-11-06
 

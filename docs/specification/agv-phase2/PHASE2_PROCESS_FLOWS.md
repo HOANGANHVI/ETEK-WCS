@@ -1,16 +1,103 @@
-# AGV Phase 2 – Chi tiết quy trình (PH2-01 … PH2-06)
+# AGV Phase 2 – Chi tiết quy trình (PH2-01 … PH2-14)
+
+> **CR-073 (2026-11-28).** Mã quy trình Phase 2 đã đổi: PH2-05…12 cũ nay là **PH2-07…14**; **PH2-05/06 mới** là đổi rack trực tiếp A3/A4 ↔ D1/D2. A3/A4, D1/D2 **không còn PROTECTED** (các đoạn bên dưới nói ngược lại không còn hiệu lực). Danh sách hiện hành: [PHASE2_PROCESS_FLOWS.md §0A](PHASE2_PROCESS_FLOWS.md#0a-danh-mục-14-quy-trình-hiện-hành-cr-073). Tài liệu ngoài thư mục này (báo cáo, hồ sơ CR cũ, `docs/archive`) giữ **mã cũ**.
 
 > **IO MAP HIỆN HÀNH (2026-11-26, CR-045).** Dự án chỉ dùng một IO Map: [AGV_PLC Interface_List_22_11_2026.xlsx](../../02_Interface_Specification/PLC_IO_Map/AGV_PLC%20Interface_List_22_11_2026.xlsx) (SHA-256 `405586c9…34da3`). Các workbook cũ (IO Map v2, 10/11, 20/11) **đã ngừng sử dụng và đã gỡ khỏi repository**; nội dung dựa trên chúng trong tài liệu này chỉ còn giá trị lịch sử. IO Map 22/11 **chưa** được kỹ sư PLC xác nhận là hợp đồng IO. [Trạng thái từng tín hiệu](../../02_Interface_Specification/PLC_IO_Map/README.md).
 
 | | |
 |---|---|
 | **Trạng thái** | **DRAFT – chờ chủ dự án duyệt (Revision 1.2).** Không process nào ở đây được coi là *Published/Approved* ở mức vận hành khi chưa có bằng chứng; riêng **baseline nghiệp vụ PH2-04 đã được chấp thuận (D-09)**. |
-| **Đối chiếu** | PPTX `ETEK Process AGV Phase 2 12.08.26.pptx` (slide 4–9, đọc trực tiếp XML) · matrix `WCS_BP_Port_PLC_Transaction_Matrix.xlsx` `BP_Port_Matrix` R8–R13 · handoff `AGV_Phase2_Complete_Handoff.md` §01 · `reference-processes.json` PH2-01…06 · quyết định D-01…D-08 |
+| **Đối chiếu** | PPTX `ETEK Process AGV Phase 2 12.08.26.pptx` (slide 4–9, đọc trực tiếp XML) · matrix `WCS_BP_Port_PLC_Transaction_Matrix.xlsx` `BP_Port_Matrix` R8–R13 · handoff `AGV_Phase2_Complete_Handoff.md` §01 · `reference-processes.json` PH2-01…04, PH2-07, PH2-08 · quyết định D-01…D-08 |
 | **Nhãn** | [QĐ] đã duyệt · [NGUỒN] tài liệu nguồn · [CODE] hành vi code · [ĐX] đề xuất (*NEED USER CONFIRMATION*) · [OPEN OQ-xx] (bảng ở `PHASE2_OPERATIONAL_SPEC.md` §12) |
 | **Kết luận** | KEEP / MODIFY / REPLACE / RETIRE / PROTECTED / OPEN |
 | **Revision 1** | 2026-11-24 – thêm §11 chọn process động, hành vi theo phiên bản Published, trạng thái gói mặc định (PH2-04 thuộc gói – D-09), ví dụ cơ chế, mô hình Execution Step theo process. Nhãn **[QĐ R1-A…E]** = yêu cầu bổ sung đã duyệt (xem `PHASE2_OPERATIONAL_SPEC.md` §15–§19). Không đổi quyết định D-01…D-08 (riêng PH2-04: xem Revision 1.1). |
 | **Revision 1.1** | 2026-11-24 – **D-09**: PH2-04 gỡ REVIEW, chấp thuận làm baseline (viết lại §5; sửa §8, §9, §11.4); **D-10**: ghim Process Version tại Queue intake (§11.2b, §11.2, §11.3); sửa diễn giải slide 4–9 theo cấu trúc connector của PPTX (nút "AGV hết nhiệm vụ" là điểm kết thúc, NG nối ngược = vòng chờ); OQ-31 đóng; OQ-24 thu hẹp; OQ-44/45/46 mới. |
 | **Revision 1.2** | 2026-11-24 – **D-11 (Two-Gate):** §11.4 viết lại theo Publication ⟂ Readiness; **D-12:** §11.2/§11.2b – Intake chỉ nhận vào Queue chính thức khi **Published + Ready**, Intake Record, `Waiting/Held`; **D-13:** strict FIFO theo Queue Ordering Scope (§11.3). PH2-04 giữ nguyên D-09 (Published khi qua Publication Gate dù chưa Ready; không mở khóa BP-04 Phase 1). OQ-44, OQ-01 đóng; OQ-49…58 mới. |
+
+## 0A. Danh mục 14 quy trình hiện hành (CR-073)
+
+Đây là **nguồn tham chiếu thống nhất** về mã, điều kiện kích hoạt, điểm nguồn, điểm đích và loại rack. Cột nguồn/đích theo **cấu hình đang vận hành** ngày 2026-11-28 (phiên bản Published). Cấu hình quy trình là dữ liệu: Admin có thể đổi bằng phiên bản mới.
+
+| Mã | Mã cũ | Nội dung | Kích hoạt (loại yêu cầu, trạm) | Nguồn | Đích theo ưu tiên | Rack |
+|---|---|---|---|---|---|---|
+| PH2-01 | PH2-01 | A1/A2 có rack đầy | PickupRequest, A1/A2 | trạm yêu cầu | B1/B2 → P1/P2 → M5 | Đầy |
+| PH2-02 | PH2-02 | A1/A2 cần rack rỗng | DeliveryRequest, A1/A2 | B1/B2 → P1/P2 | trạm yêu cầu | Rỗng |
+| PH2-03 | PH2-03 | B1/B2 có rack rỗng | PickupRequest, B1/B2 | trạm yêu cầu | A1/A2 → P1/P2 *(lệch: danh mục code còn thêm M5)* | Rỗng |
+| PH2-04 | PH2-04 | B1/B2 cần rack đầy | DeliveryRequest, B1/B2 | A1/A2 → P1/P2 | trạm yêu cầu | Đầy |
+| **PH2-05** | *(mới)* | A3/A4 có rack đầy → D1/D2 (đổi rack) | PickupRequest, A3/A4 | trạm yêu cầu | trạm của lệnh PH2-06 ghép cặp (D1 hoặc D2) | Đầy |
+| **PH2-06** | *(mới)* | D1/D2 có rack rỗng → A3/A4 (đổi rack) | PickupRequest, D1/D2 | trạm yêu cầu | trạm của lệnh PH2-05 ghép cặp (A3 hoặc A4) | Rỗng |
+| PH2-07 | PH2-05 | Trả rack rỗng từ M5 | ManualRequest, M5 | M5 | A1/A2 → P1/P2 | Rỗng |
+| PH2-08 | PH2-06 | Đưa rack đầy đến M5 | ManualRequest, M5 | P1/P2 | M5 | Đầy |
+| PH2-09 | PH2-07 | X1/X2 có rack đầy | PickupRequest, X1/X2 | trạm yêu cầu | E1/E2 → P3/P4 → M6 | Đầy |
+| PH2-10 | PH2-08 | X1/X2 cần rack rỗng từ buffer | DeliveryRequest, X1/X2 | P3/P4 | trạm yêu cầu | Rỗng |
+| PH2-11 | PH2-09 | E1/E2 có rack rỗng | PickupRequest, E1/E2 | trạm yêu cầu | X1/X2 → P3/P4 → M6 | Rỗng |
+| PH2-12 | PH2-10 | E1/E2 cần rack đầy từ buffer | DeliveryRequest, E1/E2 | P3/P4 | trạm yêu cầu | Đầy |
+| PH2-13 | PH2-11 | X3/X4 có rack đầy → G1/G2 | PickupRequest, X3/X4 | trạm yêu cầu | G1/G2 | Đầy |
+| PH2-14 | PH2-12 | G1/G2 có rack rỗng → X3/X4 | PickupRequest, G1/G2 | trạm yêu cầu | X3/X4 | Rỗng |
+
+**Khác biệt giữa cấu hình vận hành và danh mục trong code** (`reference-processes.json`, dùng cho database mới): danh mục còn ghi **Y1/Y2** (vận hành: E1/E2) cho PH2-09/11/12 và **Z1/Z2** (vận hành: G1/G2) cho PH2-13/14; PH2-03 trong danh mục có thêm đích M5. CR-073 chỉ đổi mã, **không** sửa điểm.
+
+### 0A.1 Quy tắc đánh mã
+
+- Mã xếp theo nhóm vị trí: A1/A2–B1/B2 (01–04) → A3/A4–D1/D2 (05–06) → M5 (07–08) → X1/X2–E1/E2 (09–12) → X3/X4–G1/G2 (13–14).
+- Đổi mã **giữ nguyên** ID nội bộ, phiên bản, tuyến, phạm vi hàng đợi và lệnh vận chuyển (migration `AddExchangeGroups`, ghi audit `PROCESS_RENUMBER`). Migration chỉ đổi khi các quy trình hiện có đúng loại yêu cầu/loại rack mặc định và PH2-13/14 còn trống; nếu không, không đổi mã nào và ghi cảnh báo.
+- Lệnh đã tạo trước khi đổi mã **giữ mã lúc tạo** (lịch sử không bị viết lại); màn hình và API (`currentProcessCode`) hiển thị kèm mã hiện tại. Lọc/đối chiếu lịch sử theo mã phải dùng mốc 2026-11-28.
+
+### 0A.2 Đổi rack trực tiếp A3/A4 ↔ D1/D2 (PH2-05 + PH2-06)
+
+- Điều kiện: A3/A4 có rack đầy (cần nhận rack rỗng); D1/D2 có rack rỗng (cần nhận rack đầy). **Không dùng buffer.**
+- Hai quy trình mang cùng `ExchangeGroup = A3A4-D1D2`. Một lệnh **không bao giờ chạy một mình**, kể cả khi trạm nhận đang trống.
+- Ghép cặp **đổi chéo đúng cặp**: A3 đầy → D1 và D1 rỗng → A3 (lệnh PH2-05 tại X chỉ ghép với lệnh PH2-06 tại Y khi Y là đích hợp lệ của PH2-05 và X là đích hợp lệ của PH2-06). Nhiều lệnh chờ: lệnh cũ nhất được xét trước.
+- **Một Exchange Group chạy tại một thời điểm** trên toàn hệ thống.
+
+Điều kiện khởi chạy (kiểm tra và giữ chỗ trong **một giao dịch**; thiếu một điều kiện thì cả hai lệnh `Waiting`, không tạo chặng, không giữ chỗ):
+
+1. Cả hai lệnh được hàng đợi cho phép (Published, không treo; không có yêu cầu cũ hơn cùng phạm vi, trừ chính lệnh ghép cặp).
+2. Rack đúng loại tại cả hai trạm, chưa bị giữ; cổng trạm rảnh, PLC online.
+3. Trạm nhận bật, nhận đúng loại rack, không đối soát, còn chỗ sau khi rack của lệnh kia rời đi, cổng không bị lệnh khác giữ.
+4. Liên kết hệ thống AGV cho phép gửi.
+5. **Hai AGV rảnh**: chế độ Legacy = AGV1 (rack đầy) và AGV2 (rack rỗng) đều bật, không bận, không bị giữ (PER_AGV); chế độ RcsManaged = đội xe báo ít nhất 2 AMR rảnh (trạng thái 4, trong 60 s).
+
+Giữ chỗ khi khởi chạy: rack nguồn của mỗi chặng và slot đích tại trạm của lệnh kia (4 bản ghi reservation).
+
+```mermaid
+sequenceDiagram
+    participant W as WCS
+    participant F as AMR 1 (rack đầy)
+    participant E as AMR 2 (rack rỗng)
+    W->>W: Kiểm tra đủ điều kiện, giữ chỗ cả hai chiều
+    W->>F: Chặng A3 → (chưa có đích)
+    W->>E: Chặng D1 → (chưa có đích)
+    F->>W: Pick tại A3 xong, rời A3
+    E->>W: Pick tại D1 xong, rời D1
+    W->>F: Đích D1 (D1 đã trống, cổng đã nhả)
+    W->>E: Đích A3 (A3 đã trống, cổng đã nhả)
+    F->>W: Drop tại D1 → tồn kho cập nhật
+    E->>W: Drop tại A3 → tồn kho cập nhật
+```
+
+Chống deadlock: AMR **không được cấp đích** khi trạm nhận còn rack hoặc cổng còn bị giữ. Vị trí rack và trạng thái hoàn tất chỉ cập nhật khi Pick/Drop được xác nhận.
+
+### 0A.3 Chờ, lỗi và phục hồi
+
+| Tình huống | WCS xử lý | Người vận hành |
+|---|---|---|
+| Chỉ có một chiều / thiếu điều kiện / chỉ một AGV | Waiting (`ExchangeNotReady`), lý do `EXCHANGE_NO_PARTNER` / `EXCHANGE_NOT_READY` / `EXCHANGE_BUSY` | Bổ sung điều kiện; tự khởi chạy ở lượt sau |
+| Một AMR đã Pick, AMR kia chưa | AMR giữ rack, `EXCHANGE_WAIT_PARTNER` | Chờ |
+| Pick của một AMR lỗi | AMR kia **giữ rack, không cấp đích**, `EXCHANGE_PARTNER_PROBLEM`; sự kiện ghi trên cả hai lệnh; reservation giữ nguyên (quyết định chủ dự án: giữ rack, chờ Admin) | Khắc phục AMR để Pick hoàn thành (mô phỏng: Recover; thực tế: xác nhận Pick sau khi xử lý tại hiện trường) → đổi rack tiếp tục |
+| Drop lỗi | Lệnh lỗi chờ xử lý; chiều kia vẫn hoàn thành vì trạm nhận đã trống; Exchange Group tiếp theo chờ đến khi cả hai kết thúc | Khắc phục rồi xác nhận Drop |
+| RCS từ chối một chiều khi chiều kia **chưa gửi** | Hủy cả hai, nhả reservation | Tạo lại yêu cầu |
+| RCS từ chối một chiều khi chiều kia **đã gửi** | Chiều đã gửi giữ rack, sự kiện `EXCHANGE_PARTNER_FAILED`; chỉ được cấp đích khi trạm nhận thật sự trống | Admin xử lý trạm nhận |
+| Hủy lệnh | Hủy cả hai chiều hoặc không chiều nào; không hủy được khi có chặng đang chạy | Hủy trên hệ thống AGV rồi đối soát |
+
+**Chưa có** thao tác "bỏ nhóm đổi rack" cho trường hợp một AMR vĩnh viễn không thể Pick sau khi đã được gửi đi.
+
+### 0A.4 Điều kiện trước khi chạy thật (chưa xác nhận)
+
+1. **RCS phải đưa AMR ra khỏi trạm lấy sau khi Pick, trước khi có đích** (tới vị trí chờ). Nếu AMR đứng trong trạm đến khi nhận đích, cổng không được nhả và hai AMR chờ nhau. Mô phỏng WCS hiện đưa AMR ra khỏi trạm.
+2. Tránh va chạm và vùng giao thông giữa hai AMR do **RCS** đảm nhiệm; WCS không điều khiển đường đi.
+3. Admin khai báo **phạm vi hàng đợi** cho PH2-05 và PH2-06 (chưa khai báo thì chưa điều phối). Phạm vi chỉ nên dùng cho hai quy trình này: dùng chung với quy trình khác, một yêu cầu khác xen giữa hai lệnh có thể chặn nhóm (FIFO).
+4. Cổng PLC và ánh xạ IO của A3, A4, D1, D2; mã vị trí RCS khi chạy thật.
 
 ## 0. Cách đọc
 
@@ -229,7 +316,7 @@
 **Hai trục (Revision 1.2, Two-Gate):** *Publication* – PH2-04 được phép **Published khi vượt Publication Gate** (tham chiếu Location P1/P2 hợp lệ, không xung đột trigger) dù **chưa Ready**; *Operational Readiness* – cần ánh xạ IO PLC được duyệt, P1/P2 xác minh, commissioning, … và **chưa đạt** → chưa nhận Request (§11.4). Business approval (D-09) **không** bị đảo ngược bởi trạng thái hai trục này; D-09 không mở khóa BP-04 Phase 1.
 
 ---
-## 6. PH2-05 – Trả Rack rỗng từ M5 (slide 8; matrix R12)
+## 6. PH2-07 – Trả Rack rỗng từ M5 (slide 8; matrix R12)
 
 ### 6.1 Bằng chứng nguồn
 
@@ -238,7 +325,7 @@
 | PPTX slide 8 | "Gửi rack trống về khi nhặt xong tại M5": "Công nhân lấy hàng trên rack" → "Công nhân ấn PDA để gọi AGV mang rack về" → "AGV tới lấy rack tại M5" → "A1, A2 có vị trí trống?" OK: "AGV mang rack vào A1, A2"; NG → "P1,P2 có vị trí trống?" OK: "AGV mang rack vào P1, P2"; NG → "AGV mang rack và chờ tại vị trí trung gian"; cuối: "Hết nhiệm vụ và về điểm chờ". Nhãn: "M5 – Buffer manual" |
 | Matrix R12 | Request: Manual/PDA tại M5; Rack rỗng; vị trí lấy M5; ưu tiên A1/A2 trống, P1/P2 trống; "Nếu chưa có đích, AMR mang rack chờ ở vị trí trung gian"; PLC nguồn "chưa xác định"; hoàn tất: "Rack được giao tại đích; **nếu chờ thì task chưa xong**" |
 | Handoff §6 | "M5 là điểm thủ công, không có PLC IO ... cần định nghĩa cách WCS nhận xác nhận worker đã yêu cầu và Rack thực sự đã được lấy/đặt" |
-| JSON PH2-05 | `ManualRequest`, trigger `M5`; Pickup, nguồn Request, đích A1,A2 (1) → P1,P2 (2), `AfterPick`, `Wait` |
+| JSON PH2-07 | `ManualRequest`, trigger `M5`; Pickup, nguồn Request, đích A1,A2 (1) → P1,P2 (2), `AfterPick`, `Wait` |
 
 ### 6.2 Đặc tả
 
@@ -270,7 +357,7 @@
 
 ---
 
-## 7. PH2-06 – Yêu cầu Full Rack tới M5 (slide 9; matrix R13)
+## 7. PH2-08 – Yêu cầu Full Rack tới M5 (slide 9; matrix R13)
 
 ### 7.1 Bằng chứng nguồn
 
@@ -279,7 +366,7 @@
 | PPTX slide 9 | "Công nhân yêu cầu rack đầy tới M5" → "Ấn PDA để gọi AGV mang rack đầy tới" → "AGV tới lấy rack đầy tại P1, P2" → "P1, P2 có rack đầy?" OK: "AGV mang rack tới vị trí M5"; NG: "Thông báo gửi lỗi vì không có rack đầy"; cuối "AGV hết nhiệm vụ và về điểm chờ" |
 | Matrix R13 | Manual/PDA tại M5; Rack đầy; nguồn P1/P2; đích M5; "Không có rack đầy tại P1/P2 thì báo lỗi"; PLC "chưa xác định; M5 PLC mapping chưa rõ" |
 | Handoff §7 | "Cần bổ sung kiểm tra Rack theo Origin, reserve Rack và xác nhận Drop tại M5" |
-| JSON PH2-06 | `ManualRequest`, trigger `M5`; Delivery; nguồn P1,P2; đích = Request; `BeforePick`; **`WaitBehavior=Fail`** |
+| JSON PH2-08 | `ManualRequest`, trigger `M5`; Delivery; nguồn P1,P2; đích = Request; `BeforePick`; **`WaitBehavior=Fail`** |
 
 ### 7.2 Đặc tả
 
@@ -314,8 +401,8 @@
 
 | Nhóm | Nguồn mô tả luồng? | Kết luận |
 |---|---|---|
-| A1/A2 ↔ B1/B2 ↔ P1/P2 ↔ M5 | Có (slide 4–9) | PH2-01…06 ở trên |
-| A3/A4, D1/D2 | "Giữ nguyên process cũ" (`process-flows.md §2.2`, BR-04) | **PROTECTED** |
+| A1/A2 ↔ B1/B2 ↔ P1/P2 ↔ M5 | Có (slide 4–9) | PH2-01…04, PH2-07, PH2-08 ở trên |
+| A3/A4, D1/D2 | CR-073: đổi rack trực tiếp (chủ dự án 2026-11-28) | PH2-05, PH2-06 – §0A.2 |
 | X1–X4 (F-Pis) | Chỉ xuất hiện trên slide 2/3 (nhãn, takt 6.3/12.8 p/rack) – **không có luồng** | **OPEN OQ-09** |
 | P3/P4, M6 | Slide 2/3: "Buffer hàng cho X1,X2 (Thêm mới)", "QC thủ công cho X1,X2 (Thêm mới)" – **không có luồng** | **OPEN OQ-09** (không sao chép từ P1/P2/M5) |
 | E1/E2, G1/G2 | Slide 3 (takt 7.5/12.8 p/rack); workbook (PLC .131) – **không có luồng** | **OPEN OQ-08** |
@@ -330,8 +417,8 @@
 | PH2-02 | Đủ (slide 5, R9) | Thứ tự nguồn B→P | **Replace** chọn Rack theo Origin+FIFO | OQ-16, 17, 27 |
 | PH2-03 | Đủ (slide 6, R10) | Thứ tự đích A→P | Queue, vị trí chờ | OQ-14, 24 |
 | PH2-04 | Đủ (slide 7, R11, **D-09**) | Thứ tự nguồn A→P, loại Full, đích = Request | **Replace** chọn Rack tại P theo Origin+FIFO; gỡ `reviewBlocked` (dữ liệu, CR P1-G); vòng chờ → Queue bền | OQ-14, 16, 18, 26, 27, 28 (**không** còn câu hỏi cho phép triển khai) |
-| PH2-05 | Đủ (slide 8, R12) | Thứ tự đích A→P | Luồng thủ công/PDA tại M5 | OQ-12, 14, 18, 21 |
-| PH2-06 | Đủ (slide 9, R13) | Nguồn P1/P2 → M5 | **Replace** chọn Rack; `Fail`↔D-02 | OQ-16, 17 |
+| PH2-07 | Đủ (slide 8, R12) | Thứ tự đích A→P | Luồng thủ công/PDA tại M5 | OQ-12, 14, 18, 21 |
+| PH2-08 | Đủ (slide 9, R13) | Nguồn P1/P2 → M5 | **Replace** chọn Rack; `Fail`↔D-02 | OQ-16, 17 |
 
 ## 10. Open Questions liên quan tài liệu này
 
@@ -341,7 +428,7 @@ OQ-05, OQ-07…OQ-12, OQ-14…OQ-18, OQ-21, OQ-22, OQ-24, OQ-26, OQ-27, OQ-28 �
 
 ## 11. Chọn process động và hành vi theo phiên bản Published [QĐ R1-A]
 
-### 11.1 PH2-01…06 là gói mặc định, không phải tập tối đa
+### 11.1 PH2-01…04, PH2-07, PH2-08 là gói mặc định, không phải tập tối đa
 
 Các process ở §2–§7 là **dữ liệu mặc định** của hệ thống (R1-A). Người dùng có thể **tạo thêm** process (ví dụ A1 → X1) qua vòng đời `Draft → Pending Approval → Approved → Published` (Spec §15.3). Không có quy tắc nào trong code/dữ liệu được phép giới hạn Station nguồn/đích hợp lệ ở các trạm của gói mặc định; ràng buộc duy nhất là **Station hợp lệ** (Spec §15.1: tồn tại, bật, không PROTECTED, đúng phân loại PLC-/WCS-managed).
 
@@ -399,7 +486,7 @@ Chi tiết trạng thái Queue Request: `PHASE2_TRANSPORT_JOB_LIFECYCLE.md` §2.
 | Rollback | Tạo version mới từ nội dung version cũ rồi đi qua vòng đời (không sửa version cũ) |
 | Lịch sử | Mọi chuyển trạng thái/phê duyệt/kích hoạt có bản ghi append-only (Spec §15.5) |
 
-### 11.4 Hai Gate cho gói mặc định PH2-01…06 [QĐ D-11] (thay mô hình L1–L5 của Revision 1.1)
+### 11.4 Hai Gate cho gói mặc định PH2-01…04, PH2-07, PH2-08 [QĐ D-11] (thay mô hình L1–L5 của Revision 1.1)
 
 **Hai trục độc lập** (Spec §15.2b): *Publication Status* (Draft, Pending Approval, Approved, Published, Disabled) và *Operational Readiness* (NotReady, Ready, Suspended). **OQ-44/DC-01 đã đóng.**
 
@@ -409,8 +496,8 @@ Chi tiết trạng thái Queue Request: `PHASE2_TRANSPORT_JOB_LIFECYCLE.md` §2.
 | PH2-02 | Baseline (slide 5, R9) | Như trên; chọn Rack theo Origin cấu hình hợp lệ (OQ-16) | Như trên | Không |
 | PH2-03 | Baseline (slide 6, R10) | Như trên; vị trí chờ (OQ-14) | Như trên | Không |
 | **PH2-04** | **Đã chấp thuận (D-09)** | **Được phép Published khi qua Publication Gate dù chưa Ready**: Location P1/P2 có bản ghi; không xung đột trigger với BP-0x/process khác (OQ-28; BP-04 Phase 1: OQ-46) | Ánh xạ IO PLC A1/A2, B1/B2 được duyệt; P1/P2 cấu hình + xác minh; vị trí chờ (OQ-14/18); handshake do WCS khởi tạo tại A1/A2 (OQ-27); commissioning | **Không** (chưa Ready) |
-| PH2-05 | Baseline (slide 8, R12) | M5, P1/P2 có bản ghi; vị trí chờ | M5 thủ công + PDA (OQ-21); ánh xạ IO A1/A2; commissioning | Không |
-| PH2-06 | Baseline (slide 9, R13) | M5, P1/P2 có bản ghi | P/M5 thủ công (OQ-21); commissioning; OQ-17 | Không |
+| PH2-07 | Baseline (slide 8, R12) | M5, P1/P2 có bản ghi; vị trí chờ | M5 thủ công + PDA (OQ-21); ánh xạ IO A1/A2; commissioning | Không |
+| PH2-08 | Baseline (slide 9, R13) | M5, P1/P2 có bản ghi | P/M5 thủ công (OQ-21); commissioning; OQ-17 | Không |
 | BP-01…06 (Phase 1) | Phase 1 | Trạng thái DB: Not Verified; trùng trigger với PH2-0x → mơ hồ nếu cùng Published (OQ-28) | — | — |
 
 - **Published ≠ Ready.** Process Approved + NotReady **có thể** Published nếu Publication Gate đạt; Published + NotReady **không** nhận Request. Readiness thay đổi **không** đổi Publication Status.
@@ -441,8 +528,8 @@ Mỗi Process Version mang một **Execution Plan** (xem LIFECYCLE §10): Order 
 | PH2-02 (B/P → A) | Step **chọn Rack nguồn theo Origin + FIFO** (nguồn Buffer); Pick tại P: thủ công; Drop tại A: handshake PLC | PLC (A1/A2, B1/B2); RCS; thủ công (P) |
 | PH2-03 (B → A/P) | Step chọn đích A → P; vị trí chờ (OQ-14) | PLC (B, A); RCS; thủ công (P) |
 | PH2-04 (A/P → B) | Step chọn **nguồn Full Rack**: A1/A2 trước, rồi P1/P2 (Origin+FIFO ở Buffer); Pick A: handshake PLC; Pick P: thủ công; Drop B: handshake PLC; **vòng chờ** khi không có nguồn phù hợp (Step `Blocked`, không Failed) | PLC (A1/A2, B1/B2); RCS; thủ công (P) |
-| PH2-05 (M5 → A/P) | Step đầu = **yêu cầu thủ công/PDA ghi nhận** (người, thời gian); Pick tại M5 thủ công; Drop A: PLC; Drop P: thủ công | RCS; PDA; PLC (A) |
-| PH2-06 (P → M5) | Step chọn Rack Origin phù hợp + FIFO (OPEN OQ-17 khi không có); Pick P và Drop M5 thủ công | RCS; PDA/xác nhận thủ công |
+| PH2-07 (M5 → A/P) | Step đầu = **yêu cầu thủ công/PDA ghi nhận** (người, thời gian); Pick tại M5 thủ công; Drop A: PLC; Drop P: thủ công | RCS; PDA; PLC (A) |
+| PH2-08 (P → M5) | Step chọn Rack Origin phù hợp + FIFO (OPEN OQ-17 khi không có); Pick P và Drop M5 thủ công | RCS; PDA/xác nhận thủ công |
 
 Mọi Step Pick/Drop vật lý đòi hỏi **E6** (bằng chứng vật lý – LIFECYCLE §11.2, D-05).
 

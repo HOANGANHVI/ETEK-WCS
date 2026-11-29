@@ -1,5 +1,7 @@
 # AGV Phase 2 – Vòng đời Transport Job, Leg, Station Transaction, RCS Mission
 
+> **CR-073 (2026-11-28).** Mã quy trình Phase 2 đã đổi: PH2-05…12 cũ nay là **PH2-07…14**; **PH2-05/06 mới** là đổi rack trực tiếp A3/A4 ↔ D1/D2. A3/A4, D1/D2 **không còn PROTECTED** (các đoạn bên dưới nói ngược lại không còn hiệu lực). Danh sách hiện hành: [PHASE2_PROCESS_FLOWS.md §0A](PHASE2_PROCESS_FLOWS.md#0a-danh-mục-14-quy-trình-hiện-hành-cr-073). Tài liệu ngoài thư mục này (báo cáo, hồ sơ CR cũ, `docs/archive`) giữ **mã cũ**.
+
 > **IO MAP HIỆN HÀNH (2026-11-26, CR-045).** Dự án chỉ dùng một IO Map: [AGV_PLC Interface_List_22_11_2026.xlsx](../../02_Interface_Specification/PLC_IO_Map/AGV_PLC%20Interface_List_22_11_2026.xlsx) (SHA-256 `405586c9…34da3`). Các workbook cũ (IO Map v2, 10/11, 20/11) **đã ngừng sử dụng và đã gỡ khỏi repository**; nội dung dựa trên chúng trong tài liệu này chỉ còn giá trị lịch sử. IO Map 22/11 **chưa** được kỹ sư PLC xác nhận là hợp đồng IO. [Trạng thái từng tín hiệu](../../02_Interface_Specification/PLC_IO_Map/README.md).
 
 | | |
@@ -164,7 +166,7 @@ Mỗi sự kiện: tiền điều kiện · hiệu ứng · trạng thái · tr�
 - [QĐ D-01] Mỗi Leg có đúng một Rack, một Pick, một Drop. Các Leg nối nhau tuần tự: Leg n+1 chỉ bắt đầu khi Leg n **Completed** (Drop xác nhận) – [CODE] `RouteEngine.cs:184-199,643-644` (`AdvanceCoreAsync` sau Drop).
 - Nguồn của Leg kế có thể là đích của Leg trước (`SourceMode.PreviousDestination`): engine kiểm Rack **đúng vị trí đã lưu**, sai → `ReconciliationRequired` (không chọn vị trí khác) – `RouteEngine.cs:241-257` [CODE, KEEP].
 - AMR của các Leg có thể khác nhau (RCS chọn); không ép cùng AMR (ADR-0010 §12–13); khi Rack đang trên AMR mà RCS báo AMR khác → cảnh báo, rồi nếu lặp lại → `ReconciliationRequired` (`RouteEngine.cs:424-436`).
-- Các process Phase 2 trong nguồn (PH2-01…06) đều **một Leg**. Chuỗi nhiều Leg (lưu Buffer rồi lấy lại – BufferStorage → Waiting → BufferRetrieval) được engine hỗ trợ (`Cr010MultiLegTests.cs:57,81`) nhưng nguồn Phase 2 **chưa yêu cầu** (OQ-09: X/P3/P4/M6).
+- Các process Phase 2 trong nguồn (PH2-01…04, PH2-07, PH2-08) đều **một Leg**. Chuỗi nhiều Leg (lưu Buffer rồi lấy lại – BufferStorage → Waiting → BufferRetrieval) được engine hỗ trợ (`Cr010MultiLegTests.cs:57,81`) nhưng nguồn Phase 2 **chưa yêu cầu** (OQ-09: X/P3/P4/M6).
 - **Hoàn tất Job [QĐ D-05]:** khi process đến `ProcessCompletion` **và** mọi Leg cần thiết có điều kiện bàn giao đạt (Pick + Drop được WCS xác nhận, tồn kho cập nhật, lịch sử ghi). Station Transaction hoàn tất độc lập và **không** làm Job hoàn tất ([CODE] ADR-0008 §2-1). `PLC_MissionCompleted` tại nguồn **không** hoàn tất hành trình (handoff §00-5, §02-5).
 
 ## 5. RCS báo Completed nhưng chưa có Drop confirmation [QĐ D-05]

@@ -403,7 +403,7 @@ public class Cr036ModelIsolationTests(DatabaseFixture fixture)
         var asSource = await ProcessAsync(w, "T-MQ07", RequestType.DeliveryRequest, RackKind.Empty, ["MA-A"], EmptyIn("MA-M5"), w.ModelA, publish: false);
         Assert.Contains((await w.Kit.ValidateAsync(asSource)).Issues, i => i.Code == ModelCodes.ManualQcNotSource && i.Severity == IssueSeverity.Error);
 
-        // PH2-05 / PH2-06 shape: the request location (= the source) is the manual QC station
+        // PH2-07 / PH2-08 shape: the request location (= the source) is the manual QC station
         var requestAtM5 = await ProcessAsync(w, "T-MQ07B", RequestType.PickupRequest, RackKind.Empty, ["MA-M5"], FullOut("MA-A"), w.ModelA, publish: false);
         Assert.Contains((await w.Kit.ValidateAsync(requestAtM5)).Issues, i => i.Code == ModelCodes.ManualQcNotSource && i.Severity == IssueSeverity.Error);
     }

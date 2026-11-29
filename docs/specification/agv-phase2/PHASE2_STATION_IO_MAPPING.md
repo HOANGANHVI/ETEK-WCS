@@ -1,5 +1,7 @@
 # AGV Phase 2 – Danh mục Station và IO mapping
 
+> **CR-073 (2026-11-28).** Mã quy trình Phase 2 đã đổi: PH2-05…12 cũ nay là **PH2-07…14**; **PH2-05/06 mới** là đổi rack trực tiếp A3/A4 ↔ D1/D2. A3/A4, D1/D2 **không còn PROTECTED** (các đoạn bên dưới nói ngược lại không còn hiệu lực). Danh sách hiện hành: [PHASE2_PROCESS_FLOWS.md §0A](PHASE2_PROCESS_FLOWS.md#0a-danh-mục-14-quy-trình-hiện-hành-cr-073). Tài liệu ngoài thư mục này (báo cáo, hồ sơ CR cũ, `docs/archive`) giữ **mã cũ**.
+
 > **IO MAP HIỆN HÀNH (2026-11-26, CR-045).** Dự án chỉ dùng một IO Map: [AGV_PLC Interface_List_22_11_2026.xlsx](../../02_Interface_Specification/PLC_IO_Map/AGV_PLC%20Interface_List_22_11_2026.xlsx) (SHA-256 `405586c9…34da3`). Các workbook cũ (IO Map v2, 10/11, 20/11) **đã ngừng sử dụng và đã gỡ khỏi repository**; nội dung dựa trên chúng trong tài liệu này chỉ còn giá trị lịch sử. IO Map 22/11 **chưa** được kỹ sư PLC xác nhận là hợp đồng IO. [Trạng thái từng tín hiệu](../../02_Interface_Specification/PLC_IO_Map/README.md).
 
 | | |
@@ -59,7 +61,7 @@ Quy ước: *Port ID (code)* = `PlcStation.Id` trong catalog; trạm không có 
 
 | Code | Tên (PPTX) | Type | Quản lý | PLC ID | Port ID (code) | IO signals | Rack | F/E | Vai trò | Process | Bằng chứng | Approval |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| A1 | CNC F-Bal 10R80 (6.3 p/rack) | Station (CNC) | PLC | PLC-01 / PLC1 | A1 | 6 tín hiệu 20/11 (WT) / 23 mẫu cũ (code) | Rack thường | Cả hai (Full ra, Empty vào) | Máy cấp CNC | PH2-01, PH2-02, **PH2-04 (nguồn Full Rack ưu tiên, D-09)**, PH2-05; BP-01/02 (Phase 1) | PPTX s2/3/4/5; matrix R8–R9; WT IO Matrix | Topology IO v2 ✔; 20/11 ✘ chưa duyệt |
+| A1 | CNC F-Bal 10R80 (6.3 p/rack) | Station (CNC) | PLC | PLC-01 / PLC1 | A1 | 6 tín hiệu 20/11 (WT) / 23 mẫu cũ (code) | Rack thường | Cả hai (Full ra, Empty vào) | Máy cấp CNC | PH2-01, PH2-02, **PH2-04 (nguồn Full Rack ưu tiên, D-09)**, PH2-07; BP-01/02 (Phase 1) | PPTX s2/3/4/5; matrix R8–R9; WT IO Matrix | Topology IO v2 ✔; 20/11 ✘ chưa duyệt |
 | A2 | CNC F-Bal 10R80 | Station | PLC | PLC-01 | A2 | như A1 | như A1 | như A1 | CNC | như A1 | như A1 | như A1 |
 | A3 | CNC F-Bal 10R60 (12.8 p/rack) | Station | PLC (**PROTECTED – legacy**) | PLC-01 | A3 | như A1 | — | — | CNC | Luồng legacy (UNCHANGED) | PPTX s2/3; BR-04 | PROTECTED |
 | A4 | CNC F-Bal 10R60 | Station | PLC (**PROTECTED**) | PLC-01 | A4 | như A1 | — | — | CNC | Legacy | như A3 | PROTECTED |
@@ -80,11 +82,11 @@ Quy ước: *Port ID (code)* = `PlcStation.Id` trong catalog; trạm không có 
 
 | Code | Tên (PPTX) | Type | Quản lý | PLC ID | Port ID | IO signals | Rack | F/E | Vai trò | Process | Bằng chứng | Approval |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| P1 | "Buffer hàng cho A1, A2 (Thêm mới)" | Buffer | **WCS** | Không có | — (không có) | **Không có** – không gán handshake | Cần OQ-11 | Cả hai (có Full và có Empty theo slide 4–9) | Buffer | PH2-01…06 (PH2-04: nguồn thay thế) | PPTX s2/4–9; handoff 00-§2.2; matrix R8–R13 | Phân loại [QĐ D-07] ✔; Location/capacity **chưa cấu hình** (OQ-11) |
+| P1 | "Buffer hàng cho A1, A2 (Thêm mới)" | Buffer | **WCS** | Không có | — (không có) | **Không có** – không gán handshake | Cần OQ-11 | Cả hai (có Full và có Empty theo slide 4–9) | Buffer | PH2-01…04, PH2-07, PH2-08 (PH2-04: nguồn thay thế) | PPTX s2/4–9; handoff 00-§2.2; matrix R8–R13 | Phân loại [QĐ D-07] ✔; Location/capacity **chưa cấu hình** (OQ-11) |
 | P2 | như P1 | Buffer | WCS | — | — | — | OQ-11 | như P1 | Buffer | như P1 | như P1 | như P1 |
 | P3 | "Buffer hàng cho X1, X2 (Thêm mới)" | Buffer | WCS | — | — | — | OQ-11 | — | Buffer | **OPEN OQ-09** | PPTX s2/3; handoff | Phân loại ✔; luồng OPEN |
 | P4 | như P3 | Buffer | WCS | — | — | — | OQ-11 | — | Buffer | OPEN OQ-09 | như P3 | như P3 |
-| M5 | "QC thủ công cho A1, A2 (Thêm mới)"; "Buffer manual" (slide 8) | Manual QC (`LocationType.ManualBuffer` gần nhất – [CODE]) | **WCS** | Không có | — | **Không có** | OQ-11 | Nhận Full, trả Empty | QC thủ công | PH2-01 (đích nhóm 3), PH2-05, PH2-06 | PPTX s2/4/8/9; matrix R8,R12,R13 | Phân loại ✔; capacity OQ-11; **không** đồng nhất F5 (OQ-10) |
+| M5 | "QC thủ công cho A1, A2 (Thêm mới)"; "Buffer manual" (slide 8) | Manual QC (`LocationType.ManualBuffer` gần nhất – [CODE]) | **WCS** | Không có | — | **Không có** | OQ-11 | Nhận Full, trả Empty | QC thủ công | PH2-01 (đích nhóm 3), PH2-07, PH2-08 | PPTX s2/4/8/9; matrix R8,R12,R13 | Phân loại ✔; capacity OQ-11; **không** đồng nhất F5 (OQ-10) |
 | M6 | "QC thủ công cho X1, X2 (Thêm mới)" | Manual QC | WCS | — | — | — | OQ-11 | — | QC thủ công | **OPEN OQ-09** | PPTX s2/3 | Phân loại ✔; luồng OPEN |
 
 ### 4.3 Điểm khác / không thuộc Phase 2 nhưng có trong nguồn

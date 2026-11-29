@@ -22,6 +22,7 @@ internal sealed class BusinessProcessConfiguration : IEntityTypeConfiguration<Bu
         b.Property(x => x.Version).IsRowVersion();
         b.Property(x => x.RequiresReadiness).HasDefaultValue(false);   // CR-039: existing processes keep their behaviour
         b.Property(x => x.QueueScope).HasMaxLength(60);   // CR-040: declared by an Admin
+        b.Property(x => x.ExchangeGroup).HasMaxLength(60);   // CR-073
         b.Ignore(x => x.TriggerLocationCodes);
         b.HasIndex(x => x.Code).IsUnique();
         b.HasOne<WCS.Domain.Inventory.ProductModel>().WithMany().HasForeignKey(x => x.ProductModelId).OnDelete(DeleteBehavior.Restrict);   // CR-036 (nullable)
@@ -100,6 +101,8 @@ internal sealed class TransportOrderConfiguration : IEntityTypeConfiguration<Tra
         b.Property(x => x.RequestLocationCode).HasMaxLength(50).IsRequired();
         b.Property(x => x.RequestedBy).HasMaxLength(100);
         b.Property(x => x.CorrelationId).HasMaxLength(100);   // CR-021
+        b.Property(x => x.ExchangeGroup).HasMaxLength(60);   // CR-073
+        b.HasIndex(x => x.ExchangeId);
         b.HasIndex(x => x.CorrelationId);
         b.Property(x => x.StateReason).HasMaxLength(1000);
         b.Property(x => x.CurrentStepKey).HasMaxLength(60);

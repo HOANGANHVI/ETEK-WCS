@@ -183,6 +183,29 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
         && await PortReadyAsync(code, orderId, ct) && await PlcOnlineAsync(code, ct)
         && await AllAsync(extra, code, kind, ct, null, orderId);
 
+    /// <summary>
+    /// CR-073: can a rack be put down at the other station of an exchange? <paramref name="leaving"/> = racks the partner is about to take away (1 before the start, 0 afterwards),
+    /// <paramref name="own"/> = destination reservations the asking leg already holds there. The port may be free or held by one of <paramref name="portOwners"/>.
+    /// NULL = yes; otherwise why not.
+    /// </summary>
+    public async Task<string?> ExchangeDestinationBlockerAsync(string code, RackKind kind, int leaving, int own, IReadOnlyList<Guid> portOwners, CancellationToken ct, ModelContext? mc = null)
+    {
+        var loc = await locations.GetByCodeAsync(code, ct);
+        if (loc is null || !loc.Enabled) return $"{code} is disabled or unknown";
+        if (mc is not null && modelGuard.Enforcing && ModelGuard.LocationViolation(loc, mc.ProcessModelId, LocationUse.Destination) is { } violation) return $"{code} is excluded by the product model rule {violation}";
+        if (!loc.Accepts(kind) || !StoresRacks(loc.Type)) return $"{code} does not accept {kind} racks";
+        if (loc.ReconciliationRequired) return $"{code} needs inventory reconciliation";
+        var (occupied, reserved) = await CountsAsync(loc, ct);
+        if (!loc.HasFreeSlot(Math.Max(0, occupied - leaving), Math.Max(0, reserved - own))) return $"{code} has no free slot ({occupied} rack(s), {reserved} reservation(s), capacity {loc.RackCapacity})";
+        if (await routing.FindPortByLocationAsync(code, ct) is { } port)
+        {
+            if (!port.Enabled) return $"port {port.Id} of {code} is disabled";
+            if (await routing.GetActiveTransactionForPortAsync(port.Id, ct) is { } tx && !(tx.OrderId is { } by && portOwners.Contains(by)))
+                return $"{PortHeld} port {port.Id} of {code} is held by a Station Transaction in {tx.State}";
+        }
+        return await PlcOnlineAsync(code, ct) ? null : $"the PLC of {code} is offline or disabled";
+    }
+
     /// <param name="orderId">A transaction that already belongs to this order (for example the one opened by the PLC request) does not make the port busy for the order itself.</param>
     public async Task<bool> PortReadyAsync(string locationCode, Guid? orderId, CancellationToken ct)
     {

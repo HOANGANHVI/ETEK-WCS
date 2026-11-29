@@ -27,7 +27,7 @@ public class TransportOrder
             Id = Guid.NewGuid(), RequestKey = requestKey.Trim(), ProcessId = snapshot.ProcessId, ProcessCode = snapshot.ProcessCode,
             ProcessVersionId = snapshot.VersionId, ProcessVersionNumber = snapshot.VersionNumber, SnapshotJson = snapshot.ToJson(),
             RackKind = snapshot.RackKind, RequestLocationCode = requestLocationCode, CurrentStepKey = snapshot.FirstStepKey,
-            RequestedBy = requestedBy, State = OrderState.Created, CreatedAt = now, UpdatedAt = now, StateEnteredAt = now,
+            ExchangeGroup = snapshot.ExchangeGroup, RequestedBy = requestedBy, State = OrderState.Created, CreatedAt = now, UpdatedAt = now, StateEnteredAt = now,
         };
     }
 
@@ -99,6 +99,17 @@ public class TransportOrder
     {
         if (!RacksHeld) throw new DomainException("ORDER_HOLDS_NO_RACK", "This order holds no rack that needs a release.");
         RacksHeld = false; UpdatedAt = now;
+    }
+
+    /// <summary>CR-073: the exchange group of the process (NULL = ordinary order).</summary>
+    public string? ExchangeGroup { get; private set; }
+    /// <summary>CR-073: the same value on the two orders that were started together; NULL = not paired yet.</summary>
+    public Guid? ExchangeId { get; private set; }
+
+    public void JoinExchange(Guid exchangeId, DateTimeOffset now)
+    {
+        if (ExchangeGroup is null || ExchangeId is not null || LegCount > 0) throw new DomainException("EXCHANGE_NOT_ALLOWED", "Only an exchange order that has not started joins an exchange.");
+        ExchangeId = exchangeId; UpdatedAt = now;
     }
 
     public ICollection<TransportLeg> Legs { get; private set; } = new List<TransportLeg>();

@@ -37,7 +37,7 @@ public interface IRouteEngine
 /// events only, and never changes <c>TaskStateMachine</c> or <c>InventoryService</c> (legs have their own reservations through the same tables).
 /// External calls (AGV dispatch) happen outside database transactions.
 /// </summary>
-public sealed class RouteEngine(
+public sealed partial class RouteEngine(
     IUnitOfWork uow, IRoutingRepository routing, ILocationRepository locations, IRackRepository racks, IReservationRepository reservations,
     IInventoryTransactionRepository inventoryTx, IAgvRepository agvs, ITransportTaskRepository legacyTasks, RouteConditionEvaluator eval,
     StationTransactionService stations, ILegDispatcher dispatcher, IRcsDispatchGuard guard, IMaintenanceGate maintenance, IExecutionModeGate modeGate, IClock clock, IWcsNotifier notifier,
@@ -297,7 +297,7 @@ public sealed class RouteEngine(
     /// guessed); a request behind an older one of the same scope that still needs resources waits too - also when that older one is blocked or Held (OQ-58: no bypass until decided).
     /// Requests of other scopes are not looked at. The scope stays locked until the transaction that allocates ends.
     /// </summary>
-    private async Task<(WaitKind Kind, string Detail)?> QueueBlockAsync(TransportOrder order, CancellationToken ct)
+    private async Task<(WaitKind Kind, string Detail)?> QueueBlockAsync(TransportOrder order, CancellationToken ct, Guid? exchangePartner = null)
     {
         if (order.QueueSequence is not { } position) return null;
         if (order.QueueScope is null)
@@ -307,7 +307,7 @@ public sealed class RouteEngine(
             order.PinQueueScope(declared, clock.UtcNow);
         }
         await routing.LockQueueAsync(order.QueueScope!, ct);
-        if (await routing.FindOlderWaitingInScopeAsync(order.QueueScope!, position, ct) is { } older)
+        if (await routing.FindOlderWaitingInScopeAsync(order.QueueScope!, position, ct, exchangePartner) is { } older)
             return (WaitKind.QueueBehind, $"Waiting behind request {older.RequestKey} (position {older.QueueSequence}) of queue scope {order.QueueScope}.");
         return null;
     }
@@ -336,6 +336,8 @@ public sealed class RouteEngine(
         modelGuard.ClearFindings();
         var mc = new ModelContext(order.Snapshot.ProductModelId);   // CR-036
         var sel = modelGuard.SelectionFor(mc.ProcessModelId);        // null unless Mode = Enforce
+
+        if (order.ExchangeGroup is not null) return await StartExchangeAsync(order, step, ct);   // CR-073: both directions together or neither
 
         if (await QueueBlockAsync(order, ct) is { } queued)
         {   // CR-040 (D-13): no resource is looked at, so none can be taken ahead of an older request
@@ -478,6 +480,7 @@ public sealed class RouteEngine(
         // A leg whose rack is on the AMR and that still has no destination re-evaluates its candidates (WAITING_FOR_DESTINATION semantics).
         if (leg.PickConfirmedAt is not null && leg.DestinationLocationCode is null)
         {
+            if (order.ExchangeId is not null) { await AssignExchangeDestinationAsync(order, leg, step, continues, ct); return false; }   // CR-073
             if (await QueueBlockAsync(order, ct) is { } queued) { HoldWithRack(order, leg, step, queued.Detail); return true; }
             var (code, noBind) = await ChooseDestinationAsync(order, step, leg.RackKind, ct);
             if (code is null) { HoldWithRack(order, leg, step, blocked: await DestinationBlockedAsync(order, step, leg.RackKind, WithRackHeadline(step), ct)); return false; }
@@ -755,6 +758,7 @@ public sealed class RouteEngine(
                     await stations.CloseForRejectedLegAsync(leg, t);   // CR-050: its untouched ports too, otherwise nothing could ever release them
                     leg.TransitionTo(LegState.Failed, $"AGV_REJECTED: {result.Reason}", WaitKind.None, clock.UtcNow);
                     FailOrder(order, "LEG_REJECTED_BY_AGV_SYSTEM");
+                    await EndExchangePartnerAfterRejectionAsync(order, t);   // CR-073
                     break;
                 default:
                     // Blocked / Unknown: keep the leg; the next pass retries (the dispatcher is idempotent per request code)
@@ -879,6 +883,8 @@ public sealed class RouteEngine(
             if (leg is null || leg.IsTerminal) return false;
             var order = (await routing.GetOrderAsync(leg.OrderId, t))!;
             Event(order, leg, null, code, detail, "RCS");
+            if (order.ExchangeId is { } exchange && await routing.GetExchangePartnerAsync(exchange, order.Id, t) is { IsTerminal: false } partner)
+                Event(partner, partner.Legs.FirstOrDefault(l => !l.IsTerminal), null, "EXCHANGE_PARTNER_PROBLEM", $"{order.RequestKey}: {code} - {detail}", "RCS");   // CR-073
             return true;
         }, ct);
         if (recorded) await notifier.PublishAsync([new WcsEvent("OrderChanged", new { legId })], ct);
@@ -894,17 +900,24 @@ public sealed class RouteEngine(
             var order = await routing.GetOrderAsync(orderId, t) ?? throw AppException.NotFound("ORDER_NOT_FOUND", "Transport Task not found.");
             if (order.IsTerminal) return 0;
             var now = clock.UtcNow;
+            // CR-073: the two directions of a running exchange end together, or neither does
+            var group = new List<TransportOrder> { order };
+            if (order.ExchangeId is { } exchange && await routing.GetExchangePartnerAsync(exchange, order.Id, t) is { IsTerminal: false } partner) group.Add(partner);
             // a rack that is on an AMR (or an AMR in motion) cannot be cancelled blindly: the physical outcome would be unknown
-            if (order.Legs.Any(l => l.RackOnAgv || (l.State == LegState.InProgress && l.AgvTaskCode is not null)))
-                throw AppException.Rejected("ORDER_NOT_CANCELLABLE", "A leg is in motion or the rack is on the AMR; cancel it in the AGV system and reconcile.");
-            foreach (var leg in order.Legs.Where(l => !l.IsTerminal))
+            if (group.Any(o => o.Legs.Any(l => l.RackOnAgv || (l.State == LegState.InProgress && l.AgvTaskCode is not null))))
+                throw AppException.Rejected("ORDER_NOT_CANCELLABLE", group.Count == 1 ? "A leg is in motion or the rack is on the AMR; cancel it in the AGV system and reconcile."
+                    : "A leg of the exchange is in motion or its rack is on the AMR; neither direction is cancelled. Cancel in the AGV system and reconcile.");
+            foreach (var o in group)
             {
-                await ReleaseLegReservationsAsync(leg, t);
-                leg.TransitionTo(LegState.Cancelled, reason, WaitKind.None, now);
-                await stations.FailForLegAsync(leg.Id, "ORDER_CANCELLED", t);
+                foreach (var leg in o.Legs.Where(l => !l.IsTerminal))
+                {
+                    await ReleaseLegReservationsAsync(leg, t);
+                    leg.TransitionTo(LegState.Cancelled, reason, WaitKind.None, now);
+                    await stations.FailForLegAsync(leg.Id, "ORDER_CANCELLED", t);
+                }
+                o.TransitionTo(OrderState.Cancelled, reason, WaitKind.None, now);
+                Event(o, null, null, "ORDER_CANCELLED", o == order ? $"{reason} by {user}" : $"{reason} by {user} (with {order.RequestKey}, same exchange)");
             }
-            order.TransitionTo(OrderState.Cancelled, reason, WaitKind.None, now);
-            Event(order, null, null, "ORDER_CANCELLED", $"{reason} by {user}");
             return 0;
         }, ct);
         await notifier.PublishAsync([new WcsEvent("OrderChanged", new { orderId })], ct);

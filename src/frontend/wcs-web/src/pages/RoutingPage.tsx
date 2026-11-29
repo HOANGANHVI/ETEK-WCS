@@ -32,6 +32,7 @@ const WAIT_KEY: Record<WaitKind, MsgKey> = {
   QueueScopeUndetermined: 'linked.waitScope',
   QueueBehind: 'linked.waitBehind',
   QueueHeld: 'linked.waitHeld',
+  ExchangeNotReady: 'routing.waitExchange',
 }
 
 export const OrderStatePill = ({ state }: { state: string }) => <Pill tone={ORDER_STATE_TONE[state] ?? 'muted'}>{ORDER_STATE_LABEL[state] ?? state}</Pill>
@@ -85,7 +86,7 @@ function OrdersTab() {
                 <tbody>
                   {page.items.map((o) => (
                     <tr key={o.id} className={o.id === selected ? 'selected' : ''} onClick={() => setSelected(o.id)}>
-                      <td className="nowrap"><strong>{o.processCode}</strong> <span className="muted">{t('routing.versionShort', { n: o.processVersion })}</span></td>
+                      <td className="nowrap"><strong>{o.processCode}</strong> <span className="muted">{t('routing.versionShort', { n: o.processVersion })}</span>{o.currentProcessCode && <div className="muted small">{t('routing.currentCode', { code: o.currentProcessCode })}</div>}</td>
                       <td>{RACK_KIND_LABEL[o.rackKind] ?? o.rackKind}</td>
                       <td className="mono">{o.requestLocationCode}</td>
                       <td><OrderStatePill state={o.state} /></td>
@@ -145,7 +146,8 @@ export function OrderDetailPanel({ id }: { id: string }) {
             <section className="detail-sec">
               <h3>{t('routing.secGeneral')}</h3>
               <dl className="kv2">
-                <dt>{t('routing.rowProcess')}</dt><dd><strong>{order.processCode}</strong> {t('routing.versionShort', { n: order.processVersion })}</dd>
+                <dt>{t('routing.rowProcess')}</dt><dd><strong>{order.processCode}</strong> {t('routing.versionShort', { n: order.processVersion })} {order.currentProcessCode && <span className="muted">{t('routing.currentCode', { code: order.currentProcessCode })}</span>}</dd>
+                {order.exchangeGroup && <><dt>{t('routing.rowExchange')}</dt><dd>{order.exchangeId ? t('routing.exchangeStarted', { group: order.exchangeGroup, id: order.exchangeId.slice(0, 8) }) : t('routing.exchangeWaiting', { group: order.exchangeGroup })}</dd></>}
                 <dt>{t('routing.colState')}</dt><dd><OrderStatePill state={order.state} /></dd>
                 <dt>{t('routing.colWait')}</dt><dd>{order.waitKind !== 'None' ? t(waitCause(order) === 'portHeld' ? 'routing.waitPortHeld' : WAIT_KEY[order.waitKind]) : <span className="muted">—</span>}</dd>
                 <dt>{t('routing.colStep')}</dt><dd className="mono">{order.currentStepKey ?? '—'}</dd>

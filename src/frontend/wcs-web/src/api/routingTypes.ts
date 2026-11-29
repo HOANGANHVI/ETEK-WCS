@@ -4,7 +4,7 @@ import type { RcsMessageSummary } from './modeTypes'
 
 export type OrderState = 'Created' | 'Accepted' | 'InProgress' | 'Waiting' | 'Completed' | 'Failed' | 'Cancelled' | 'ReconciliationRequired'
 export type LegState = 'Pending' | 'Ready' | 'InProgress' | 'Waiting' | 'Completed' | 'Failed' | 'Cancelled'
-export type WaitKind = 'None' | 'DestinationUnavailable_AgvHoldingRack' | 'AtBuffer' | 'SourceUnavailable' | 'AgvBusy' | 'ConditionNotMet' | 'DispatchBlocked' | 'DestinationUnavailable' | 'QueueScopeUndetermined' | 'QueueBehind' | 'QueueHeld'
+export type WaitKind = 'None' | 'DestinationUnavailable_AgvHoldingRack' | 'AtBuffer' | 'SourceUnavailable' | 'AgvBusy' | 'ConditionNotMet' | 'DispatchBlocked' | 'DestinationUnavailable' | 'QueueScopeUndetermined' | 'QueueBehind' | 'QueueHeld' | 'ExchangeNotReady'
 export type TransactionState =
   | 'Created' | 'Requested' | 'Accepted' | 'AgvAssigned' | 'AgvApproaching' | 'AtStation' | 'Handling'
   | 'HandoverCompleted' | 'AgvExited' | 'Completed' | 'Failed' | 'ReconciliationRequired'
@@ -82,6 +82,10 @@ export interface Order {
   executionMode?: 'Simulator' | 'Real' | null
   /** CR-042: a failed order that still owns the racks it moved (until an Admin releases them) */
   racksHeld?: boolean
+  /** CR-073: the exchange group of the process, the id shared by the two orders started together, and the code the process has today when it was renumbered */
+  exchangeGroup?: string | null
+  exchangeId?: string | null
+  currentProcessCode?: string | null
 }
 
 export interface RoutingEvent { id: string; legId: string | null; transactionId: string | null; kind: string; detail: string | null; source: string; occurredAt: string }
@@ -122,7 +126,7 @@ export interface Process {
   id: string; code: string; name: string; description: string | null; requestType: string; rackKind: string; triggerLocationCodes: string[]
   enabled: boolean; reviewBlocked: boolean; reviewReason: string | null; sourceReference: string | null
   publishedVersion: number | null; latestVersion: number; versions: VersionSummary[]
-  requiresReadiness?: boolean; queueScope?: string | null
+  requiresReadiness?: boolean; queueScope?: string | null; exchangeGroup?: string | null
   /** CR-041: compared with the confirmed default catalog */
   catalogStatus?: 'NotDefault' | 'Matches' | 'Differs'
 }
