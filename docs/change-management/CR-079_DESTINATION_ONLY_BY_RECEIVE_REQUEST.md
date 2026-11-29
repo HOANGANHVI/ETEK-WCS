@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED, IMPLEMENTED – nhánh feature/cr-079-receive-request, CHƯA MERGE` |
+| **Trạng thái** | `APPROVED, IMPLEMENTED – đã MERGE vào main (e36f771)` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-29 (yêu cầu và bốn quyết định) |
 | **Migration** | `AddStationReceiveRequests` (một bảng mới) |
 

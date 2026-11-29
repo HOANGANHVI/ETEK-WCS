@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-079 Destinations only by receive request (2026-11-29) – branch feature/cr-079-receive-request, NOT MERGED
+## CR-079 Destinations only by receive request (2026-11-29) – MERGED into main (e36f771)
 
 - A PLC station is a destination only while it asks to receive; otherwise buffer/manual QC, else the order waits without taking the rack. Migration AddStationReceiveRequests.
 
