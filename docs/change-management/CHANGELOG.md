@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-079 Destinations only by receive request (2026-11-29) – branch feature/cr-079-receive-request, NOT MERGED
+
+- A PLC station is a destination only while it asks to receive; otherwise buffer/manual QC, else the order waits without taking the rack. Migration AddStationReceiveRequests.
+
 ## CR-078 RCS diagnostics: the send button is no longer locked (2026-11-29) – MERGED into main (0dd9bc0)
 
 - A request that differs from the API document is sent as typed and the differences are reported (Rcs:Diagnostics:EnforceDocumentRules restores the refusal). No migration.

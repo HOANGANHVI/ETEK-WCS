@@ -2034,6 +2034,40 @@ namespace WCS.Infrastructure.Persistence.Migrations
                     b.ToTable("routing_events", (string)null);
                 });
 
+            modelBuilder.Entity("WCS.Domain.Routing.StationReceiveRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("FulfilledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FulfilledByOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LocationCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocationCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_station_receive_requests_one_open")
+                        .HasFilter("\"FulfilledAt\" IS NULL");
+
+                    b.ToTable("station_receive_requests", (string)null);
+                });
+
             modelBuilder.Entity("WCS.Domain.Routing.StationTransaction", b =>
                 {
                     b.Property<Guid>("Id")

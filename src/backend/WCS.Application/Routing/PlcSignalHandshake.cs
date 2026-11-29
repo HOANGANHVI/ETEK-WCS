@@ -182,6 +182,17 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
             : await AnswerAsync(station, signal, v, ct);
     }
 
+    private const string ReceiveRecorded = "RECEIVE_REQUEST_RECORDED";
+
+    private async Task<bool> IsDestinationOfSomeProcessAsync(string location, CancellationToken ct)
+    {
+        foreach (var p in (await routing.ListProcessesAsync(ct)).Where(p => p.Enabled && !p.ReviewBlocked))
+            if (await routing.GetPublishedVersionAsync(p.Id, ct) is { } v && await routing.GetVersionAsync(v.Id, ct) is { } full
+                && full.Steps.Any(s => s.DestinationMode == DestinationMode.Candidates && s.Candidates.Any(c => c.Role == CandidateRole.Destination && string.Equals(c.LocationCode, location, StringComparison.OrdinalIgnoreCase))))
+                return true;
+        return false;
+    }
+
     private async Task<SignalEntry> RequestAsync(string station, string plcId, string location, string? previous, int value, CancellationToken ct)
     {
         const string signal = PlcSignalNames.MissionRequest;
@@ -189,8 +200,6 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
         if (value == 0) return Log(station, signal, "0", true, "Accepted", "REQUEST_RESET", "The request signal is back to 0; a new request can be counted. Nothing running is cancelled", null, state.Request(station), null, "Request 1");
         if (value == 10) return Reject("PLC_ERROR_NOT_DEFINED", "The PLC reports an error (10). No approved handling exists: nothing is created or changed");
         if (previous is not (null or "" or "0")) return Reject("REQUEST_NOT_RESET", $"{signal} was {previous}: set it to 0 before a new request (one request per change from 0)", "Duplicate");
-        if (!amr.Enabled) return Reject("AMR_SIMULATION_OFF", "Start the AMR simulation first: without it no AMR drives to the station");
-
         var type = value == 1 ? RequestType.PickupRequest : RequestType.DeliveryRequest;
         var check = await uow.ExecuteAsync<(string? Code, string Detail, BusinessProcess? Process)>(async t =>
         {
@@ -200,8 +209,18 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 return ("STATION_REQUEST_OPEN", $"The request {running.RequestKey} of this station is not finished", null);
             if (state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null) return ("PORT_BUSY", $"Station {station} is serving another task", null);
             var found = (await routing.FindPublishedAsync(type, null, location, t)).Where(x => !x.Process.ReviewBlocked).ToList();
+            if (found.Count == 0 && type == RequestType.DeliveryRequest && await IsDestinationOfSomeProcessAsync(location, t))
+            {   // CR-079: no process fetches a rack for this station; its signal is recorded as a request to receive one
+                var station_ = await locations.GetByCodeAsync(location, t);
+                if (station_ is null) return ("LOCATION_NOT_FOUND", $"Location {location} not found", null);
+                if (await racks.CountAtLocationAsync(station_.Id, t) > 0) return ("STATION_OCCUPIED", $"A delivery is requested, but a rack is recorded at {location}", null);
+                if (await routing.FindOpenReceiveRequestAsync(location, t) is not null) return ("RECEIVE_REQUEST_OPEN", $"{location} already asks to receive a rack", null);
+                routing.Add(new StationReceiveRequest(location, PlcSignalNames.Actor, clock.UtcNow));
+                return (ReceiveRecorded, $"{location} asks to receive a rack: recorded; a transport order may bring one. No rack is fetched for it", null);
+            }
             if (found.Count == 0) return ("PROCESS_NOT_FOUND", $"No published process answers a {type} at {location}", null);
             if (found.Count > 1) return ("PROCESS_AMBIGUOUS", $"More than one published process answers a {type} at {location}: {string.Join(", ", found.Select(x => x.Process.Code))}", null);
+            if (!amr.Enabled) return ("AMR_SIMULATION_OFF", "Start the AMR simulation first: without it no AMR drives to the station", null);   // a recorded receive request (above) needs none
             var process = found[0].Process;
             var at = await locations.GetByCodeAsync(location, t);
             if (at is null) return ("LOCATION_NOT_FOUND", $"Location {location} not found", null);
@@ -211,6 +230,7 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 return ("STATION_OCCUPIED", $"A delivery is requested, but a rack is recorded at {location}", null);
             return (null, "", process);
         }, ct);
+        if (check.Code == ReceiveRecorded) return Log(station, signal, value.ToString(), true, "Accepted", check.Code, check.Detail, null, null, null, "Request 1");
         if (check.Code is not null) return Reject(check.Code, check.Detail);
 
         var requestId = $"SIM-{station}-{clock.UtcNow:yyyyMMddHHmmssfff}";   // internal id of the simulator: the IO map has no request id signal

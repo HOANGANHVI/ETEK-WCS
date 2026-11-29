@@ -88,6 +88,20 @@ internal sealed class RouteCandidateConfiguration : IEntityTypeConfiguration<Rou
     }
 }
 
+internal sealed class StationReceiveRequestConfiguration : IEntityTypeConfiguration<StationReceiveRequest>
+{
+    public void Configure(EntityTypeBuilder<StationReceiveRequest> b)
+    {
+        b.ToTable("station_receive_requests");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.LocationCode).HasMaxLength(50).IsRequired();
+        b.Property(x => x.Source).HasMaxLength(100).IsRequired();
+        // one open request per station
+        b.HasIndex(x => x.LocationCode).IsUnique().HasFilter("\"FulfilledAt\" IS NULL").HasDatabaseName("ux_station_receive_requests_one_open");
+    }
+}
+
 internal sealed class TransportOrderConfiguration : IEntityTypeConfiguration<TransportOrder>
 {
     public void Configure(EntityTypeBuilder<TransportOrder> b)
