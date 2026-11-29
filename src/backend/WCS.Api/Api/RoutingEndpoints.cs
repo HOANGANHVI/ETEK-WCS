@@ -48,7 +48,8 @@ public static class RoutingEndpoints
         {
             OrderState? st = Enum.TryParse<OrderState>(state, true, out var s) ? s : null;
             var (items, total) = await uow.ExecuteAsync(t => repo.QueryOrdersAsync(st, skip ?? 0, Math.Clamp(take ?? 50, 1, 200), t), ct);
-            return ApiResults.Ok(c, new { total, items = items.Select(o => o.ToDto()).ToList() });
+            var codes = (await uow.ExecuteAsync(t => repo.ListProcessesAsync(t), ct)).ToDictionary(p => p.Id, p => p.Code);   // CR-073: renumbered processes
+            return ApiResults.Ok(c, new { total, items = items.Select(o => o.ToDto(null, codes.GetValueOrDefault(o.ProcessId))).ToList() });
         });
         orders.MapGet("orders/{id:guid}", async (HttpContext c, Guid id, WCS.Application.Abstractions.IUnitOfWork uow, IRoutingRepository repo, WCS.Application.Abstractions.IRcsMessageQuery messages, CancellationToken ct) =>
             ApiResults.Ok(c, await uow.ExecuteAsync(async t =>
@@ -56,7 +57,7 @@ public static class RoutingEndpoints
                 var o = await repo.GetOrderAsync(id, t) ?? throw AppException.NotFound("ORDER_NOT_FOUND", "Transport Task not found.");
                 return new
                 {
-                    order = o.ToDto(await repo.ListTransactionsAsync(false, null, id, 100, t)), events = (await repo.ListEventsAsync(id, 500, t)).Select(e => e.ToDto()).ToList(),
+                    order = o.ToDto(await repo.ListTransactionsAsync(false, null, id, 100, t), (await repo.GetProcessAsync(o.ProcessId, t))?.Code), events = (await repo.ListEventsAsync(id, 500, t)).Select(e => e.ToDto()).ToList(),
                     // CR-040: request -> legs -> RCS commands and their results (the messages recorded for the request codes of these legs; no payload here)
                     commands = await messages.ByRequestCodesAsync(o.Legs.Select(l => l.AgvRequestCode).ToList(), t),
                 };

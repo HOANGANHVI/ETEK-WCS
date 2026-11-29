@@ -20,7 +20,7 @@ WCS là lớp điều phối nghiệp vụ giữa Mitsubishi PLC, người vận
 | BR-01 | Task concurrency | `PER_AGV` |
 | BR-02 | Luồng slide 8 – B1/B2 cần rack đầy | `REVIEW` |
 | BR-03 | Quản lý Bind Rack / tồn kho rack | `WCS` |
-| BR-04 | A3/A4 và D1/D2 | `UNCHANGED` |
+| BR-04 | A3/A4 và D1/D2 | Thay đổi bởi CR-073 (2026-11-28) |
 
 ### BR-01 – PER_AGV
 
@@ -53,9 +53,10 @@ Các bước được tài liệu nguồn ghi rõ `Không bind rack` vẫn phả
 
 ### BR-04 – A3/A4 và D1/D2
 
-- Giữ nguyên process cũ.
+**CR-073, chủ dự án 2026-11-28 – thay quy tắc `UNCHANGED` cũ:**
+- Gỡ bảo vệ A3/A4, D1/D2: được dùng trong quy trình cấu hình.
+- Quy trình đã duyệt tại các trạm này: đổi rack trực tiếp PH2-05 / PH2-06 bằng 2 AGV, không dùng buffer ([đặc tả](agv-phase2/PHASE2_PROCESS_FLOWS.md#0a-danh-mục-14-quy-trình-hiện-hành-cr-073)).
 - Không áp dụng các luồng A1/A2 hoặc B1/B2 thay thế cho các vị trí này.
-- Chi tiết triển khai phải tham chiếu process cũ. Nếu process cũ chưa có trong bộ tài liệu đầu vào, đánh dấu phụ thuộc tài liệu và không tự tạo quy trình.
 
 ## 1.4. Phân công AGV
 
@@ -123,7 +124,7 @@ This addendum supersedes only the earlier PLC topology statements in sections 1.
 - Actual per-Station PLC device addresses, protocol settings and handshake/reset details remain unconfirmed until approved by the PLC engineer. The workbook's `Template_Address_Reference` is not an actual per-Station address allocation.
 - Do not infer register offsets or change the 23 source signal definitions without an approved change.
 
-The four-PLC topology does not alter the protected business rules: `PER_AGV`, BP-04 `REVIEW`, WCS inventory ownership, A3/A4 and D1/D2 `UNCHANGED`, and the “Không bind rack” constraints remain in force.
+The four-PLC topology does not alter the protected business rules: `PER_AGV`, BP-04 `REVIEW`, WCS inventory ownership, A3/A4 and D1/D2 as defined by BR-04 (CR-073), and the “Không bind rack” constraints remain in force.
 
 ---
 

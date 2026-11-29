@@ -113,7 +113,7 @@ public class Cr057LocationRemovalTests(DatabaseFixture fixture)
     [Fact]
     public async Task A_linked_port_and_protected_stations_keep_a_location()
     {
-        await using var kit = await RoutingKit.CreateAsync(fixture);
+        await using var kit = await RoutingKit.CreateAsync(fixture, extraConfig: new Dictionary<string, string?> { ["RouteEngine:ProtectedLocationCodes:0"] = "A3" });   // CR-073: the default list is empty
         var a1 = await BlockersAsync(kit, "A1");
         Assert.Contains("LOCATION_DELETE_PORT", a1);
         await NewAsync(kit, "A3");

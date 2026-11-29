@@ -11,7 +11,7 @@ public sealed class RouteEngineOptions
 {
     public const string SectionName = "RouteEngine";
 
-    /// <summary>Locations whose process is UNCHANGED (A3/A4, D1/D2 in the approved baseline). A process may not use them: validation refuses it. Data, not code.</summary>
+    /// <summary>Locations a configurable process may not use (validation refuses it). Data, not code. Empty by default since CR-073 removed the protection of A3/A4, D1/D2.</summary>
     public string[] ProtectedLocationCodes { get; set; } = [];
 
     /// <summary>PLC register value -> location code for Rack_Full / Rack_Empty (D1510 / D1512). Confirmed values only: 1..4 = A1..A4. Never extended automatically.</summary>
@@ -77,7 +77,14 @@ public interface IRoutingRepository
     /// <summary>CR-040: the next value of the database queue sequence.</summary>
     Task<long> NextQueueSequenceAsync(CancellationToken ct = default);
     /// <summary>CR-040: the oldest open request of the scope, older than <paramref name="sequence"/>, that still has to be given a resource (not dispatched yet, between two legs, or a leg without destination).</summary>
-    Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct = default);
+    Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct = default, Guid? except = null);
+    // CR-073: exchange orders
+    /// <summary>Open orders of the exchange group that are not paired and have no leg, oldest first.</summary>
+    Task<IReadOnlyList<Guid>> ListUnpairedExchangeOrderIdsAsync(string exchangeGroup, CancellationToken ct = default);
+    /// <summary>The other order of an exchange.</summary>
+    Task<TransportOrder?> GetExchangePartnerAsync(Guid exchangeId, Guid orderId, CancellationToken ct = default);
+    /// <summary>True while any order of any exchange is unfinished (including one under reconciliation).</summary>
+    Task<bool> HasOpenExchangeAsync(CancellationToken ct = default);
     /// <summary>CR-040: true when an older request of the scope still has a leg that was not sent to the AGV system.</summary>
     Task<bool> HasOlderUnsentLegInScopeAsync(string scope, long sequence, CancellationToken ct = default);
     Task<IReadOnlyList<Guid>> ListReadyLegIdsAsync(int take, CancellationToken ct = default);

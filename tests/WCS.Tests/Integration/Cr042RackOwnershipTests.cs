@@ -317,6 +317,7 @@ public class Cr042RackOwnershipTests(DatabaseFixture fixture)
             {
                 var refused = await Assert.ThrowsAnyAsync<Exception>(() => Context().GetService<IMigrator>().MigrateAsync(before));
                 Assert.Contains("ROLLBACK_REFUSED", refused.ToString());
+                await Context().Database.MigrateAsync();   // the newer migrations were already taken back before the refusal: return to the current schema
                 await ReleaseAsync(kit, order);
             }
             await Context().GetService<IMigrator>().MigrateAsync(before);

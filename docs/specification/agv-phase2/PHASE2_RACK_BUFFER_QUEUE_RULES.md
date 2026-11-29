@@ -1,5 +1,7 @@
 # AGV Phase 2 – Quy tắc Rack, Buffer và Queue
 
+> **CR-073 (2026-11-28).** Mã quy trình Phase 2 đã đổi: PH2-05…12 cũ nay là **PH2-07…14**; **PH2-05/06 mới** là đổi rack trực tiếp A3/A4 ↔ D1/D2. A3/A4, D1/D2 **không còn PROTECTED** (các đoạn bên dưới nói ngược lại không còn hiệu lực). Danh sách hiện hành: [PHASE2_PROCESS_FLOWS.md §0A](PHASE2_PROCESS_FLOWS.md#0a-danh-mục-14-quy-trình-hiện-hành-cr-073). Tài liệu ngoài thư mục này (báo cáo, hồ sơ CR cũ, `docs/archive`) giữ **mã cũ**.
+
 | | |
 |---|---|
 | **Trạng thái** | **DRAFT – chờ chủ dự án duyệt (Revision 1.2).** Các phần [QĐ] là quyết định đã duyệt; các phần [ĐX] là diễn giải/đề xuất **cần xác nhận**; các phần [OPEN] chưa quyết. |
@@ -194,7 +196,7 @@ Giả định chung: `Origin hợp lệ cho X` = quan hệ cấu hình OQ-16; Bu
 **V7 – Hai yêu cầu (A1 và A2) cùng cần Empty Rack, chỉ còn một Rack phù hợp**  
 - Thứ tự Queue (strict FIFO theo Scope – D-13): A1 đến trước → được Reservation Rack; A2 **chờ nếu cùng Scope với A1**; nếu A2 thuộc Scope độc lập thì Dispatch song song (Scope: OQ-54). Reservation Rack unique đảm bảo không cấp trùng.
 
-**V8 – M5 yêu cầu Full Rack (PH2-06), P1 có Full Rack Origin phù hợp và không phù hợp**  
+**V8 – M5 yêu cầu Full Rack (PH2-08), P1 có Full Rack Origin phù hợp và không phù hợp**  
 - Chọn Full Rack Origin phù hợp theo FIFO; Pick tại P1 và Drop tại M5 đều WCS-managed → xác nhận thủ công có audit. Nếu P1/P2 chỉ có Full Rack sai Origin → chờ (D-02); nếu **không có Full Rack nào**: slide 9 báo lỗi vs D-02 chờ → OQ-17.
 
 **V9a – B1 cần Full Rack, A1/A2 có Full Rack phù hợp (PH2-04, D-09)**

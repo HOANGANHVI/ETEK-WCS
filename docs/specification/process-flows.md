@@ -126,7 +126,7 @@ Cần xác nhận tối thiểu:
 
 ### A3/A4 và D1/D2
 
-Tài liệu nguồn nêu rõ process của A3/A4 và D1/D2 giữ nguyên như process cũ. Không đặc tả lại hoặc thay đổi logic. Việc triển khai phải tham chiếu tài liệu/process cũ.
+**Thay đổi bởi CR-073 (chủ dự án, 2026-11-28):** A3/A4 và D1/D2 đổi rack trực tiếp bằng 2 AGV (PH2-05 / PH2-06, không buffer). Đặc tả: [agv-phase2/PHASE2_PROCESS_FLOWS.md §0A.2](agv-phase2/PHASE2_PROCESS_FLOWS.md). (Trước CR-073: giữ nguyên process cũ.)
 
 ## 2.3. Những điểm không được tự suy diễn
 

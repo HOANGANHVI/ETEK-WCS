@@ -645,6 +645,112 @@
   },
   {
     "code": "PH2-05",
+    "name": "A3/A4 có rack đầy → D1/D2 (đổi rack)",
+    "description": "Rack đầy tại A3/A4 đổi trực tiếp với rack rỗng tại D1/D2 bằng hai AGV, không dùng buffer; chỉ chạy cùng lệnh PH2-06.",
+    "requestType": "PickupRequest",
+    "rackKind": "Full",
+    "triggerLocationCodes": [
+      "A3",
+      "A4"
+    ],
+    "reviewBlocked": false,
+    "reviewReason": null,
+    "sourceReference": "CR-073: project owner, direct rack exchange A3/A4 <-> D1/D2 (2026-11-28)",
+    "definition": {
+      "firstStepKey": "s1",
+      "steps": [
+        {
+          "stepKey": "s1",
+          "order": 1,
+          "type": "Pickup",
+          "sourceMode": "Request",
+          "destinationMode": "Candidates",
+          "resolution": "AfterPick",
+          "nextStepKey": "done",
+          "waitBehavior": "Wait",
+          "errorBehavior": "Fail",
+          "candidates": [
+            {
+              "role": "Destination",
+              "priority": 1,
+              "order": 1,
+              "locationCode": "D1"
+            },
+            {
+              "role": "Destination",
+              "priority": 1,
+              "order": 2,
+              "locationCode": "D2"
+            }
+          ]
+        },
+        {
+          "stepKey": "done",
+          "order": 2,
+          "type": "ProcessCompletion",
+          "candidates": []
+        }
+      ],
+      "note": "CR-073 exchange: the destination is the station of the partner request; no buffer."
+    },
+    "defaultSinceVersion": 2,
+    "exchangeGroup": "A3A4-D1D2"
+  },
+  {
+    "code": "PH2-06",
+    "name": "D1/D2 có rack rỗng → A3/A4 (đổi rack)",
+    "description": "Rack rỗng tại D1/D2 đổi trực tiếp với rack đầy tại A3/A4 bằng hai AGV, không dùng buffer; chỉ chạy cùng lệnh PH2-05.",
+    "requestType": "PickupRequest",
+    "rackKind": "Empty",
+    "triggerLocationCodes": [
+      "D1",
+      "D2"
+    ],
+    "reviewBlocked": false,
+    "reviewReason": null,
+    "sourceReference": "CR-073: project owner, direct rack exchange A3/A4 <-> D1/D2 (2026-11-28)",
+    "definition": {
+      "firstStepKey": "s1",
+      "steps": [
+        {
+          "stepKey": "s1",
+          "order": 1,
+          "type": "Pickup",
+          "sourceMode": "Request",
+          "destinationMode": "Candidates",
+          "resolution": "AfterPick",
+          "nextStepKey": "done",
+          "waitBehavior": "Wait",
+          "errorBehavior": "Fail",
+          "candidates": [
+            {
+              "role": "Destination",
+              "priority": 1,
+              "order": 1,
+              "locationCode": "A3"
+            },
+            {
+              "role": "Destination",
+              "priority": 1,
+              "order": 2,
+              "locationCode": "A4"
+            }
+          ]
+        },
+        {
+          "stepKey": "done",
+          "order": 2,
+          "type": "ProcessCompletion",
+          "candidates": []
+        }
+      ],
+      "note": "CR-073 exchange: the destination is the station of the partner request; no buffer."
+    },
+    "defaultSinceVersion": 2,
+    "exchangeGroup": "A3A4-D1D2"
+  },
+  {
+    "code": "PH2-07",
     "name": "Trả rack rỗng từ M5 (chưa công bố)",
     "description": "Slide 8. KHÔNG công bố mặc định: yêu cầu mới quy định rack đã vào QC thủ công không quay lại luồng; chờ quy trình tiếp nhận lại được duyệt (OQ).",
     "requestType": "ManualRequest",
@@ -709,7 +815,7 @@
     "draftReason": "MANUAL_QC_REINTAKE_NOT_APPROVED: it would take a rack out of manual QC M5 back into the flow (CR-039 OQ)."
   },
   {
-    "code": "PH2-06",
+    "code": "PH2-08",
     "name": "Yêu cầu rack đầy tới M5",
     "description": "Gọi thủ công: lấy rack đầy tại P1/P2 đưa tới M5; không có rack đầy thì báo lỗi (slide 9; OQ-17).",
     "requestType": "ManualRequest",
@@ -760,7 +866,7 @@
     "defaultSinceVersion": 1
   },
   {
-    "code": "PH2-07",
+    "code": "PH2-09",
     "name": "X1/X2 có rack đầy → Y1/Y2, P3/P4, M6",
     "description": "Rack đầy tại X1/X2: đưa tới Y1/Y2; không nhận được thì buffer P3/P4; buffer đầy thì QC thủ công M6.",
     "requestType": "PickupRequest",
@@ -830,7 +936,7 @@
     "defaultSinceVersion": 1
   },
   {
-    "code": "PH2-08",
+    "code": "PH2-10",
     "name": "X1/X2 cần rack rỗng từ buffer",
     "description": "Lấy rack rỗng tại buffer P3/P4 giao tới trạm X1/X2 đã yêu cầu.",
     "requestType": "DeliveryRequest",
@@ -882,7 +988,7 @@
     "defaultSinceVersion": 1
   },
   {
-    "code": "PH2-09",
+    "code": "PH2-11",
     "name": "Y1/Y2 có rack rỗng → X1/X2, P3/P4, M6",
     "description": "Rack rỗng tại Y1/Y2: đưa về X1/X2; không nhận được thì buffer P3/P4; buffer đầy thì QC thủ công M6.",
     "requestType": "PickupRequest",
@@ -952,7 +1058,7 @@
     "defaultSinceVersion": 1
   },
   {
-    "code": "PH2-10",
+    "code": "PH2-12",
     "name": "Y1/Y2 cần rack đầy từ buffer",
     "description": "Lấy rack đầy tại buffer P3/P4 giao tới trạm Y1/Y2 đã yêu cầu.",
     "requestType": "DeliveryRequest",
@@ -1004,7 +1110,7 @@
     "defaultSinceVersion": 1
   },
   {
-    "code": "PH2-11",
+    "code": "PH2-13",
     "name": "X3/X4 có rack đầy → Z1/Z2",
     "description": "Tuyến thẳng; đích bận thì chờ. Không có buffer hay QC thủ công được định nghĩa cho nhóm này.",
     "requestType": "PickupRequest",
@@ -1056,7 +1162,7 @@
     "defaultSinceVersion": 1
   },
   {
-    "code": "PH2-12",
+    "code": "PH2-14",
     "name": "Z1/Z2 có rack rỗng → X3/X4",
     "description": "Tuyến thẳng; đích bận thì chờ. Không có buffer hay QC thủ công được định nghĩa cho nhóm này.",
     "requestType": "PickupRequest",

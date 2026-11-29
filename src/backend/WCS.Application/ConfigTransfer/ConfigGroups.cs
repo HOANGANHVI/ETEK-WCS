@@ -378,6 +378,7 @@ public sealed partial class BusinessProcessConfigGroup(IUnitOfWork uow, IRouting
             if (p.ProductModelId is { } pmid && codeOf.TryGetValue(pmid, out var pcode)) rec["productModelCode"] = pcode;   // by code, only when set
             if (p.RequiresReadiness) rec["requiresReadiness"] = true;   // CR-039: only when set
             if (p.QueueScope is { } queueScope) rec["queueScope"] = queueScope;   // CR-040: only when declared
+            if (p.ExchangeGroup is { } exchangeGroup) rec["exchangeGroup"] = exchangeGroup;   // CR-073: only when set
             list.Add(new ConfigRecord(p.Code, rec));
         }
         return list;
@@ -397,6 +398,11 @@ public sealed partial class BusinessProcessConfigGroup(IUnitOfWork uow, IRouting
         {
             var pa = ConfigPackage.Render(package.Fields["queueScope"]); var pb = ConfigPackage.Render(target.Fields.TryGetPropertyValue("queueScope", out var qv) ? qv : null);
             if (pa != pb) list.Add(new FieldChange("queueScope", pb, pa));
+        }
+        if (package.Fields.ContainsKey("exchangeGroup"))   // CR-073: an old package never removes an exchange group
+        {
+            var pa = ConfigPackage.Render(package.Fields["exchangeGroup"]); var pb = ConfigPackage.Render(target.Fields.TryGetPropertyValue("exchangeGroup", out var ev) ? ev : null);
+            if (pa != pb) list.Add(new FieldChange("exchangeGroup", pb, pa));
         }
         var a = Def(package); var b = Def(target);
         if (a is not null && (b is null || Canon(a) != Canon(b)))
@@ -437,6 +443,9 @@ public sealed partial class BusinessProcessConfigGroup(IUnitOfWork uow, IRouting
             if (target is not null && pkgModel is not null && pkgModel != (target.Fields.ContainsKey("productModelCode") ? GroupKit.Str(target, "productModelCode") : null)
                 && target.Fields["definitionSource"] is JsonObject { } src && src["state"]?.ToString() == "Published")
                 return ("PROCESS_MODEL_LOCKED", $"Process {package.Key} has a Published version: its product model cannot be changed by an import.");
+            if (target is not null && package.Fields.ContainsKey("exchangeGroup") && GroupKit.Str(package, "exchangeGroup") != (target.Fields.ContainsKey("exchangeGroup") ? GroupKit.Str(target, "exchangeGroup") : null)
+                && target.Fields["definitionSource"] is JsonObject { } live && live["state"]?.ToString() == "Published")
+                return ("PROCESS_HEADER_LOCKED", $"Process {package.Key} has a Published version: its exchange group cannot be changed by an import (CR-073).");
             if (target is not null && target.Fields["definitionSource"] is JsonObject { } current && current["state"]?.ToString() == "Published" && !Triggers(package).SetEquals(Triggers(target)))
                 return ("PROCESS_HEADER_LOCKED", $"Process {package.Key} has a Published version: its trigger locations cannot be changed by an import (CR-042). Disable the published version first, or exclude the process.");
             var missing = LocationCodes(package).Where(c => !ctx.LocationExists(c)).Distinct(StringComparer.Ordinal).ToList();
@@ -464,6 +473,7 @@ public sealed partial class BusinessProcessConfigGroup(IUnitOfWork uow, IRouting
                 await admin.SaveDefinitionAsync(created.Versions[0].Id, def, ct);   // a Draft: never validated or published here
                 if (pkg.Fields.ContainsKey("requiresReadiness") && GroupKit.Bool(pkg, "requiresReadiness") == true) await admin.RequireReadinessAsync(created.Id, ct);
                 if (pkg.Fields.ContainsKey("queueScope")) await admin.SetQueueScopeAsync(created.Id, GroupKit.Str(pkg, "queueScope"), $"Configuration import {ctx.ImportId:D}", ct);
+                if (pkg.Fields.ContainsKey("exchangeGroup")) await admin.SetExchangeGroupAsync(created.Id, GroupKit.Str(pkg, "exchangeGroup"), ct);
                 GroupKit.Audit(audit, ctx, "CONFIG_PROCESS_IMPORT_CREATE", "BusinessProcess", pkg.Key, null, new { pkg.Key, draftVersion = 1 });
                 continue;
             }
@@ -477,6 +487,7 @@ public sealed partial class BusinessProcessConfigGroup(IUnitOfWork uow, IRouting
             }
             if (item.Changes.Any(c => c.Field == "requiresReadiness")) await admin.RequireReadinessAsync(id, ct);
             if (item.Changes.Any(c => c.Field == "queueScope")) await admin.SetQueueScopeAsync(id, GroupKit.Str(pkg, "queueScope"), $"Configuration import {ctx.ImportId:D}", ct);
+            if (item.Changes.Any(c => c.Field == "exchangeGroup")) await admin.SetExchangeGroupAsync(id, GroupKit.Str(pkg, "exchangeGroup"), ct);
             if (item.Changes.Any(c => c.Field == "definition"))
             {
                 var nv = await admin.NewVersionAsync(id, null, ctx.Actor.Username, ct);   // a new Draft; Published / Disabled versions are never edited

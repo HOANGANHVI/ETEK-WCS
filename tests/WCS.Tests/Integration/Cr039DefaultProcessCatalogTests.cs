@@ -19,7 +19,7 @@ namespace WCS.Tests.Integration;
 [Collection("Database")]
 public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
 {
-    private static readonly string[] Published = ["PH2-01", "PH2-02", "PH2-03", "PH2-04", "PH2-06", "PH2-07", "PH2-08", "PH2-09", "PH2-10", "PH2-11", "PH2-12"];
+    private static readonly string[] Published = ["PH2-01", "PH2-02", "PH2-03", "PH2-04", "PH2-05", "PH2-06", "PH2-08", "PH2-09", "PH2-10", "PH2-11", "PH2-12", "PH2-13", "PH2-14"];
 
     private async Task<RoutingKit> NewDeploymentAsync(bool locations = true)
     {
@@ -83,27 +83,27 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
     {
         await using var kit = await NewDeploymentAsync();
         var rows = await kit.H.Db(db => db.Locations.AsNoTracking().ToDictionaryAsync(x => x.Code));
-        Assert.Equal(23, rows.Count);
+        Assert.Equal(27, rows.Count);
         foreach (var c in new[] { "X1", "X2", "X3", "X4", "Y1", "Y2", "Z1", "Z2" })
         { Assert.Equal(LocationType.Station, rows[c].Type); Assert.Equal(1, rows[c].RackCapacity); Assert.True(rows[c].RequiresPlcPermission); Assert.Null(rows[c].StationRole); }
         foreach (var c in new[] { "P1", "P2", "P3", "P4" })
         { Assert.Equal(LocationType.Buffer, rows[c].Type); Assert.Equal(1, rows[c].RackCapacity); Assert.Equal(AllowedRackKind.Any, rows[c].AllowedRackKind); Assert.False(rows[c].RequiresPlcPermission); }
         foreach (var c in new[] { "M5", "M6" })
         { Assert.Equal(LocationType.ManualBuffer, rows[c].Type); Assert.Equal(2, rows[c].RackCapacity); Assert.Equal(AllowedRackKind.Any, rows[c].AllowedRackKind); Assert.Equal(StationRole.ManualQcStation, rows[c].StationRole); }
-        foreach (var c in new[] { "A3", "A4", "D1", "D2" }) Assert.False(rows.ContainsKey(c));
+        foreach (var c in new[] { "A3", "A4", "D1", "D2" }) Assert.Equal(LocationType.Station, rows[c].Type);   // CR-073
         Assert.All(rows.Values, l => Assert.Null(l.ProductModelId));
     }
 
     [Fact]
-    public async Task The_defaults_are_published_after_deployment_and_PH2_05_stays_a_draft()
+    public async Task The_defaults_are_published_after_deployment_and_PH2_07_stays_a_draft()
     {
         await using var kit = await NewDeploymentAsync();
         var result = await SeedAsync(kit);
         Assert.Equal(Published, result.Published.Order().ToArray());
-        Assert.Equal(["PH2-05"], result.LeftDraft);
+        Assert.Equal(["PH2-07"], result.LeftDraft);
         var list = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().ListAsync());
-        Assert.Equal(12, list.Count);
-        Assert.Null(list.Single(p => p.Code == "PH2-05").PublishedVersion);
+        Assert.Equal(14, list.Count);
+        Assert.Null(list.Single(p => p.Code == "PH2-07").PublishedVersion);
         Assert.DoesNotContain(list, p => p.Code.StartsWith("BP-", StringComparison.Ordinal));   // Phase 1 keeps running through the flow configuration; BP-04 is never seeded
         var startable = await StartableAsync(kit);
         Assert.Equal(Published, startable.Select(x => x.Code).ToArray());
@@ -120,13 +120,15 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
         Assert.Equal("DeliveryRequest/Empty A1,A2 | S:B1/B2 > S:P1/P2", all["PH2-02"]);
         Assert.Equal("PickupRequest/Empty B1,B2 | D:A1/A2 > D:P1/P2 > D:M5", all["PH2-03"]);
         Assert.Equal("DeliveryRequest/Full B1,B2 | S:A1/A2 > S:P1/P2", all["PH2-04"]);
-        Assert.Equal("ManualRequest/Full M5 | S:P1/P2", all["PH2-06"]);
-        Assert.Equal("PickupRequest/Full X1,X2 | D:Y1/Y2 > D:P3/P4 > D:M6", all["PH2-07"]);
-        Assert.Equal("DeliveryRequest/Empty X1,X2 | S:P3/P4", all["PH2-08"]);
-        Assert.Equal("PickupRequest/Empty Y1,Y2 | D:X1/X2 > D:P3/P4 > D:M6", all["PH2-09"]);
-        Assert.Equal("DeliveryRequest/Full Y1,Y2 | S:P3/P4", all["PH2-10"]);
-        Assert.Equal("PickupRequest/Full X3,X4 | D:Z1/Z2", all["PH2-11"]);
-        Assert.Equal("PickupRequest/Empty Z1,Z2 | D:X3/X4", all["PH2-12"]);
+        Assert.Equal("PickupRequest/Full A3,A4 | D:D1/D2", all["PH2-05"]);
+        Assert.Equal("PickupRequest/Empty D1,D2 | D:A3/A4", all["PH2-06"]);
+        Assert.Equal("ManualRequest/Full M5 | S:P1/P2", all["PH2-08"]);
+        Assert.Equal("PickupRequest/Full X1,X2 | D:Y1/Y2 > D:P3/P4 > D:M6", all["PH2-09"]);
+        Assert.Equal("DeliveryRequest/Empty X1,X2 | S:P3/P4", all["PH2-10"]);
+        Assert.Equal("PickupRequest/Empty Y1,Y2 | D:X1/X2 > D:P3/P4 > D:M6", all["PH2-11"]);
+        Assert.Equal("DeliveryRequest/Full Y1,Y2 | S:P3/P4", all["PH2-12"]);
+        Assert.Equal("PickupRequest/Full X3,X4 | D:Z1/Z2", all["PH2-13"]);
+        Assert.Equal("PickupRequest/Empty Z1,Z2 | D:X3/X4", all["PH2-14"]);
         Assert.Equal(Published, all.Keys.Order().ToArray());
         Assert.DoesNotContain(all.Values, v => v.Contains("S:M5") || v.Contains("S:M6"));
         var published = ReferenceProcessCatalog.Load().Where(p => all.ContainsKey(p.Code));
@@ -144,7 +146,7 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
         var list = await h.Scoped(sp => sp.GetRequiredService<ProcessAdminService>().StartableAsync());
         Assert.Equal(Published, list.Select(x => x.Code).ToArray());
         Assert.All(list, s => Assert.False(s.AcceptsRequests));
-        Assert.Equal(12, await h.Db(d => d.BusinessProcesses.CountAsync()));
+        Assert.Equal(14, await h.Db(d => d.BusinessProcesses.CountAsync()));
         Assert.Equal(0, await h.Db(d => d.PlcStations.CountAsync(s => s.LocationCode != null)));   // the PLC catalog links no port: Ready needs the Admin to link and approve
     }
 
@@ -203,13 +205,13 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
     [InlineData("PH2-02", "A2", RequestType.DeliveryRequest, RackKind.Empty, "B1", "A2")]
     [InlineData("PH2-03", "B2", RequestType.PickupRequest, RackKind.Empty, "B2", "A1")]
     [InlineData("PH2-04", "B1", RequestType.DeliveryRequest, RackKind.Full, "A1", "B1")]
-    [InlineData("PH2-06", "M5", RequestType.ManualRequest, RackKind.Full, "P1", "M5")]
-    [InlineData("PH2-07", "X1", RequestType.PickupRequest, RackKind.Full, "X1", "Y1")]
-    [InlineData("PH2-08", "X2", RequestType.DeliveryRequest, RackKind.Empty, "P3", "X2")]
-    [InlineData("PH2-09", "Y1", RequestType.PickupRequest, RackKind.Empty, "Y1", "X1")]
-    [InlineData("PH2-10", "Y2", RequestType.DeliveryRequest, RackKind.Full, "P3", "Y2")]
-    [InlineData("PH2-11", "X4", RequestType.PickupRequest, RackKind.Full, "X4", "Z1")]
-    [InlineData("PH2-12", "Z2", RequestType.PickupRequest, RackKind.Empty, "Z2", "X3")]
+    [InlineData("PH2-08", "M5", RequestType.ManualRequest, RackKind.Full, "P1", "M5")]
+    [InlineData("PH2-09", "X1", RequestType.PickupRequest, RackKind.Full, "X1", "Y1")]
+    [InlineData("PH2-10", "X2", RequestType.DeliveryRequest, RackKind.Empty, "P3", "X2")]
+    [InlineData("PH2-11", "Y1", RequestType.PickupRequest, RackKind.Empty, "Y1", "X1")]
+    [InlineData("PH2-12", "Y2", RequestType.DeliveryRequest, RackKind.Full, "P3", "Y2")]
+    [InlineData("PH2-13", "X4", RequestType.PickupRequest, RackKind.Full, "X4", "Z1")]
+    [InlineData("PH2-14", "Z2", RequestType.PickupRequest, RackKind.Empty, "Z2", "X3")]
     public async Task Every_published_default_runs_its_whole_life_in_the_simulator_once_Ready(string code, string at, RequestType type, RackKind kind, string source, string destination)
     {
         await using var kit = await CommissionedAsync();
@@ -220,8 +222,8 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
     [Theory]
     [InlineData("PH2-01", "A1", RackKind.Full, "B1", "B2", "P1", "P2", "M5")]
     [InlineData("PH2-03", "B1", RackKind.Empty, "A1", "A2", "P1", "P2", "M5")]
-    [InlineData("PH2-07", "X1", RackKind.Full, "Y1", "Y2", "P3", "P4", "M6")]
-    [InlineData("PH2-09", "Y1", RackKind.Empty, "X1", "X2", "P3", "P4", "M6")]
+    [InlineData("PH2-09", "X1", RackKind.Full, "Y1", "Y2", "P3", "P4", "M6")]
+    [InlineData("PH2-11", "Y1", RackKind.Empty, "X1", "X2", "P3", "P4", "M6")]
     public async Task Full_and_empty_racks_go_to_the_buffer_when_the_stations_are_full_and_to_manual_QC_when_the_buffer_is_full(string code, string at, RackKind kind, string s1, string s2, string b1, string b2, string manual)
     {
         await using var kit = await CommissionedAsync();
@@ -239,13 +241,13 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
     {
         await using var kit = await CommissionedAsync();
         await kit.H.StockAsync("P3", RackKind.Full, 1); await kit.H.StockAsync("P4", RackKind.Empty, 1);
-        await RunAsync(kit, "PH2-08", "X1", RequestType.DeliveryRequest, RackKind.Empty, "P4", "X1", "e");
-        await RunAsync(kit, "PH2-10", "Y1", RequestType.DeliveryRequest, RackKind.Full, "P3", "Y1", "f");
+        await RunAsync(kit, "PH2-10", "X1", RequestType.DeliveryRequest, RackKind.Empty, "P4", "X1", "e");
+        await RunAsync(kit, "PH2-12", "Y1", RequestType.DeliveryRequest, RackKind.Full, "P3", "Y1", "f");
     }
 
     [Theory]
-    [InlineData("PH2-11", "X3", RackKind.Full, "Z1", "Z2")]
-    [InlineData("PH2-12", "Z1", RackKind.Empty, "X3", "X4")]
+    [InlineData("PH2-13", "X3", RackKind.Full, "Z1", "Z2")]
+    [InlineData("PH2-14", "Z1", RackKind.Empty, "X3", "X4")]
     public async Task The_direct_group_waits_when_both_destinations_are_full_and_uses_no_buffer(string code, string at, RackKind kind, string d1, string d2)
     {
         await using var kit = await CommissionedAsync();
@@ -277,7 +279,7 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
         var second = await SeedAsync(kit);
         Assert.Empty(second.Published); Assert.Empty(second.LeftDraft); Assert.Empty(second.Skipped);
         Assert.DoesNotContain("PH2-01", (await StartableAsync(kit)).Select(s => s.Code));
-        Assert.Equal(1, await kit.H.Db(d => d.AuditLog.CountAsync(a => a.Action == DefaultProcessSeeder.CatalogAppliedAction)));
+        Assert.Equal(2, await kit.H.Db(d => d.AuditLog.CountAsync(a => a.Action == DefaultProcessSeeder.CatalogAppliedAction)));   // CR-073: catalog versions 1 and 2, each once
     }
 
     [Fact]
@@ -285,8 +287,8 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
     {
         await using var kit = await NewDeploymentAsync();
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => SeedAsync(kit))));
-        Assert.Equal(11, results.Sum(r => r.Published.Count));
-        Assert.Equal(12, await kit.H.Db(d => d.BusinessProcesses.CountAsync()));
+        Assert.Equal(13, results.Sum(r => r.Published.Count));
+        Assert.Equal(14, await kit.H.Db(d => d.BusinessProcesses.CountAsync()));
     }
 
     [Fact]
@@ -294,7 +296,7 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
     {
         await using var kit = await NewDeploymentAsync(locations: false);
         var none = await SeedAsync(kit);
-        Assert.Empty(none.Published); Assert.Equal(12, none.LeftDraft.Count);
+        Assert.Empty(none.Published); Assert.Equal(14, none.LeftDraft.Count);
 
         await using var taken = await NewDeploymentAsync();
         var (_, v) = await taken.CreateProcessAsync("MINE", RequestType.PickupRequest, RackKind.Full, ["A1"], new("s1", [Move("s1", 1, "Pickup", "Request", "Candidates", "done", [Dest(1, "P1")], "AfterPick"), Done()]));
@@ -315,7 +317,7 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
         await kit.PublishAsync(v);
         var item = (await StartableAsync(kit)).Single(s => s.Code == "MY-ROUTE");
         Assert.True(item.AcceptsRequests); Assert.Equal(["NEW-1"], item.TriggerLocationCodes);   // no device condition: behaviour as before
-        Assert.Equal(12, (await StartableAsync(kit)).Count);
+        Assert.Equal(14, (await StartableAsync(kit)).Count);
         await kit.H.StockAsync("NEW-1", RackKind.Full, 1);
         await RunAsync(kit, "MY-ROUTE", "NEW-1", RequestType.ManualRequest, RackKind.Full, "NEW-1", "NEW-2", "mine");
     }

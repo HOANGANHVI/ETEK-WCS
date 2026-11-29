@@ -217,16 +217,16 @@ for (const lang of ['vi'] as const) {
   const open = wrap(createElement(CreateRequest, { flows, gate: dispatchGate(health(), fleet()), api, onCreated: () => {} }))
   check(`${lang}: create form states that the server picks pick-up and drop-off and shows the request key`, open.includes(T('ops.createRoute')) && open.includes('OPS-'))
   const processes = [
-    { code: 'PH2-07', name: 'X to Y', requestType: 'PickupRequest', rackKind: 'Full', triggerLocationCodes: ['X1', 'X2'], readiness: 'Ready', acceptsRequests: true, blockedCode: null, blockedDetail: null },
+    { code: 'PH2-09', name: 'X to Y', requestType: 'PickupRequest', rackKind: 'Full', triggerLocationCodes: ['X1', 'X2'], readiness: 'Ready', acceptsRequests: true, blockedCode: null, blockedDetail: null },
     { code: 'MY-ROUTE', name: 'user route', requestType: 'ManualRequest', rackKind: 'Empty', triggerLocationCodes: ['NEW-1'], readiness: 'NotReady', acceptsRequests: false, blockedCode: 'PROCESS_NOT_READY', blockedDetail: null },
   ]
   const listed = wrap(createElement(CreateRequest, { flows, processes, processApi: { start: async () => { throw new Error('not called') }, list: async () => [] }, gate: dispatchGate(health(), fleet()), api, onCreated: () => {} }))
-  check(`${lang}: every process that can be requested is listed beside the Phase 1 flows, whatever its stations or code`, listed.includes('process:PH2-07') && listed.includes('value="BP01"'))
+  check(`${lang}: every process that can be requested is listed beside the Phase 1 flows, whatever its stations or code`, listed.includes('process:PH2-09') && listed.includes('value="BP01"'))
   check(`${lang}: a process that accepts no request is not offered`, !listed.includes('process:MY-ROUTE'))   // CR-063: only what can be requested is offered
   check(`${lang}: nothing is sent or confirmed on first render`, !open.includes(T('ops.createConfirmTitle')) && !open.includes('data-create='))
 }
 {
-  const proc = { code: 'PH2-07', name: 'X to Y', requestType: 'PickupRequest', rackKind: 'Full', triggerLocationCodes: ['X1'], readiness: 'Ready', acceptsRequests: true, blockedCode: null, blockedDetail: null }
+  const proc = { code: 'PH2-09', name: 'X to Y', requestType: 'PickupRequest', rackKind: 'Full', triggerLocationCodes: ['X1'], readiness: 'Ready', acceptsRequests: true, blockedCode: null, blockedDetail: null }
   let state: CreateState = { phase: 'idle', requestKey: 'OPS-p' }
   const h: CreateHolder = { get: () => state, set: (s) => { state = s } }
   const sent: string[] = []
@@ -235,12 +235,12 @@ for (const lang of ['vi'] as const) {
   check('a process request is not sent before the operator confirms', before.order === null && sent.length === 0)
   applyCreate(h, 'ask')
   const [a, b] = await Promise.all([sendProcessCreate(h, orders, proc, 'X1'), sendProcessCreate(h, orders, proc, 'X1')])
-  check('a double click starts exactly one order with the request key', sent.length === 1 && sent[0] === 'PH2-07/X1/OPS-p' && [a, b].filter((r) => r.order).length === 1)
+  check('a double click starts exactly one order with the request key', sent.length === 1 && sent[0] === 'PH2-09/X1/OPS-p' && [a, b].filter((r) => r.order).length === 1)
   check('an order is found again by its request key without creating anything', (await checkOrderOutcome(h, orders))?.id === 'o1' && sent.length === 1)
 }
 for (const lang of ['vi'] as const) {   // server-side rendering uses the default language
   i18n.setLang(lang)
-  const order = { id: 'o-1', requestKey: 'OPS-ORDER-1', processCode: 'PH2-07', state: 'Waiting', createdAt: '2026-11-25T09:00:00Z', legs: [{ robotCode: 'AMR-9' }], queueSequence: 12, queueScope: 'AREA-A', queueStatus: 'Held' } as never
+  const order = { id: 'o-1', requestKey: 'OPS-ORDER-1', processCode: 'PH2-09', state: 'Waiting', createdAt: '2026-11-25T09:00:00Z', legs: [{ robotCode: 'AMR-9' }], queueSequence: 12, queueScope: 'AREA-A', queueStatus: 'Held' } as never
   const rows = requestRows([task({ id: 't-1', requestKey: 'OPS-TASK-1', createdAt: '2026-11-25T08:00:00Z', robotCode: 'AMR-1' })], [order])
   check(`${lang}: tasks and transport orders are one list identified by request key, newest first`, rows.map((x) => x.requestKey).join() === 'OPS-ORDER-1,OPS-TASK-1')
   check(`${lang}: each request links to the page that owns its detail`, rows[0].link === '/routing?order=o-1' && rows[1].link === '/tasks?id=t-1')
@@ -249,7 +249,7 @@ for (const lang of ['vi'] as const) {   // server-side rendering uses the defaul
 }
 check('task management, RCS operations and multi-leg dispatch show the same request list', ['TasksPage', 'OperationsConsolePage', 'RoutingPage'].every((f) => readFileSync(`src/pages/${f}.tsx`, 'utf8').includes('<RequestOverview')))
 { // CR-042: the stalled queue warning shows what the server reports and nothing when there is no stall
-  const alert = { orderId: 'o-7', requestKey: 'OPS-STALL', processCode: 'PH2-07', scope: 'S', waitKind: 'QueueBehind', reason: null, waitingSince: NOW, minutes: 12, behind: 3 }
+  const alert = { orderId: 'o-7', requestKey: 'OPS-STALL', processCode: 'PH2-09', scope: 'S', waitKind: 'QueueBehind', reason: null, waitingSince: NOW, minutes: 12, behind: 3 }
   const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(QueueAlertList, { alerts: [alert] })))
   check('a stalled queue head is shown with its minutes, the requests behind and a link to it', html.includes('OPS-STALL') && html.includes('12') && html.includes('/routing?order=o-7') && html.includes(T('linked.alertNote')))
   check('no stall, no warning', renderToStaticMarkup(createElement(MemoryRouter, null, createElement(QueueAlertList, { alerts: [] }))) === '')
@@ -281,7 +281,7 @@ check('CR-050: recovery is offered for a stalled run and a failed or waiting leg
 check('CR-052: a held destination port is named before and after the pick; other causes keep their own wording', ['DestinationUnavailable', 'DestinationUnavailable_AgvHoldingRack'].every((k) => waitCause({ waitKind: k, stateReason: 'PORT_HELD: No usable destination - A1: port A1 is held' }) === 'portHeld')
   && waitCause({ waitKind: 'DestinationUnavailable', stateReason: 'No usable destination - B1: no free slot' }) === 'kind')
 { // CR-054: reference process names follow the language; an operator's own name is left as it is
-  const opts = (lang: 'vi' | 'en') => { i18n.setLang(lang); return renderToStaticMarkup(createElement(RequestOptions, { flows: [], processes: [{ code: 'BP-01', name: 'A1/A2 has a full rack', acceptsRequests: true }, { code: 'PH2-08', name: 'X1/X2 cần rack rỗng từ buffer', acceptsRequests: true }, { code: 'BP-02', name: 'Tên do người dùng đặt', acceptsRequests: true }] as never })) }
+  const opts = (lang: 'vi' | 'en') => { i18n.setLang(lang); return renderToStaticMarkup(createElement(RequestOptions, { flows: [], processes: [{ code: 'BP-01', name: 'A1/A2 has a full rack', acceptsRequests: true }, { code: 'PH2-10', name: 'X1/X2 cần rack rỗng từ buffer', acceptsRequests: true }, { code: 'BP-02', name: 'Tên do người dùng đặt', acceptsRequests: true }] as never })) }
   const vi = opts('vi'), en = opts('en'); i18n.setLang('vi')
   check('CR-054: Vietnamese shows no English reference name', vi.includes('BP-01 · A1/A2 có rack đầy') && !vi.includes('has a full rack') && vi.includes('X1/X2 cần rack rỗng từ buffer'))
   check('CR-054: English shows the English names', en.includes('A1/A2 has a full rack') && en.includes('X1/X2 needs an empty rack from the buffer'))

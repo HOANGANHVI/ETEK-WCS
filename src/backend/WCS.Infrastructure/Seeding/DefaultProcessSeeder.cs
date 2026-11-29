@@ -53,6 +53,7 @@ public sealed class DefaultProcessSeeder(WcsDbContext db, IRoutingRepository rou
                 var p = new BusinessProcess(code, r.Name, r.Description, DefinitionMapping.ParseRequestType(r.RequestType), DefinitionMapping.ParseRackKind(r.RackKind), r.TriggerLocationCodes, now);
                 p.MarkReview(r.ReviewBlocked, r.ReviewReason, r.SourceReference, now);
                 p.RequireReadiness(now);
+                p.SetExchangeGroup(r.ExchangeGroup, now);   // CR-073
                 routing.Add(p);
                 var v = new BusinessProcessVersion(p.Id, 1, Actor, $"Default catalog v{version}", now);
                 v.ReplaceDefinition(r.Definition.FirstStepKey, r.Definition.Steps.Select(s => s.ToStep()).ToList(), r.Definition.Note, now);

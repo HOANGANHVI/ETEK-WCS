@@ -298,6 +298,7 @@ public sealed class ProcessAdminService(IUnitOfWork uow, IRoutingRepository rout
             if (await routing.GetProcessByCodeAsync(r.Code.ToUpperInvariant(), t) is not null) { skipped++; continue; }
             var p = new BusinessProcess(r.Code, r.Name, r.Description, DefinitionMapping.ParseRequestType(r.RequestType), DefinitionMapping.ParseRackKind(r.RackKind), r.TriggerLocationCodes, clock.UtcNow);
             p.MarkReview(r.ReviewBlocked, r.ReviewReason, r.SourceReference, clock.UtcNow);
+            p.SetExchangeGroup(r.ExchangeGroup, clock.UtcNow);
             routing.Add(p);
             var v = new BusinessProcessVersion(p.Id, 1, user, "Imported reference draft (not validated)", clock.UtcNow);
             v.ReplaceDefinition(r.Definition.FirstStepKey, r.Definition.Steps.Select(s => s.ToStep()).ToList(), r.Definition.Note ?? "Imported reference draft (not validated)", clock.UtcNow);
@@ -329,12 +330,22 @@ public sealed class ProcessAdminService(IUnitOfWork uow, IRoutingRepository rout
         else
         {
             p.MarkReview(item.ReviewBlocked, item.ReviewReason, item.SourceReference, clock.UtcNow);
+            p.SetExchangeGroup(item.ExchangeGroup, clock.UtcNow);
             p.Update(item.Name, item.Description, DefinitionMapping.ParseRequestType(item.RequestType), DefinitionMapping.ParseRackKind(item.RackKind), item.TriggerLocationCodes, p.Enabled, clock.UtcNow);
         }
         var v = new BusinessProcessVersion(p.Id, all.Count == 0 ? 1 : all.Max(x => x.Number) + 1, user, CatalogNote, clock.UtcNow);
         v.ReplaceDefinition(item.Definition.FirstStepKey, item.Definition.Steps.Select(s => s.ToStep()).ToList(), CatalogNote, clock.UtcNow);
         routing.Add(v);
         return ToVersionDto(p, v);
+    }, ct);
+
+    /// <summary>CR-073: used by the configuration import; refused once a version is published (the running behaviour would change).</summary>
+    public Task SetExchangeGroupAsync(Guid processId, string? group, CancellationToken ct = default) => uow.ExecuteAsync(async t =>
+    {
+        var p = await routing.GetProcessAsync(processId, t) ?? throw AppException.NotFound("PROCESS_NOT_FOUND", "Process not found.");
+        if (await routing.GetPublishedVersionAsync(p.Id, t) is not null) throw HeaderLocked(p);
+        p.SetExchangeGroup(group, clock.UtcNow);
+        return 0;
     }, ct);
 
     private const string CatalogNote = "Draft from the confirmed default catalog";
@@ -389,7 +400,7 @@ public sealed class ProcessAdminService(IUnitOfWork uow, IRoutingRepository rout
             p.SourceReference, versions.FirstOrDefault(v => v.State == ProcessConfigState.Published)?.Number, versions.Count == 0 ? 0 : versions.Max(v => v.Number),
             versions.OrderByDescending(v => v.Number).Select(v => new VersionSummaryDto(v.Id, v.Number, v.State.ToString(), v.CreatedAt, v.CreatedBy, v.ValidatedAt, v.PublishedAt,
                 v.PublishedBy, v.DisabledAt, v.Note, v.Steps.Count, v.EffectiveReadiness.ToString())).ToList(), p.ProductModelId, p.RequiresReadiness, p.QueueScope,
-            await CatalogStatusAsync(p, ReferenceProcessCatalog.Load(), ct));
+            await CatalogStatusAsync(p, ReferenceProcessCatalog.Load(), ct), p.ExchangeGroup);
     }
 
     private static VersionDto ToVersionDto(BusinessProcess p, BusinessProcessVersion v)

@@ -177,8 +177,8 @@ public class Cr010ProcessConfigTests(DatabaseFixture fixture)
         await using var kit = await RoutingKit.CreateAsync(fixture);
         var first = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().ImportReferenceAsync(ReferenceProcessCatalog.Load(), "admin"));
         var second = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().ImportReferenceAsync(ReferenceProcessCatalog.Load(), "admin"));
-        Assert.Equal(18, first.Imported);   // CR-039: PH2-07..12 added to the reference data
-        Assert.Equal((0, 18), (second.Imported, second.Skipped));
+        Assert.Equal(20, first.Imported);   // CR-039: PH2-09..12 added; CR-073: PH2-05/06 added and the later codes moved up
+        Assert.Equal((0, 20), (second.Imported, second.Skipped));
         var list = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().ListAsync());
         Assert.All(list, p => Assert.Null(p.PublishedVersion));                                    // nothing is published by an import
         Assert.True(list.Single(p => p.Code == "BP-04").ReviewBlocked);
@@ -211,9 +211,10 @@ public class Cr010ProcessConfigTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task Test18_A3_A4_D1_D2_are_protected_a_route_may_not_use_them()
+    public async Task Test18_a_location_listed_as_protected_may_not_be_used_and_A3_does_not_start_from_the_PLC_without_a_process()
     {
-        await using var kit = await RoutingKit.CreateAsync(fixture);
+        // CR-073: A3/A4, D1/D2 are no longer protected by default (project owner 2026-11-28); a deployment may still list locations
+        await using var kit = await RoutingKit.CreateAsync(fixture, extraConfig: new Dictionary<string, string?> { ["RouteEngine:ProtectedLocationCodes:0"] = "A3" });
         await kit.H.Db(async db => { db.Locations.Add(new Location("A3", "A3", LocationType.Station, 1, AllowedRackKind.Any, true, kit.H.Clock.UtcNow)); await db.SaveChangesAsync(); return 0; });
         Has(await IssuesAsync(kit, To("A3"), "T-A3"), "LOCATION_PROTECTED");
         // a PLC request that points at A3 (code 3) never starts anything: no process and no port are configured for it

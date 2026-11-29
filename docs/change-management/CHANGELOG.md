@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-073 Rack exchange A3/A4 <-> D1/D2 and Phase 2 renumbering (2026-11-28) – branch feature/cr-073-rack-exchange, NOT MERGED
+
+- New PH2-05 / PH2-06: two AGVs swap the racks of two stations, both directions together or neither, no buffer, one exchange at a time. Former PH2-05..12 are PH2-07..14 (same ids; finished orders keep their code). A3/A4, D1/D2 no longer protected. Migration AddExchangeGroups.
+
 ## CR-072 Actions on AGV monitoring (2026-11-28) – MERGED into main (de81b08)
 
 - Soft highlight of a map point, information of a simulated AMR, racks of a point managed there, task creation on the page. Frontend only.

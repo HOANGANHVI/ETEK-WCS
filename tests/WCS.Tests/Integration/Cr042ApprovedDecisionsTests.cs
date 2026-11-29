@@ -110,7 +110,7 @@ public class Cr042ApprovedDecisionsTests(DatabaseFixture fixture)
     public async Task A_catalog_process_that_is_not_approved_for_publication_is_neither_published_nor_set_Ready()
     {
         await using var kit = await RoutingKit.CreateAsync(fixture);
-        var (_, version) = (await kit.ImportReferenceAsync())["PH2-05"];
+        var (_, version) = (await kit.ImportReferenceAsync())["PH2-07"];
         Assert.Equal("PROCESS_NOT_APPROVED_FOR_PUBLICATION", await CodeOf(() => Admin(kit, s => s.PublishAsync(version, "admin"))));
         Assert.Equal("PROCESS_NOT_APPROVED_FOR_PUBLICATION", await CodeOf(() => Admin(kit, s => s.SetReadinessAsync(version, "Ready", "x", "admin"))));
     }

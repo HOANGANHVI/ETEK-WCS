@@ -1,5 +1,7 @@
 # AGV Phase 2 – Bộ kiểm thử nghiệm thu nghiệp vụ và kỹ thuật
 
+> **CR-073 (2026-11-28).** Mã quy trình Phase 2 đã đổi: PH2-05…12 cũ nay là **PH2-07…14**; **PH2-05/06 mới** là đổi rack trực tiếp A3/A4 ↔ D1/D2. A3/A4, D1/D2 **không còn PROTECTED** (các đoạn bên dưới nói ngược lại không còn hiệu lực). Danh sách hiện hành: [PHASE2_PROCESS_FLOWS.md §0A](PHASE2_PROCESS_FLOWS.md#0a-danh-mục-14-quy-trình-hiện-hành-cr-073). Tài liệu ngoài thư mục này (báo cáo, hồ sơ CR cũ, `docs/archive`) giữ **mã cũ**.
+
 > **IO MAP HIỆN HÀNH (2026-11-26, CR-045).** Dự án chỉ dùng một IO Map: [AGV_PLC Interface_List_22_11_2026.xlsx](../../02_Interface_Specification/PLC_IO_Map/AGV_PLC%20Interface_List_22_11_2026.xlsx) (SHA-256 `405586c9…34da3`). Các workbook cũ (IO Map v2, 10/11, 20/11) **đã ngừng sử dụng và đã gỡ khỏi repository**; nội dung dựa trên chúng trong tài liệu này chỉ còn giá trị lịch sử. IO Map 22/11 **chưa** được kỹ sư PLC xác nhận là hợp đồng IO. [Trạng thái từng tín hiệu](../../02_Interface_Specification/PLC_IO_Map/README.md).
 
 | | |
@@ -95,11 +97,11 @@
 - **Trạng thái:** chọn nguồn **A2** (nhóm 1); Job InProgress; Pick tại A2 (PLC) → Drop tại B1 (PLC). **Rack/Inv:** `F7` Full → InTransit (Current Location = null) → Current Location = B1, Full, Origin giữ nguyên; `F1` **không bị đụng**. **Queue/Res:** Reservation Rack chỉ cho `F7`; slot B1 giữ chỗ.
 - **Pass:** nguồn = A1/A2; không truy cập P1/P2; Job Completed chỉ sau Drop xác nhận (E6).
 
-### T-FL-06 – M5 trả Rack rỗng [PH2-05] · INT · NOT RUN · Gate: P3-C
+### T-FL-06 – M5 trả Rack rỗng [PH2-07] · INT · NOT RUN · Gate: P3-C
 - **Chuỗi:** Operator ghi yêu cầu qua PDA (có người thao tác, thời gian) → Pick tại M5 xác nhận thủ công → đích A1/A2 (nhóm 1) → P1/P2 (nhóm 2).
 - **Kỳ vọng:** `Empty`, Origin giữ nguyên; Job không Completed khi còn chờ đích. Chờ ở vị trí trung gian: **BLOCKED(OQ-14/18)**.
 
-### T-FL-07 – M5 yêu cầu Full Rack [PH2-06] · INT · NOT RUN · Gate: P2-A, P3-C
+### T-FL-07 – M5 yêu cầu Full Rack [PH2-08] · INT · NOT RUN · Gate: P2-A, P3-C
 - **Pre:** P1 có Full `F1`(Origin phù hợp), `F2`(Origin khác). **Kỳ vọng:** chọn `F1`; Pick tại P1 và Drop tại M5 đều thủ công có audit. Khi chỉ có `F2`: **chờ** (D-02). Khi **không có Full Rack nào**: **BLOCKED(OQ-17)** (slide báo lỗi vs D-02 chờ).
 
 ## 5. Origin, FIFO, Queue, Buffer
@@ -271,7 +273,7 @@
 
 ## 14. Quản lý quy trình động (R1-A)
 
-### T-DP-01 – Khởi tạo gói mặc định Published (PH2-01…06, gồm PH2-04) [R1-A, D-09, D-11] · INT · NOT RUN · Gate: P1-E, P1-G · BLOCKED(OQ-32)
+### T-DP-01 – Khởi tạo gói mặc định Published (PH2-01…04, PH2-07, PH2-08, gồm PH2-04) [R1-A, D-09, D-11] · INT · NOT RUN · Gate: P1-E, P1-G · BLOCKED(OQ-32)
 - **Pre:** Location P1/P2/M5 và ánh xạ IO test đã có; DB trống process. **Chuỗi:** chạy khởi tạo gói mặc định (CR được duyệt).
 - **Trạng thái:** cả sáu process (**gồm PH2-04**) → **Published qua Publication Gate** (Revision 1.2: Publication ⟂ Readiness; DC-01 đã giải quyết bởi D-11); Readiness ban đầu = **NotReady** (chưa nhận Request). **Rack/Inv:** không đổi. **Queue/Res:** không đổi.
 - **Pass:** mỗi process Published có bản ghi phê duyệt/audit (actor `SEED`, người duyệt); chạy lại khởi tạo **idempotent**, không ghi đè chỉnh sửa người dùng; **không** có process nào bị loại khỏi gói chỉ vì cờ REVIEW của PH2-04.

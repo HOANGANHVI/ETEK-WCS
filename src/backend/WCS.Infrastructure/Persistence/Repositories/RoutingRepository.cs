@@ -101,8 +101,23 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
             && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.ReconciliationRequired
             && (o.QueueScope == scope || (o.QueueScope == null && db.BusinessProcesses.Any(p => p.Id == o.ProcessId && p.QueueScope == scope))));
 
-    public Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct) =>
+    public async Task<IReadOnlyList<Guid>> ListUnpairedExchangeOrderIdsAsync(string exchangeGroup, CancellationToken ct) =>
+        await db.TransportOrders.AsNoTracking().Where(o => o.ExchangeGroup == exchangeGroup && o.ExchangeId == null && o.LegCount == 0
+                && (o.State == OrderState.Created || o.State == OrderState.Accepted || o.State == OrderState.Waiting))
+            .OrderBy(o => o.QueueSequence).ThenBy(o => o.CreatedAt).Select(o => o.Id).Take(50).ToListAsync(ct);
+
+    public async Task<TransportOrder?> GetExchangePartnerAsync(Guid exchangeId, Guid orderId, CancellationToken ct)
+    {
+        var id = await db.TransportOrders.AsNoTracking().Where(o => o.ExchangeId == exchangeId && o.Id != orderId).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(ct);
+        return id is { } partner ? await GetOrderAsync(partner, ct) : null;
+    }
+
+    public Task<bool> HasOpenExchangeAsync(CancellationToken ct) => db.TransportOrders.AnyAsync(o => o.ExchangeId != null
+        && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled, ct);
+
+    public Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct, Guid? except) =>
         OlderInScope(scope, sequence)
+            .Where(o => except == null || o.Id != except)
             .Where(o => o.LegCount == 0
                 || !o.Legs.Any(l => l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled)
                 || o.Legs.Any(l => l.DestinationLocationCode == null && l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled))

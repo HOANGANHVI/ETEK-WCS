@@ -70,7 +70,7 @@ export function ProcessesPage() {
                   {rows.filter((p) => showOff || p.enabled || p.id === selected).map((p) => (
                     <tr key={p.id} className={p.id === selected ? 'selected' : ''} onClick={() => setSelected(p.id)}>
                       <td className="mono nowrap"><strong>{p.code}</strong></td>
-                      <td>{processName(p.code, p.name)}</td>
+                      <td>{processName(p.code, p.name)}{p.exchangeGroup && <div className="muted small">{t('routing.exchangeBadge', { group: p.exchangeGroup })}</div>}</td>
                       <td>{REQUEST_TYPE_LABEL[p.requestType] ?? p.requestType}</td>
                       <td>{RACK_KIND_LABEL[p.rackKind] ?? p.rackKind}</td>
                       <td className="mono">{p.triggerLocationCodes.join(', ')}</td>
@@ -162,6 +162,7 @@ function ProcessDetail({ id, onChanged, onRemoved }: { id: string; onChanged: ()
           {(p) => (
             <>
               <HeaderPanel p={p} onSaved={(msg) => { setMessage(msg); reload() }} onError={setError} />
+              {p.exchangeGroup && <div className="notice">{t('routing.exchangeHint', { group: p.exchangeGroup })}</div>}
               <OperationPanel key={p.queueScope ?? ''} p={p} onSaved={(msg) => { setError(null); setMessage(msg); reload() }} onError={setError} />
               <section className="detail-sec">
                 <h3>{t('routing.procVersions')} <Button size="sm" onClick={() => newVersion(p)}>{t('routing.procVersionNew')}</Button>

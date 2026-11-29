@@ -18,7 +18,7 @@ If sources conflict, do not choose one silently. Record the conflict and request
 - Task concurrency is `PER_AGV`: at most one active task per AGV; AGV1 and AGV2 may operate concurrently.
 - BP-04 (slide 8: B1/B2 has free position and requires full rack) is `REVIEW`. Do not implement until approved.
 - WCS owns business rack inventory and location state.
-- A3/A4 and D1/D2 are `UNCHANGED`; do not redesign or replace the legacy process.
+- A3/A4 and D1/D2: the `UNCHANGED` protection was removed by the project owner on 2026-11-28 (CR-073). Their approved Phase 2 process is the direct rack exchange PH2-05/PH2-06 (both directions together, two AGVs, no buffer, one exchange at a time; after a failed pick the other AMR keeps its rack and waits for an Admin). Change it only through a Change Request.
 - A single PLC connection serves the stations; do not introduce station clusters.
 - Do not add bind-rack behavior at points explicitly marked “Không bind rack” in the source process.
 
@@ -141,7 +141,7 @@ Do not replace it with the older 352-signal per-station workbook or the earlier 
 
 ### 7.7 Superseded assumption
 
-The earlier rule in Section 2 stating that a single PLC connection serves the stations is superseded by Section 7.2: the current Phase 1 topology is four physical PLCs and four independent WCS PLC connections. The protected business rules in Section 2 otherwise remain in force, including `PER_AGV`, BP-04 `REVIEW`, WCS inventory ownership, A3/A4 and D1/D2 `UNCHANGED`, and no rack binding where the process says “Không bind rack”.
+The earlier rule in Section 2 stating that a single PLC connection serves the stations is superseded by Section 7.2: the current Phase 1 topology is four physical PLCs and four independent WCS PLC connections. The protected business rules in Section 2 otherwise remain in force, including `PER_AGV`, BP-04 `REVIEW`, WCS inventory ownership, A3/A4 and D1/D2 as changed by CR-073, and no rack binding where the process says “Không bind rack”.
 
 
 ### 7.8 PLC interface of 20/11/2026 – status and decisions D-1 to D-4 (CR-029, ADR-0011, 2026-11-21)
