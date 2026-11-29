@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED, IMPLEMENTED – nhánh feature/cr-077-plc-signal-handshake, CHƯA MERGE` |
+| **Trạng thái** | `APPROVED, IMPLEMENTED – đã MERGE vào main (7317e8b)` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-29 (yêu cầu và bốn quyết định) |
 | **Migration** | Không |
 

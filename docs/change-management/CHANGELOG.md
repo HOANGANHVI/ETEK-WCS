@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-077 Signal-level PLC simulation and handshake (2026-11-29) – branch feature/cr-077-plc-signal-handshake, NOT MERGED
+## CR-077 Signal-level PLC simulation and handshake (2026-11-29) – MERGED into main (7317e8b)
 
 - The PLC is played one signal of the IO map 22/11 at a time: requests create transport orders, the simulated AMR and WCS wait at both stations for ready and completion; signal monitor. Simulator only; no migration.
 
