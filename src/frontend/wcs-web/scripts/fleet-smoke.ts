@@ -1,5 +1,5 @@
 // AMR monitoring: RCS status classification, KPIs, freshness and filters, checked on hand-made data (no backend). Run: npm run fleet:test
-import { approachOffset, distanceAt, headingAt, nextOffset, passed, pointAt, turnTowards, type Point } from '../src/lib/track.ts'
+import { approachOffset, bodyAngle, distanceAt, headingAt, nextOffset, passed, pointAt, turnTowards, type Point } from '../src/lib/track.ts'
 import { classifyStatus, DOCUMENTED_STATUS } from '../src/lib/rcsStatus.ts'
 import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, NO_FILTER } from '../src/lib/fleetModel.ts'
 import type { FleetAmr, FleetView } from '../src/api/fleetTypes.ts'
@@ -88,6 +88,10 @@ check('every status text of the fleet screen is at most 90 characters (VI and EN
   const marks = [{ t: 0, d: 0 }, { t: 250, d: 250 }, { t: 750, d: 750 }]
   check('CR-071: one or two simulator steps between two answers give the same speed', distanceAt(marks, 125) === 125 && distanceAt(marks, 500) === 500 && distanceAt(marks, 900) === 750 && distanceAt(marks, -5) === 0)
   check('CR-071: uneven arrival moves the drawing clock only slightly, a pause resets it', Math.abs(nextOffset(1000, 1300, 100) - 1020) < 1e-9 && nextOffset(1000, 9000, 100) === 8900 && nextOffset(null, 700, 100) === 600)
+  const turnRoad: [number, number][] = [[0, 0], [0, 10], [10, 10]]   // down, then to the right
+  let stuck = 45; for (let i = 0; i < 20; i++) stuck = bodyAngle(stuck, turnRoad, 20, 0.1, -90, 16)
+  check('CR-074: a standing AMR turns to the reported heading, also after a jump to the end in the middle of a turn', Math.abs(((stuck + 90) % 360 + 540) % 360 - 180) < 1e-9, String(stuck))
+  check('CR-074: while there is way to draw the body follows the road, not the reported heading', bodyAngle(90, turnRoad, 5, 0.1, -90, 16) === 90 && bodyAngle(0, turnRoad, 15, 0.1, -90, 1000) === 0)
   check('CR-071: the clock is corrected a little per frame, never in a jump', approachOffset(1000, 1100, 16) === 1001.6 && approachOffset(1000, 999.5, 16) === 999.5 && approachOffset(1000, 5000, 16) === 5000 && approachOffset(null, 7, 16) === 7)
 }
 console.log(results.join('\n'))

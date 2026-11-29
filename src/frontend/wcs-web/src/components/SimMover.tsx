@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode, type SVGProps } from 'react'
-import { DRAW_DELAY_MS, approachOffset, distanceAt, headingAt, lengthOf, nextOffset, passed, pointAt, slice, turnTowards, type Mark, type Point, type Sample } from '../lib/track'
+import { DRAW_DELAY_MS, approachOffset, bodyAngle, distanceAt, lengthOf, nextOffset, passed, pointAt, slice, type Mark, type Point, type Sample } from '../lib/track'
 
 /**
  * CR-070 / CR-071: places a simulated AMR and turns its body, frame by frame. The positions its route passed make a track; each answer of the simulator says at which simulation
@@ -10,17 +10,18 @@ export function SimMover({ path, travelled, at, time, heading, upp, children, bo
   path: Point[]; travelled: number; at: Point
   /** Simulation time (ms) of this position. */
   time: number
-  /** Heading while the AMR has not moved yet, degrees clockwise on the screen. */
+  /** Heading the simulator reports, degrees clockwise on the screen: used while the AMR stands. */
   heading: number
   upp: number; body: ReactNode; children?: ReactNode
 }) {
   const outer = useRef<SVGGElement>(null)
   const turn = useRef<SVGGElement>(null)
-  const state = useRef<{ before: Sample | null; track: Point[]; marks: Mark[]; offset: number | null; wanted: number | null; done: number; angle: number; zoom: number }>(
-    { before: null, track: [at], marks: [], offset: null, wanted: null, done: 0, angle: heading, zoom: upp })
+  const state = useRef<{ before: Sample | null; track: Point[]; marks: Mark[]; offset: number | null; wanted: number | null; done: number; angle: number; zoom: number; facing: number }>(
+    { before: null, track: [at], marks: [], offset: null, wanted: null, done: 0, angle: heading, zoom: upp, facing: heading })
   const key = `${time}:${path.length}:${path[0]?.join()}:${path[path.length - 1]?.join()}:${travelled}:${at.join()}`
 
   useEffect(() => { state.current.zoom = upp }, [upp])
+  useEffect(() => { state.current.facing = heading }, [heading])
 
   useEffect(() => {
     const s = state.current
@@ -56,8 +57,7 @@ export function SimMover({ path, travelled, at, time, heading, upp, children, bo
       if (s.wanted !== null) s.offset = approachOffset(s.offset, s.wanted, dt)
       if (s.offset !== null && s.marks.length > 0) s.done = Math.max(s.done, Math.min(total, distanceAt(s.marks, now - s.offset - DRAW_DELAY_MS)))
       const p = s.track.length > 1 ? pointAt(s.track, s.done) : s.track[0]
-      const wanted = headingAt(s.track, s.done, 7 * s.zoom)
-      if (wanted !== null && s.done < total) s.angle = turnTowards(s.angle, wanted, dt * 0.9)
+      s.angle = bodyAngle(s.angle, s.track, s.done, s.zoom, s.facing, dt)
       outer.current?.setAttribute('transform', `translate(${p[0]} ${p[1]}) scale(${s.zoom})`)
       turn.current?.setAttribute('transform', `rotate(${s.angle})`)
       frame = requestAnimationFrame(draw)
