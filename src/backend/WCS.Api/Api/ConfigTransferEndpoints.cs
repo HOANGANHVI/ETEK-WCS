@@ -20,7 +20,7 @@ internal static class ConfigTransferEndpoints
         });
 
         g.MapGet("status", (HttpContext c, ConfigBackupService backup, IOptions<ConfigTransferOptions> o) =>
-            ApiResults.Ok(c, new { enabled = o.Value.Enabled, backupReady = backup.Problem() is null, backupProblem = backup.Problem(), maxPackageMb = o.Value.MaxPackageMb }));
+            ApiResults.Ok(c, new { enabled = o.Value.Enabled, backupReady = backup.Problem() is null, backupProblem = backup.Problem(), backupFolder = o.Value.BackupPath, maxPackageMb = o.Value.MaxPackageMb }));
         g.MapGet("groups", async (HttpContext c, ConfigTransferService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListGroupsAsync(ct)));
 
         g.MapPost("exports/check", (HttpContext c, ExportRequest r, ConfigTransferService s) => ApiResults.Ok(c, s.CheckExport(r.Groups ?? [])));

@@ -116,7 +116,7 @@ Rollback of the CR: set `ConfigTransfer:Enabled=false` (emergency switch, no oth
 
 1. **OQ-1 Maintenance mechanism.** D5 requires "stop dispatch / prevent new tasks", which does not exist as a global switch. Proposal: a persistent Admin-set maintenance flag that makes task/order creation return a clear refusal and makes the scheduler skip new dispatch (running tasks continue untouched). Touches Task creation and Scheduler entry points (small, guarded by the flag). Approve, or choose another mechanism?
 2. **OQ-2 Active-work gate scope.** Phase 2 proposal: system-wide "no active Task/Order/Station Transaction" (simple and safe). Alternative: only entities related to the imported records.
-3. **OQ-3 Backup location.** `ConfigTransfer:BackupPath` has no default and must be set per deployment; Apply is refused if unset. Confirm.
+3. *(CR-076, 2026-11-29: outside a container a default folder now exists – `CR-076_DEFAULT_BACKUP_FOLDER.md`.)* **OQ-3 Backup location.** `ConfigTransfer:BackupPath` has no default and must be set per deployment; Apply is refused if unset. Confirm.
 4. **OQ-4 Stations.** Phase 2 is update-only for stations (link and enabled); creating stations waits for Phase 3. Confirm.
 5. **OQ-5 Process update.** Importing an existing Process code adds a new Draft version and updates the header; confirm that the header update (name/description/trigger locations) is allowed, or choose "new Draft version only".
 

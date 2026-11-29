@@ -51,7 +51,7 @@ public class Cr026ConfigTransferTests(DatabaseFixture fixture)
         await second.InitializeAsync();
         var dir = Path.Combine(AppContext.BaseDirectory, "cfgtransfer-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
-        void Opts(IServiceCollection s) => s.Configure<ConfigTransferOptions>(o => { o.Enabled = true; o.BackupPath = withBackupPath ? dir : null; o.MinFreeMb = 1; });
+        void Opts(IServiceCollection s) => s.Configure<ConfigTransferOptions>(o => { o.Enabled = true; o.BackupPath = withBackupPath ? dir : null; o.UseDefaultBackupFolder = false; o.MinFreeMb = 1; });
         var a = await RoutingKit.CreateAsync(first, more: Opts);
         var b = await RoutingKit.CreateAsync(second, more: Opts);
         var sys = new Systems { A = a, B = b, SecondDb = second, Dir = dir };
