@@ -45,6 +45,9 @@ public static class DependencyInjection
         services.AddSingleton<Routing.LegAssignmentThrottle>();   // CR-028
         services.AddSingleton<Fleet.DispatchModeState>();   // CR-028: effective mode vs the mode configured now
         services.Configure<ConfigTransfer.ConfigTransferOptions>(configuration.GetSection(ConfigTransfer.ConfigTransferOptions.SectionName));
+        services.PostConfigure<ConfigTransfer.ConfigTransferOptions>(o => o.ApplyDefaultBackupFolder(ConfigTransfer.ConfigTransferOptions.DefaultBackupFolder(   // CR-076
+            string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify))));
         services.AddScoped<ConfigTransfer.IConfigGroup, ConfigTransfer.LocationConfigGroup>();
         services.AddScoped<ConfigTransfer.IConfigGroup, ConfigTransfer.AgvConfigGroup>();
         services.AddScoped<ConfigTransfer.IConfigGroup, ConfigTransfer.PlcStationConfigGroup>();

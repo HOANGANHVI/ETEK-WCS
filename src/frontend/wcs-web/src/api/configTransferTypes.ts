@@ -7,7 +7,7 @@ export interface ProductModelInfo { id: string; code: string; name: string; enab
 
 export interface MaintenanceView { enabled: boolean; reason: string | null; changedBy: string | null; updatedAt: string | null }
 
-export interface TransferStatus { enabled: boolean; backupReady: boolean; backupProblem: string | null; maxPackageMb: number }
+export interface TransferStatus { enabled: boolean; backupReady: boolean; backupProblem: string | null; backupFolder?: string | null; maxPackageMb: number }
 
 export interface TransferGroup { id: TransferGroupId; file: string; dependsOn: TransferGroupId[]; updateOnly: boolean; targetCount: number }
 

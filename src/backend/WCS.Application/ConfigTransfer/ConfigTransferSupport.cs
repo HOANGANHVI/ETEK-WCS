@@ -56,6 +56,11 @@ public sealed class ConfigBackupService(Microsoft.Extensions.Options.IOptions<Co
         if (string.IsNullOrWhiteSpace(path)) return "ConfigTransfer:BackupPath is not configured (NEEDS_CONFIGURATION).";
         if (!Path.IsPathRooted(path)) return "ConfigTransfer:BackupPath must be an absolute path.";
         if (IsUnder(path, Path.GetTempPath())) return "ConfigTransfer:BackupPath points into a temporary folder; use a persistent folder (a Docker volume).";
+        if (O.BackupPathIsDefault)
+        {
+            try { Directory.CreateDirectory(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return "The default backup folder cannot be created; set ConfigTransfer:BackupPath."; }
+        }
         if (!Directory.Exists(path)) return "ConfigTransfer:BackupPath does not exist.";
         try
         {

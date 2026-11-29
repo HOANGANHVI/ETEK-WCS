@@ -26,7 +26,7 @@ public class Cr026ConfigTransferApiTests(DatabaseFixture fixture)
             builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:WcsDatabase"] = db.ConnectionString, ["Database:Password"] = null, ["Logging:SystemLog:Enabled"] = "false",
-                ["ConfigTransfer:BackupPath"] = backupPath, ["ConfigTransfer:MinFreeMb"] = "1",
+                ["ConfigTransfer:BackupPath"] = backupPath, ["ConfigTransfer:UseDefaultBackupFolder"] = "false", ["ConfigTransfer:MinFreeMb"] = "1",
             }));
             builder.ConfigureServices(s => s.RemoveAll<IHostedService>());
         }

@@ -29,6 +29,7 @@ export function ConfigTransferPage() {
               <MaintenancePanel maint={maint.data} onChanged={maint.reload} />
               <Panel title={t('transfer.backupTitle')} subtitle={t('transfer.backupHint')}>
                 <Pill tone={s.backupReady ? 'ok' : 'bad'}>{s.backupReady ? t('transfer.backupReady') : t('transfer.backupNotReady')}</Pill>
+                {s.backupFolder && <p className="muted small mt mono">{s.backupFolder}</p>}
                 {s.backupProblem && <p className="muted small mt">{s.backupProblem}</p>}
               </Panel>
             </div>

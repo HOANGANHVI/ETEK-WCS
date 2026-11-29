@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-076 Default backup folder of the configuration transfer (2026-11-29) – branch feature/cr-076-default-backup-folder, NOT MERGED
+
+- Outside a container an unset ConfigTransfer:BackupPath now means a folder in the local application data, created by the system; the page shows the folder in use. Containers unchanged.
+
 ## CR-075 Map area and AMRs always drawn (2026-11-29) – MERGED into main (cfa024a)
 
 - The map area and its map codes also come from the map data Excel; an AMR of the map is always drawn; Excel-only points are shown without roads. Frontend only.
