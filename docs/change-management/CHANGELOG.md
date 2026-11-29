@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-078 RCS diagnostics: the send button is no longer locked (2026-11-29) – branch feature/cr-078-rcs-diag-send, NOT MERGED
+
+- A request that differs from the API document is sent as typed and the differences are reported (Rcs:Diagnostics:EnforceDocumentRules restores the refusal). No migration.
+
 ## CR-077 Signal-level PLC simulation and handshake (2026-11-29) – MERGED into main (7317e8b)
 
 - The PLC is played one signal of the IO map 22/11 at a time: requests create transport orders, the simulated AMR and WCS wait at both stations for ready and completion; signal monitor. Simulator only; no migration.

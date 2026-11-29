@@ -92,6 +92,9 @@ public class Cr032RcsDiagnosticsTests(DatabaseFixture fixture)
 
     public static IEnumerable<object[]> AllApis() => The23.Select(n => new object[] { n });
 
+    /// <summary>CR-078: the refusal of a request that differs from the document is now a setting.</summary>
+    private static Dictionary<string, string?> Strict => new() { ["Rcs:Diagnostics:EnforceDocumentRules"] = "true" };
+
     [Fact]
     public void Catalog_is_exactly_the_23_outbound_APIs_and_none_of_the_five_callbacks()
     {
@@ -273,9 +276,28 @@ public class Cr032RcsDiagnosticsTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task An_invalid_request_is_not_sent_and_is_audited_as_failed()
+    public async Task By_default_a_request_that_differs_from_the_document_is_sent_as_typed_to_the_saved_RCS_only_and_the_differences_are_reported()
     {
         await using var rig = await ArrangeAsync();
+        var r = await Exec(rig.Admin, "cancelTask", new Dictionary<string, object> { ["forceCancel"] = "9", ["host"] = "10.9.9.9:1" });
+        Assert.Equal(200, r.Status);
+        Assert.Equal(1, rig.Rcs.Count);                                                       // the saved RCS, whatever the body says
+        var sent = JsonDocument.Parse(rig.Rcs.Requests[0].Body).RootElement;
+        Assert.Equal("9", sent.GetProperty("forceCancel").GetString()); Assert.Equal("10.9.9.9:1", sent.GetProperty("host").GetString());
+        Assert.NotEmpty(Data(r.Root).GetProperty("warnings").EnumerateArray());
+        await rig.H.Db(async db =>
+        {
+            Assert.Equal(1, await db.RcsApiTests.CountAsync());
+            var a = await db.AuditLog.AsNoTracking().SingleAsync(x => x.Action == "RCS_DIAG_EXECUTE");
+            Assert.Contains("sent although it differs from the document", a.Detail);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task An_invalid_request_is_not_sent_and_is_audited_as_failed()
+    {
+        await using var rig = await ArrangeAsync(Strict);
         var r = await Exec(rig.Admin, "cancelTask", new { forceCancel = "9" });
         Assert.Equal(400, r.Status); Assert.Equal("RCS_DIAG_VALIDATION_FAILED", r.Root.ErrorCode());
         Assert.Equal(0, rig.Rcs.Count);
@@ -472,7 +494,7 @@ public class Cr032RcsDiagnosticsTests(DatabaseFixture fixture)
     [InlineData("host"), InlineData("port"), InlineData("url"), InlineData("baseUrl"), InlineData("endpoint"), InlineData("Address")]
     public async Task A_host_port_or_url_in_the_body_is_refused_and_the_request_goes_only_to_the_saved_RCS(string key)
     {
-        await using var rig = await ArrangeAsync();
+        await using var rig = await ArrangeAsync(Strict);
         var r = await Exec(rig.Admin, "queryAgvStatus", new Dictionary<string, object> { [key] = "10.9.9.9:1" });
         Assert.Equal(400, r.Status); Assert.Equal("RCS_DIAG_VALIDATION_FAILED", r.Root.ErrorCode()); Assert.Equal(0, rig.Rcs.Count);
     }
@@ -665,7 +687,7 @@ public class Cr032RcsDiagnosticsTests(DatabaseFixture fixture)
     [Fact]
     public async Task A_required_field_without_a_value_still_blocks_sending_and_nothing_is_filled_in_by_the_server()
     {
-        await using var rig = await ArrangeAsync();
+        await using var rig = await ArrangeAsync(Strict);
         var r = await Exec(rig.Admin, "syncMapDatas", new { });   // mapShortName is required: the server never fills the saved / default MAP ID in for the Admin
         Assert.Equal(400, r.Status); Assert.Equal("RCS_DIAG_VALIDATION_FAILED", r.Root.ErrorCode()); Assert.Equal(0, rig.Rcs.Count);
     }
