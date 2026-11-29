@@ -37,6 +37,19 @@
 
 **Khác biệt giữa cấu hình vận hành và danh mục trong code** (`reference-processes.json`, dùng cho database mới): danh mục còn ghi **Y1/Y2** (vận hành: E1/E2) cho PH2-09/11/12 và **Z1/Z2** (vận hành: G1/G2) cho PH2-13/14; PH2-03 trong danh mục có thêm đích M5. CR-073 chỉ đổi mã, **không** sửa điểm.
 
+### 0A.0 Điểm đến chỉ theo yêu cầu nhận (CR-079, chủ dự án 2026-11-29)
+
+Tồn kho trống **không** phải là yêu cầu nhận. Áp dụng cho mọi quy trình chọn đích trong danh sách ứng viên (PH2-01, 03, 07, 09, 11, 13, 14), trừ đổi rack PH2-05/06 (hai lệnh ghép cặp là yêu cầu của cả hai trạm):
+
+1. Cổng PLC chỉ được chọn khi trạm **đang yêu cầu nhận**: có lệnh cấp hàng (Delivery, cùng loại rack) **chưa xuất phát** tại trạm, từ PLC hoặc người vận hành; hoặc, với trạm không có quy trình cấp hàng (ví dụ G1/G2, X3/X4), một yêu cầu nhận được ghi từ `PLC_MissionRequest = 2` (bảng `station_receive_requests`, không tự đi lấy rack). Cổng vẫn phải còn chỗ, rảnh và PLC online.
+2. Không cổng nào yêu cầu → buffer / QC thủ công theo thứ tự ưu tiên của quy trình (không cần yêu cầu).
+3. Không có đích → lệnh **Waiting, chưa Pick**: rack nằm ở trạm nguồn, không AGV nào được điều. Đích được giữ chỗ **trước** khi điều AGV.
+4. Một yêu cầu nhận một rack: khi lệnh đẩy giao tới trạm, lệnh cấp hàng đang chờ của trạm được đóng (`SERVED_BY_OTHER_ORDER`, Completed, không có chặng) hoặc yêu cầu đã ghi được đánh dấu đã đáp ứng. Lệnh cấp hàng chưa xuất phát **nhường** khi có lệnh đẩy đang chờ, đã sẵn rack nguồn, có thể giao tới trạm đó. Lệnh cấp hàng đã xuất phát giữ chỗ nên lệnh đẩy không dùng trạm đó.
+
+Cấu hình: `RouteEngine:RequireReceiveRequest` (mặc định `true`). Yêu cầu nhận đã ghi chưa có thao tác rút lại; đưa `PLC_MissionRequest` về 0 không hủy.
+
+Các mục bên dưới nói đích được chọn "sau Pick" theo tồn kho không còn đúng với quy tắc này.
+
 ### 0A.1 Quy tắc đánh mã
 
 - Mã xếp theo nhóm vị trí: A1/A2–B1/B2 (01–04) → A3/A4–D1/D2 (05–06) → M5 (07–08) → X1/X2–E1/E2 (09–12) → X3/X4–G1/G2 (13–14).

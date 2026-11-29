@@ -101,6 +101,25 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
             && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.ReconciliationRequired
             && (o.QueueScope == scope || (o.QueueScope == null && db.BusinessProcesses.Any(p => p.Id == o.ProcessId && p.QueueScope == scope))));
 
+    public async Task<TransportOrder?> FindWaitingDeliveryOrderAsync(string locationCode, RackKind kind, CancellationToken ct)
+    {
+        var id = await db.TransportOrders.AsNoTracking().Where(o => o.RequestLocationCode == locationCode && o.RackKind == kind && o.LegCount == 0
+                && (o.State == OrderState.Created || o.State == OrderState.Accepted || o.State == OrderState.Waiting)
+                && db.BusinessProcesses.Any(p => p.Id == o.ProcessId && p.RequestType == RequestType.DeliveryRequest))
+            .OrderBy(o => o.CreatedAt).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(ct);
+        return id is { } found ? await GetOrderAsync(found, ct) : null;
+    }
+
+    public Task<StationReceiveRequest?> FindOpenReceiveRequestAsync(string locationCode, CancellationToken ct) =>
+        db.StationReceiveRequests.Where(r => r.LocationCode == locationCode && r.FulfilledAt == null).OrderBy(r => r.CreatedAt).FirstOrDefaultAsync(ct);
+
+    public void Add(StationReceiveRequest request) => db.StationReceiveRequests.Add(request);
+
+    public async Task<IReadOnlyList<TransportOrder>> ListUnstartedOrdersAsync(RackKind kind, CancellationToken ct) =>
+        await db.TransportOrders.AsNoTracking().Where(o => o.RackKind == kind && o.LegCount == 0 && o.ExchangeGroup == null
+                && (o.State == OrderState.Created || o.State == OrderState.Accepted || o.State == OrderState.Waiting))
+            .OrderBy(o => o.CreatedAt).Take(100).ToListAsync(ct);
+
     public async Task<IReadOnlyList<Guid>> ListUnpairedExchangeOrderIdsAsync(string exchangeGroup, CancellationToken ct) =>
         await db.TransportOrders.AsNoTracking().Where(o => o.ExchangeGroup == exchangeGroup && o.ExchangeId == null && o.LegCount == 0
                 && (o.State == OrderState.Created || o.State == OrderState.Accepted || o.State == OrderState.Waiting))

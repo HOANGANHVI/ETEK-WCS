@@ -388,9 +388,14 @@ public sealed partial class RouteEngine(
 
         if (modelGuard.Mode == ModelIsolationMode.Warn && ModelGuard.RackViolation(rack, mc.ProcessModelId) is { } warnCode) modelGuard.Report(warnCode, $"rack {rack.Id} at {sourceCode}");
 
+        // CR-079: a delivery order does not fetch a rack while a waiting order is about to bring one to its station
+        if (RequireReceive && step.DestinationMode == DestinationMode.Request && order.Legs.Count == 0 && await OrderBringingToAsync(order, ct) is { } bringing)
+            return await NoCandidateAsync(order, step, WaitKind.DestinationUnavailable, $"RECEIVE_BY_OTHER_ORDER: {bringing.RequestKey} brings a {kind} rack to {order.RequestLocationCode}", ct);
+
         // ---- destination (BeforePick) or deferred (AfterPick)
         string? destCode = null; bool noBind = false;
-        if (step.Resolution == DestinationResolution.BeforePick)
+        // CR-079: with the receive rule a rack is taken only when its destination is already known and reserved
+        if (step.Resolution == DestinationResolution.BeforePick || (RequireReceive && step.DestinationMode == DestinationMode.Candidates))
         {
             (destCode, noBind) = await ChooseDestinationAsync(order, step, kind, ct);
             if (destCode is null) return await NoCandidateAsync(order, step, WaitKind.DestinationUnavailable, await DestinationBlockedAsync(order, step, kind, "No usable destination", ct), ct);
@@ -426,7 +431,10 @@ public sealed partial class RouteEngine(
         if (step.DestinationMode == DestinationMode.Request)
             return await eval.DestinationUsableAsync(order.RequestLocationCode, kind, [], order.Id, ct, new ModelContext(order.Snapshot.ProductModelId)) ? (order.RequestLocationCode, false) : (null, false);
         foreach (var c in step.Destinations)   // already ordered by priority then order; ONLY declared candidates are ever considered
+        {
+            if (RequireReceive && !await ReceiveAllowedAsync(c.LocationCode, kind, ct)) continue;   // CR-079
             if (await eval.DestinationUsableAsync(c.LocationCode, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId))) return (c.LocationCode, c.NoBind);
+        }
         return (null, false);
     }
 
@@ -437,7 +445,10 @@ public sealed partial class RouteEngine(
             ? [(Code: order.RequestLocationCode, Conditions: (IEnumerable<ConditionSpec>)[])]
             : step.Destinations.Select(c => (Code: c.LocationCode, Conditions: (IEnumerable<ConditionSpec>)c.Conditions)).ToList();
         var blockers = new List<(bool PortHeld, string Reason)>();
-        foreach (var c in candidates) blockers.Add(await eval.DestinationBlockerAsync(c.Code, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId)));
+        foreach (var c in candidates)
+            blockers.Add(RequireReceive && step.DestinationMode == DestinationMode.Candidates && !await ReceiveAllowedAsync(c.Code, kind, ct)
+                ? (false, $"{c.Code}: the station has not asked to receive a {kind} rack")   // CR-079
+                : await eval.DestinationBlockerAsync(c.Code, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId)));
         if (blockers.Count == 0) return $"{headline} - no destination is configured";
         var prefix = blockers.All(b => b.PortHeld) ? RouteConditionEvaluator.PortHeld + " " : "";
         var text = $"{prefix}{headline} - {string.Join("; ", blockers.Select(b => b.Reason))}";
@@ -865,6 +876,8 @@ public sealed partial class RouteEngine(
             inventoryTx.Add(new InventoryTransaction(InventoryEventType.DropConfirmed, rack.Id, null, dest.Id, leg.Id, before, rack.Status, source, user, bind, $"leg {leg.Sequence} of {order.ProcessCode}", now));
             Event(order, leg, null, "DROP_CONFIRMED", leg.DestinationLocationCode, source.ToString());
             await stations.OnHandoverAsync(leg, leg.DestinationLocationCode, t);
+            if (RequireReceive && order.ExchangeGroup is null && order.Snapshot.Step(leg.StepKey)?.DestinationMode == DestinationMode.Candidates)
+                await ServeReceiveRequestAsync(order, leg, t);   // CR-079
             if (order.State == OrderState.Waiting) order.TransitionTo(OrderState.InProgress, "Drop confirmed", WaitKind.None, now);
             await AdvanceCoreAsync(order, continues, t);   // next step in the same unit of work (completion, waiting at a buffer, next leg)
             return new EventResult(EventOutcome.Applied, "Drop confirmed.", null);

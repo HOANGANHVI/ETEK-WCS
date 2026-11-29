@@ -21,6 +21,12 @@ public sealed class RouteEngineOptions
     public bool EnforceReadiness { get; set; }
 
     /// <summary>
+    /// CR-079: true (default) = an order that chooses its destination among candidates may put a rack down at a PLC station only while that station asks to receive one
+    /// (an open delivery order of the station, or a recorded receive request), and it takes a rack only when it already has a destination. false = the behaviour before CR-079.
+    /// </summary>
+    public bool RequireReceiveRequest { get; set; } = true;
+
+    /// <summary>
     /// CR-040 (D-12): every version published from now on accepts a request only when Ready, and its requests go through the queue. Default true. Versions published before keep
     /// their behaviour (the flag is stored per process at publication).
     /// </summary>
@@ -78,6 +84,13 @@ public interface IRoutingRepository
     Task<long> NextQueueSequenceAsync(CancellationToken ct = default);
     /// <summary>CR-040: the oldest open request of the scope, older than <paramref name="sequence"/>, that still has to be given a resource (not dispatched yet, between two legs, or a leg without destination).</summary>
     Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct = default, Guid? except = null);
+    // CR-079: receive requests of stations
+    /// <summary>The oldest delivery order of the station that has not started (it is the station's request to receive a rack of that kind).</summary>
+    Task<TransportOrder?> FindWaitingDeliveryOrderAsync(string locationCode, RackKind kind, CancellationToken ct = default);
+    Task<StationReceiveRequest?> FindOpenReceiveRequestAsync(string locationCode, CancellationToken ct = default);
+    void Add(StationReceiveRequest request);
+    /// <summary>Orders of the kind that have not started and are not part of an exchange.</summary>
+    Task<IReadOnlyList<TransportOrder>> ListUnstartedOrdersAsync(RackKind kind, CancellationToken ct = default);
     // CR-073: exchange orders
     /// <summary>Open orders of the exchange group that are not paired and have no leg, oldest first.</summary>
     Task<IReadOnlyList<Guid>> ListUnpairedExchangeOrderIdsAsync(string exchangeGroup, CancellationToken ct = default);

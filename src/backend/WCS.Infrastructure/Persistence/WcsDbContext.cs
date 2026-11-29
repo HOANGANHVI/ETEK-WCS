@@ -51,6 +51,7 @@ public class WcsDbContext(DbContextOptions<WcsDbContext> options) : DbContext(op
     public DbSet<WCS.Domain.Routing.BusinessProcessVersion> BusinessProcessVersions => Set<WCS.Domain.Routing.BusinessProcessVersion>();
     public DbSet<WCS.Domain.Routing.RouteStep> RouteSteps => Set<WCS.Domain.Routing.RouteStep>();
     public DbSet<WCS.Domain.Routing.RouteCandidate> RouteCandidates => Set<WCS.Domain.Routing.RouteCandidate>();
+    public DbSet<WCS.Domain.Routing.StationReceiveRequest> StationReceiveRequests => Set<WCS.Domain.Routing.StationReceiveRequest>();   // CR-079
     public DbSet<WCS.Domain.Routing.TransportOrder> TransportOrders => Set<WCS.Domain.Routing.TransportOrder>();
     public DbSet<WCS.Domain.Routing.TransportLeg> TransportLegs => Set<WCS.Domain.Routing.TransportLeg>();
     public DbSet<WCS.Domain.Routing.StationTransaction> StationTransactions => Set<WCS.Domain.Routing.StationTransaction>();
