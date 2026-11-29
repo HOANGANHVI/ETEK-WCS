@@ -191,6 +191,10 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
         (await db.StationIoPoints.AsNoTracking().Where(p => p.StationId == stationId && p.Direction == PlcSignalDirection.PlcToSoftware).OrderBy(p => p.Seq).ToListAsync(ct))
             .Where(p => catalog.IsCurrent(p.SignalName)).ToList();
 
+    public async Task<IReadOnlyList<StationIoPoint>> ListStationPointsAsync(string stationId, CancellationToken ct) =>
+        (await db.StationIoPoints.AsNoTracking().Where(p => p.StationId == stationId).OrderBy(p => p.Seq).ToListAsync(ct))
+            .Where(p => catalog.IsCurrent(p.SignalName)).ToList();
+
     public Task<string?> FindOrderOwningRackAsync(Guid rackId, CancellationToken ct) =>
         db.TransportOrders.AsNoTracking().Where(RackOwnership.Owns(rackId)).OrderBy(o => o.CreatedAt).Select(o => (string?)o.RequestKey).FirstOrDefaultAsync(ct);
 

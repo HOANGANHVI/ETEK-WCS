@@ -22,7 +22,7 @@ Ba trạng thái được giữ riêng: **Đã thống nhất** (chủ dự án 
 | `PLC_ReaddyTranfer` | PLC→SW, `D15n1`: 1 Pick, 2 Drop, 10 lỗi | Là phản hồi của PLC cho yêu cầu (PD-1) | Thời hạn, lỗi, reset (03, 07) | Chờ |
 | `PLC_MissionCompleted` | PLC→SW, `D15n2`: 1, 2 | `1` Failure, `2` Success; chỉ tính khi đã xác minh đúng giao dịch (OW-4) | Xử lý thất bại, reset, định danh giao dịch (04, 09) | Chờ |
 | `AGV_RequestTranfer` | SW→PLC, `D16n0` (chung thanh ghi): 1 Pick, 4 Drop | Là **yêu cầu**, không điều khiển trực tiếp cửa/kẹp (PD-1); chung một thanh ghi INT (PD-3) | Thời điểm ghi/huỷ, interlock (05, 16, 21) | Chờ |
-| `AGV_TranferCompleted` | SW→PLC, `D16n0`: 3 Pick, **6** Drop | Chung thanh ghi (PD-3); xong Pick = 3 | **Giá trị xong Drop:** workbook ghi `6`, quyết định PD-3 trước đó ghi `5` – chờ chủ dự án và kỹ sư PLC (01, 02) | Chờ |
+| `AGV_TranferCompleted` | SW→PLC, `D16n0`: 3 Pick, **6** Drop | Chung thanh ghi (PD-3); xong Pick = 3 | Xong Drop = `6`: chủ dự án chốt theo workbook (2026-11-29, thay `5` của PD-3); chờ kỹ sư PLC (01, 02) | Chờ |
 | `Mission_Feedback` | SW→PLC, `D16n1`: 0, 1–3, 10 | Không coi 1–3 là định danh cố định của AGV khi chưa xác nhận (OW-3) | Ý nghĩa, thời điểm, mã xe (06) | Chờ |
 | `HeartBit` | SW→PLC, `M9200`: on/off chu kỳ 1 s, timeout 10 s | Một tín hiệu cho mỗi PLC (workbook ghi "dùng chung cho PLC n") | Cách tính chu kỳ, hành vi khi quá hạn (11) | Chờ |
 | `Spair` | `M9201–M9205` | Dự phòng, không dùng | – | – |

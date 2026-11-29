@@ -118,4 +118,11 @@ public sealed class PlcSimulatedInputs
 
 public sealed record SimSignalDto(string Signal, string DataType, string Description, string? Value, DateTimeOffset? ChangedAt, bool ReadByIntake, string? Address = null);
 public sealed record SimStationDto(string StationId, string PlcId, string LocationCode, bool? PlcOnline, bool PortMappingApproved, StationTransactionDto? ActiveTransaction, IReadOnlyList<SimSignalDto> Signals,
-    string Engine = "Unassigned", bool Blocked = false);
+    string Engine = "Unassigned", bool Blocked = false, IReadOnlyList<SimOutputDto>? Outputs = null, SignalEntry? Received = null);
+
+// CR-077: the WCS side of the signal-level simulation
+public sealed record SimOutputDto(string Signal, string DataType, string Description, string? Address);
+public sealed record SimSessionDto(Guid LegId, Guid OrderId, string Operation, string Stage, string? WaitingSignal, int? Expected, DateTimeOffset Since, string? Problem);
+public sealed record SimOrderDto(Guid OrderId, string RequestId, string ProcessCode, string State, string? StateReason, string? RobotCode, string? RackCode, bool RackOnAmr, string? Source, string? Destination);
+public sealed record SimHandshakeStationDto(string StationId, int Register, int RequestTransfer, int TransferCompleted, SimSessionDto? Session, SimOrderDto? Order);
+public sealed record SimMonitorDto(IReadOnlyList<SimHandshakeStationDto> Stations, IReadOnlyList<SignalEntry> History);

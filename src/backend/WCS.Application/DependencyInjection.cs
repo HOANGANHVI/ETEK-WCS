@@ -79,6 +79,8 @@ public static class DependencyInjection
         services.AddScoped<Services.ProductModelService>();
         services.AddSingleton<Routing.PlcSimulationState>();
         services.AddSingleton<Routing.PlcSimulatedInputs>();   // CR-040
+        services.AddSingleton<Routing.PlcHandshakeState>();   // CR-077
+        services.AddScoped<Routing.PlcSignalHandshake>();
         services.AddScoped<Services.RackAdminService>();   // CR-040
         services.AddScoped<Routing.PlcSimulationService>();
         services.AddScoped<ConnectionConfigService>();

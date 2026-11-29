@@ -77,6 +77,7 @@
 .sim-robot .amr-body { fill: #2563eb; }
 .sim-robot.state-idle .amr-body, .sim-robot.state-completed .amr-body { fill: var(--ok); }
 .sim-robot.state-picking .amr-body, .sim-robot.state-dropping .amr-body { fill: #d97706; }
+.sim-robot.state-waitingplc .amr-body { fill: #d97706; }
 .sim-robot.state-waiting .amr-body, .sim-robot.state-queued .amr-body { fill: #64748b; }
 .sim-robot.state-failed .amr-body { fill: var(--bad); }
 .sim-robot.selected .amr-body { stroke: var(--amber); stroke-width: 4px; }
@@ -106,3 +107,6 @@
 /* CR-075: positions of the Excel file that the XML has no point and no road for */
 .amr-map-extra circle { fill: #fff; stroke: #94a3b8; stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
 .amr-map-dot.excel-only { background: #fff; border: 1.5px solid #94a3b8; }
+
+/* CR-077: free value field of a simulated PLC signal */
+.hs-input { width: 5rem; margin: 0 4px; }

@@ -76,7 +76,7 @@ Trình tự trên sheet: `PLC_MissionRequest` → `Mission_Feedback` → `AGV_Re
 |---|---|---|
 | K-1 | Địa chỉ mẫu cũ (`D1600`, `D1610`) đè lên thanh ghi yêu cầu mới | Chặn ghi Real ở thanh ghi dành riêng (CR-044); chỉ có hiệu lực nơi đã deploy bản mới |
 | K-2 | Văn bản cũ coi `MissionCompleted = 1` là thành công | Đã sửa và đính chính |
-| K-4 | Giá trị xong Drop chưa thống nhất (`5` / `6`) | Mở: Q-1 |
+| K-4 | Giá trị xong Drop `5` / `6` | Phía dự án chọn `6` (Q-1, 2026-11-29); chờ kỹ sư PLC (PLC-OQ-01) |
 | K-5 | Chưa có handshake cho IO Map | Mở: Giai đoạn 3 |
 | K-6 | Tín hiệu mới không nằm trong danh sách cấm theo tên | Đã chuyển sang chặn mặc định |
 
@@ -116,12 +116,14 @@ Bản gửi đi: [PLC_ENGINEER_QUESTIONS_2026-11-26.md](PLC_ENGINEER_QUESTIONS_2
 |---|---|---|---|
 | **Q-1** | Xong Drop là `5` (PD-3) hay `6` (IO Map 22/11)? | **`6`**: là giá trị của IO Map duy nhất, không trùng mã khác; ghi nhận PD-3 được sửa | Không cản build và deploy (không mã nào gửi giá trị; tín hiệu bị cấm ghi thật); cản Giai đoạn 3 và việc chốt với kỹ sư PLC |
 
+**Q-1 đã quyết (chủ dự án, 2026-11-29, CR-077):** xong Drop = `6` theo IO Map 22/11; PD-3 được sửa ở điểm này. Vẫn chờ kỹ sư PLC xác nhận.
+
 ## 8. Điều kiện bắt đầu tích hợp PLC thật
 
 | # | Điều kiện | Trạng thái |
 |---|---|---|
 | 1 | Kỹ sư PLC trả lời PLC-OQ-01, 03, 21 và xác nhận interlock (16) | Chưa |
-| 2 | Q-1 được chốt | Chưa |
+| 2 | Q-1 được chốt | Phía dự án: `6` (2026-11-29) |
 | 3 | Tham số kết nối MC và danh sách trạm (13, 14) | Chưa |
 | 4 | CR-029 được phê duyệt; Change Request Giai đoạn 3 và kế hoạch chuyển đổi mapping | Chưa |
 | 5 | Hiện thực handshake theo IO Map 22/11 và kiểm thử với PLC giả lập; gỡ trạng thái "chưa xác nhận" | Chưa (catalog đã xong) |
