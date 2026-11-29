@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-078 RCS diagnostics: the send button is no longer locked (2026-11-29) – branch feature/cr-078-rcs-diag-send, NOT MERGED
+## CR-078 RCS diagnostics: the send button is no longer locked (2026-11-29) – MERGED into main (0dd9bc0)
 
 - A request that differs from the API document is sent as typed and the differences are reported (Rcs:Diagnostics:EnforceDocumentRules restores the refusal). No migration.
 

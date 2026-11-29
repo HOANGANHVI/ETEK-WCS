@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED, IMPLEMENTED – nhánh feature/cr-078-rcs-diag-send, CHƯA MERGE` |
+| **Trạng thái** | `APPROVED, IMPLEMENTED – đã MERGE vào main (0dd9bc0)` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-29 ("mở khóa hết đi") |
 | **Migration** | Không |
 
