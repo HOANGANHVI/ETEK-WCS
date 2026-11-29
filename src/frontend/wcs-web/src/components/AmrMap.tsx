@@ -3,7 +3,7 @@ import type { FleetView } from '../api/fleetTypes'
 import type { RcsMapView } from '../api/rcsMapTypes'
 import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
-import { boundsOf, drawY, isLive, mapCodesOf, placeAmr, nearestDistances, pointLabel, type Bounds, type Placement } from '../lib/rcsMap'
+import { boundsOf, dataPositions, drawY, isLive, mapCodesOf, placeAmr, nearestDistances, pointLabel, type Bounds, type Placement } from '../lib/rcsMap'
 import { api } from '../api/client'
 import { describeError } from '../i18n/vi'
 import { MapPointPanel } from './MapPointPanel'
@@ -172,6 +172,9 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
     return [...m].map(([type, n]) => ({ type, n, kind: kindOf(type) ?? 'other' })).sort((a, b) => a.type.localeCompare(b.type))
   }, [dataRows])
   const stale = (map.points ?? []).filter((n) => !n.current)
+  const extra = useMemo(() => dataPositions(map).filter((p) => p.row.pointId === null), [map])   // CR-075: described by the Excel file only: no road
+  const beyond = drawn.filter((p) => p.beyond)
+  const show = (p: { amr: { robotCode: string }; x: number; y: number }) => { pickAmr(p.amr.robotCode); setView((v) => ({ ...v, x: p.x - v.w / 2, y: p.y - v.h / 2 })) }
   const gaps = map.geometry.mapData ? mismatches(map.geometry.mapData, map.geometry.points) : null
   const pickPoint = (id: number) => { setPoint(id); setSelected(null) }
   const pickAmr = (code: string) => { setSelected(code); setPoint(null) }
@@ -194,6 +197,7 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
         <span className="muted">{t('agv.mapCount', { shown: drawn.length + simCodes.size, total: placed.length + simCodes.size })}</span>
         <span><i className="amr-map-dot named" />{t('agv.pointNamed')}</span>
         {gaps && gaps.points > 0 && <span data-kind="no-data"><i className="amr-map-dot no-data" />{t('agv.mapNoData', { n: gaps.points })}</span>}
+        {extra.length > 0 && <span data-kind="excel-only"><i className="amr-map-dot excel-only" />{t('agv.mapExcelOnly', { n: extra.length })}</span>}
         {kinds.map((k) => <span key={k.type} data-kind={k.kind}><i className={`amr-map-dot kind-${k.kind}`} />{k.type} ({k.n})</span>)}
         <label className="inline-check"><input type="checkbox" checked={showNames} onChange={(e) => setShowNames(e.target.checked)} /> {t('agv.pointShowNames')}</label>
         <span className="amr-map-tools">
@@ -205,6 +209,13 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
       <div className="amr-map-body">
         <svg ref={svg} className="amr-map-svg" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="img" aria-label={t('agv.mapTitle', { name: map.info.mapName })}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <g className="amr-map-extra">
+            {extra.map((p) => (
+              <circle key={p.row.rowNumber} cx={p.x} cy={drawY(map, bounds, p.y)} r={3 * upp} data-extra={p.row.mapDataId ?? undefined}>
+                <title>{[p.code, p.row.mapDataId, p.row.callCode !== p.row.mapDataId ? p.row.callCode : null, p.row.dataType].filter(Boolean).join(' · ')}</title>
+              </circle>
+            ))}
+          </g>
           <Roads map={map} bounds={bounds} upp={upp} showNames={showNames} selected={point} onSelect={pickPoint} />
           {sim && <Routes map={map} bounds={bounds} runs={trail} />}
           <Racks map={map} bounds={bounds} spots={spots} upp={upp} />
@@ -293,6 +304,14 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
               <li key={n.pointId}>#{n.pointId} ({n.x}, {n.y}): {pointLabel(n, true)}{' '}
                 {canEdit && <Button size="sm" onClick={() => void removeStale(n.pointId)}>{t('agv.pointRemove')}</Button>}</li>
             ))}
+          </ul>
+        </div>
+      )}
+      {beyond.length > 0 && (
+        <div className="notice notice-warn" role="status" data-notice="beyond">
+          <p>{t('agv.mapBeyond', { n: beyond.length })}</p>
+          <ul>
+            {beyond.map((p) => <li key={p.amr.robotCode}><button type="button" className="link-button mono" onClick={() => show(p)}>{p.amr.robotCode}</button>{' — '}{p.amr.posX}, {p.amr.posY} mm</li>)}
           </ul>
         </div>
       )}

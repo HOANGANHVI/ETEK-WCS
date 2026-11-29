@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-075 Map area and AMRs always drawn (2026-11-29) – branch feature/cr-075-map-area, NOT MERGED
+
+- The map area and its map codes also come from the map data Excel; an AMR of the map is always drawn; Excel-only points are shown without roads. Frontend only.
+
 ## CR-074 Heading of a standing simulated AMR (2026-11-29) – MERGED into main (c01d3fa)
 
 - A standing simulated AMR turns to the heading the simulator reports; it no longer stays diagonal after skipped frames. Frontend only.
