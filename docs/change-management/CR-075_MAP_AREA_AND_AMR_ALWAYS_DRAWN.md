@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED, IMPLEMENTED – nhánh feature/cr-075-map-area, CHƯA MERGE` |
+| **Trạng thái** | `APPROVED, IMPLEMENTED – đã MERGE vào main (cfa024a)` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-29: AMR nằm trong bản đồ phải được thể hiện, vùng bo bản đồ phải mở rộng |
 | **Migration** | Không |
 

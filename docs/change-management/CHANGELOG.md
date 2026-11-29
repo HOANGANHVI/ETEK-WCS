@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-075 Map area and AMRs always drawn (2026-11-29) – branch feature/cr-075-map-area, NOT MERGED
+## CR-075 Map area and AMRs always drawn (2026-11-29) – MERGED into main (cfa024a)
 
 - The map area and its map codes also come from the map data Excel; an AMR of the map is always drawn; Excel-only points are shown without roads. Frontend only.
 
