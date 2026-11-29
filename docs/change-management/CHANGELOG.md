@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-076 Default backup folder of the configuration transfer (2026-11-29) – branch feature/cr-076-default-backup-folder, NOT MERGED
+## CR-076 Default backup folder of the configuration transfer (2026-11-29) – MERGED into main (f2fa3c4)
 
 - Outside a container an unset ConfigTransfer:BackupPath now means a folder in the local application data, created by the system; the page shows the folder in use. Containers unchanged.
 

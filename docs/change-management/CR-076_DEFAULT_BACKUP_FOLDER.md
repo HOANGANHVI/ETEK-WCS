@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED, IMPLEMENTED – nhánh feature/cr-076-default-backup-folder, CHƯA MERGE` |
+| **Trạng thái** | `APPROVED, IMPLEMENTED – đã MERGE vào main (f2fa3c4)` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-29 ("đồng ý" với đề xuất thư mục mặc định) |
 | **Migration** | Không |
 
