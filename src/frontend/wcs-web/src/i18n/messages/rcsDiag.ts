@@ -161,6 +161,7 @@ export default defineMessages({
   running: 'Đang gửi…',
   execute: 'Gửi tới RCS',
   executeHint: 'Gửi ngay, không cần duyệt thêm. Mỗi lần gửi được ghi vào lịch sử và nhật ký thao tác.',
+  sendAnyway: 'Nội dung khác tài liệu API (xem các dòng đỏ). Vẫn gửi được, đúng như bạn nhập; RCS thật sẽ nhận và có thể thực hiện.',
   resultTitle: 'Kết quả',
 
   // ---- inspector
@@ -404,6 +405,7 @@ export default defineMessages({
   running: 'Sending…',
   execute: 'Send to RCS',
   executeHint: 'Sent immediately, with no further approval. Every send is recorded in the history and the operation log.',
+  sendAnyway: 'The request differs from the API document (see the red lines). It can still be sent exactly as typed; the real RCS receives it and may act on it.',
   resultTitle: 'Result',
 
   outcome_API_SUCCESS: 'API succeeded',

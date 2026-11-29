@@ -15,6 +15,8 @@ public sealed class RcsDiagnosticsOptions
     public const string SectionName = "Rcs:Diagnostics";
     /// <summary>Manual requests that may be in flight at the same time (the rest are refused with RCS_DIAG_BUSY, never queued).</summary>
     public int MaxConcurrent { get; set; } = 2;
+    /// <summary>CR-078: false (default) = what differs from the API document is reported but the request is sent as typed. true = such a request is refused (the behaviour of CR-032).</summary>
+    public bool EnforceDocumentRules { get; set; }
     /// <summary>Used when the saved RCS connection has no timeout.</summary>
     public int DefaultTimeoutSeconds { get; set; } = 10;
     public int MaxResponseBytes { get; set; } = 64 * 1024;
@@ -95,8 +97,8 @@ public sealed record RcsHistoryItem(Guid Id, DateTimeOffset ExecutedAt, string U
     int? HttpStatus, string? RcsCode, string? RcsMessage, long DurationMs, string Outcome, bool Success, string? ErrorMessage);
 
 /// <summary>
-/// CR-032: the RCS Diagnostics &amp; Manual API Tester. ADMIN ONLY (checked here as well as by the endpoint policy). Execute sends immediately: there is no approval, no pending state and no second person. It still validates against the
-/// document, never sends an invalid request, masks credentials in everything it stores or returns, audits every attempt and records the exchange in the history. It never touches inventory, racks, transport tasks, the fleet snapshot or the 5-second monitoring poll.
+/// CR-032: the RCS Diagnostics &amp; Manual API Tester. ADMIN ONLY (checked here as well as by the endpoint policy). Execute sends immediately: there is no approval, no pending state and no second person. It checks the request against the
+/// document and reports the differences (CR-078: they stop the request only when EnforceDocumentRules is set), masks credentials in everything it stores or returns, audits every attempt and records the exchange in the history. It never touches inventory, racks, transport tasks, the fleet snapshot or the 5-second monitoring poll.
 /// </summary>
 public sealed class RcsDiagnosticsService(IRcsDiagnosticsTransport transport, IRcsDiagnosticsRepository repo, IUnitOfWork uow, IClock clock, IAuditLog audit, IOptions<RcsDiagnosticsOptions> options,
     IOptions<WCS.Application.Fleet.RcsFleetOptions> fleetOptions, RcsDiagnosticsState state)
@@ -140,7 +142,7 @@ public sealed class RcsDiagnosticsService(IRcsDiagnosticsTransport transport, IR
         var api = RequireApi(apiName);
         var payload = Build(body, clock);
         var v = ValidateBuilt(api, body, payload);
-        if (!v.IsValid)
+        if (!v.IsValid && O.EnforceDocumentRules)
         {
             await Audit(actor, api, "-", AuditResult.Failed, "VALIDATION_FAILED: " + string.Join("; ", v.Errors.Select(e => e.Path + " " + e.Code)), ct);
             throw new AppException(ErrorKind.Validation, "RCS_DIAG_VALIDATION_FAILED", "The request does not match the API document; it was NOT sent. " + string.Join(" ", v.Errors.Take(5).Select(e => e.Message)));
@@ -167,14 +169,15 @@ public sealed class RcsDiagnosticsService(IRcsDiagnosticsTransport transport, IR
             var reqMasked = Mask(payload);
             var respMasked = res?.Body is null ? null : MaskText(res.Body);
             var duration = res?.DurationMs ?? 0;
-            var entity = new RcsApiTest(Guid.NewGuid(), now, actor.Username, actor.Role.ToString(), api.Name, api.Group, reqCode, endpoint, outcome, success);
+            var entity = new RcsApiTest(Guid.NewGuid(), now, actor.Username, actor.Role.ToString(), api.Name, api.Group, Cut(reqCode, 100)!, endpoint, outcome, success);
             entity.Complete(reqMasked, respMasked, res?.Truncated ?? false, res?.HttpStatus, Cut(rcsCode, 20), Cut(rcsMessage, 300), duration, Cut(error, 500));
             await uow.ExecuteAsync(t => { repo.Add(entity); return Task.FromResult(0); }, ct);
             if (Interlocked.Increment(ref state.Executions) % 50 == 0) { try { await repo.TrimAsync(O.HistoryKeep, ct); } catch (Exception) { /* trimming is housekeeping only */ } }
-            await Audit(actor, api, reqCode, success ? AuditResult.Success : AuditResult.Failed, $"{outcome}; HTTP {res?.HttpStatus?.ToString() ?? "-"}; RCS code {rcsCode ?? "-"}; {duration} ms; {endpoint}", ct);
+            var differs = v.IsValid ? "" : "; sent although it differs from the document: " + string.Join(", ", v.Errors.Take(10).Select(e => e.Path + " " + e.Code));   // CR-078
+            await Audit(actor, api, reqCode, success ? AuditResult.Success : AuditResult.Failed, $"{outcome}; HTTP {res?.HttpStatus?.ToString() ?? "-"}; RCS code {rcsCode ?? "-"}; {duration} ms; {endpoint}{differs}", ct);
             if (api.Name == "queryAgvStatus") state.LastApi = new RcsCheckState(now, success, duration, success ? null : outcome + (rcsCode is null ? "" : ":" + rcsCode), actor.Username);
             return new RcsExecution(entity.Id, now, api.Name, api.Group, actor.Username, reqCode, "POST", endpoint, RequestHeaders(), reqMasked, res?.HttpStatus, res?.Headers ?? new Dictionary<string, string>(),
-                respMasked, res?.Truncated ?? false, rcsCode, rcsMessage, duration, outcome, success, error, v.Warnings);
+                respMasked, res?.Truncated ?? false, rcsCode, rcsMessage, duration, outcome, success, error, v.Errors.Concat(v.Warnings).ToList());
         }
         finally { state.Gate.Release(); }
     }

@@ -126,7 +126,8 @@ function Builder({ def, params, onExecuted }: { def: RcsApiDef; params: RcsParam
 
   const errors = preview?.errors ?? []
   const warnings = preview?.warnings ?? []
-  const canRun = !running && !jsonError && !!preview && preview.valid && !preview.configProblem
+  // CR-078: only a text that is not a request (broken JSON) or a send in progress holds the button; the server reports everything else with the answer
+  const canRun = !running && !jsonError
 
   const run = async () => {
     setRunning(true); setRunError(null)
@@ -207,6 +208,7 @@ function Builder({ def, params, onExecuted }: { def: RcsApiDef; params: RcsParam
           </>
         ) : <p className="muted pad">{t('rcsDiag.previewWait')}</p>}
         <ImpactNotice def={def} body={body} />
+        {preview && !preview.valid && <div className="notice notice-warn" role="note" data-differs>{t('rcsDiag.sendAnyway')}</div>}
         <div className="rd-run">
           <Button variant={def.effect === 'ReadOnly' ? 'primary' : 'danger'} disabled={!canRun} onClick={() => void run()}>
             {running ? t('rcsDiag.running') : t('rcsDiag.execute')}
