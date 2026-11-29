@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `IMPLEMENTED – nhánh feature/cr-074-amr-standing-heading, CHƯA MERGE` |
+| **Trạng thái** | `IMPLEMENTED – đã MERGE vào main (c01d3fa)` |
 | **Nguồn** | Chủ dự án, 2026-11-29: AMR1 đứng chéo, tải lại trang thì đúng góc |
 | **Migration** | Không |
 

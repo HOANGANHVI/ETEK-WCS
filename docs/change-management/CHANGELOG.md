@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-074 Heading of a standing simulated AMR (2026-11-29) – branch feature/cr-074-amr-standing-heading, NOT MERGED
+## CR-074 Heading of a standing simulated AMR (2026-11-29) – MERGED into main (c01d3fa)
 
 - A standing simulated AMR turns to the heading the simulator reports; it no longer stays diagonal after skipped frames. Frontend only.
 
