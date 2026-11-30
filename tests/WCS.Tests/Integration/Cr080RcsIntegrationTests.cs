@@ -30,7 +30,6 @@ public sealed class Cr080RcsIntegrationTests(DatabaseFixture fixture)
         {
             ["Rcs:RealDispatch:Enabled"] = "true", ["Rcs:RealDispatch:TimeoutSeconds"] = timeout.ToString(), ["Rcs:RealDispatch:StatusCheckSeconds"] = "5",
             ["Rcs:RealDispatch:Processes:Bp05:TaskTyp"] = "F01", ["Rcs:RealDispatch:Processes:Bp05:PositionPath:0"] = "Source", ["Rcs:RealDispatch:Processes:Bp05:PositionPath:1"] = "Request",
-            ["Rcs:RealDispatch:Callback:Enabled"] = "true", ["Rcs:RealDispatch:Callback:SharedSecret"] = "cb-secret",
             ["Rcs:Dispatch:Mode"] = "RcsManaged",
         };
         foreach (var code in new[] { "A1", "A2", "B1", "B2", "F1", "F2", "F3", "F4", "F5" })
@@ -136,7 +135,7 @@ public sealed class Cr080RcsIntegrationTests(DatabaseFixture fixture)
         var bad = await Handle(h, """{"reqCode":"n1","method":"Move","robotCode":"1","taskCode":"x","currentPositionCode":"a\u0000b"}""");   // the database cannot hold it
         Assert.Equal("1", bad.Code); Assert.Equal(RcsCallbackStatus.NotSaved, bad.Status);
         var incomplete = await Handle(h, """{"reqCode":"n2","method":"Move","taskCode":"x"}""");
-        Assert.Equal("1", incomplete.Code); Assert.Equal(RcsCallbackStatus.Invalid, incomplete.Status);
+        Assert.Equal("0", incomplete.Code);   // CR-084: saved and acknowledged, not processed Assert.Equal(RcsCallbackStatus.Invalid, incomplete.Status);
         Assert.Equal(1, await h.Db(db => db.RcsCallbackLog.CountAsync()));
     }
 

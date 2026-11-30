@@ -23,7 +23,7 @@ namespace WCS.Tests.Integration;
 [Collection("Database")]
 public class Cr038DualModeTests(DatabaseFixture fixture)
 {
-    private const string Token = "tok-123", CbSecret = "cb-secret";
+    private const string Token = "tok-123";
 
     private sealed class FakeFleet(FleetView? view) : IFleetStatusReader { public Task<FleetView?> ReadAsync(CancellationToken ct = default) => Task.FromResult(view); }
     private static FleetView RealFleet(string connection = "Connected", string source = "Real", bool simulated = false) =>
@@ -35,7 +35,7 @@ public class Cr038DualModeTests(DatabaseFixture fixture)
         var d = new Dictionary<string, string?>
         {
             ["Rcs:RealDispatch:Enabled"] = "true", ["Rcs:RealDispatch:TimeoutSeconds"] = timeout.ToString(), ["Rcs:RealDispatch:ClientCode"] = "WCS",
-            ["Rcs:RealDispatch:Callback:Enabled"] = "true", ["Rcs:RealDispatch:Callback:SharedSecret"] = CbSecret, ["Rcs:Dispatch:Mode"] = "RcsManaged",   // the RCS chooses the AMR: no agvCode is sent
+            ["Rcs:Dispatch:Mode"] = "RcsManaged",   // the RCS chooses the AMR: no agvCode is sent
         };
         foreach (var c in new[] { "A1", "A2", "B1", "B2", "F1", "F2", "F3", "F4", "F5" }) { d[$"Rcs:RealDispatch:Locations:{c}:PositionCode"] = "P-" + c; d[$"Rcs:RealDispatch:Locations:{c}:Type"] = "00"; }
         foreach (var f in new[] { "Bp01", "Bp02", "Bp03", "Bp05", "Bp06" })
@@ -231,7 +231,7 @@ public class Cr038DualModeTests(DatabaseFixture fixture)
         var r = await Svc(h, s => s.TransitionAsync(To(ExecutionMode.Real), "admin"));
         Assert.False(r.Succeeded);
         Assert.Contains(r.Failed, c => c.Code == "RCS_CONNECTION");
-        Assert.Contains(r.Failed, c => c.Code == "PROCESS_MAPPING"); Assert.Contains(r.Failed, c => c.Code == "CALLBACK_CONFIG");
+        Assert.Contains(r.Failed, c => c.Code == "PROCESS_MAPPING");
         Assert.Equal(ExecutionMode.Simulator, (await Svc(h, s => s.GetAsync())).Mode);
         var hist = await Svc(h, s => s.HistoryAsync(10));
         Assert.Single(hist); Assert.False(hist[0].Succeeded);
@@ -269,10 +269,6 @@ public class Cr038DualModeTests(DatabaseFixture fixture)
         await using var noMap = await Harness.CreateAsync(fixture, s => s.AddScoped<IFleetStatusReader>(_ => new FakeFleet(RealFleet())), RealCfgWithout("Rcs:RealDispatch:Locations:F3:PositionCode"));
         await Svc(noMap, s => s.InitializeAsync().ContinueWith(_ => 0));
         Assert.Contains((await Svc(noMap, s => s.TransitionAsync(To(ExecutionMode.Real), "admin"))).Failed, c => c.Code == "LOCATION_MAPPING");
-
-        await using var noCb = await Harness.CreateAsync(fixture, s => s.AddScoped<IFleetStatusReader>(_ => new FakeFleet(RealFleet())), RealCfgWithout("Rcs:RealDispatch:Callback:SharedSecret"));
-        await Svc(noCb, s => s.InitializeAsync().ContinueWith(_ => 0));
-        Assert.Contains((await Svc(noCb, s => s.TransitionAsync(To(ExecutionMode.Real), "admin"))).Failed, c => c.Code == "CALLBACK_CONFIG");
 
         await using var stale = await Harness.CreateAsync(fixture, s => s.AddScoped<IFleetStatusReader>(_ => new FakeFleet(RealFleet("Disconnected"))), RealCfg());
         await Svc(stale, s => s.InitializeAsync().ContinueWith(_ => 0));

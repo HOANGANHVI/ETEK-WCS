@@ -5,17 +5,17 @@ using WCS.Application.Logging;
 namespace WCS.Api.Logging;
 
 /// <summary>
-/// CR-082: one system log line for EVERY HTTP call that reaches the RCS callback path (or anything under /rcs): who called, what path, what WCS answered. A call that was not answered with 200 (switched off,
-/// not authenticated, wrong path) also keeps the beginning of its body, masked: without it a refused callback would leave nothing to analyse. Never changes the answer.
+/// CR-082: one system log line for EVERY HTTP call that reaches the RCS callback path (or anything under /rcs): who called, what path, what WCS answered. A call that was not answered with 200 (too large,
+/// wrong path) also keeps the beginning of its body, masked: without it a refused callback would leave nothing to analyse. Never changes the answer.
 /// </summary>
 public static class RcsCallbackTrafficLog
 {
     private const int KeepBody = 1500, ReadBody = 65536;
 
-    public static void UseRcsCallbackTrafficLog(this WebApplication app, string callbackPath) => app.Use(async (context, next) =>
+    public static void UseRcsCallbackTrafficLog(this WebApplication app, string[] callbackPaths) => app.Use(async (context, next) =>
     {
         var request = context.Request;
-        if (!request.Path.StartsWithSegments("/rcs") && !request.Path.Equals(callbackPath, StringComparison.OrdinalIgnoreCase)) { await next(); return; }
+        if (!request.Path.StartsWithSegments("/rcs") && !callbackPaths.Any(p => WCS.Api.Api.CallbackPaths.Matches(request.Path, p))) { await next(); return; }
         request.EnableBuffering();
         var watch = Stopwatch.StartNew();
         try { await next(); }

@@ -183,7 +183,7 @@ const realApi = {
   closeTrip: (id: string, passed: boolean, note: string) => request<Trip>(`/api/rcs-trips/${id}/close`, { method: 'POST', body: JSON.stringify({ passed, note }) }),
   // CR-081: switches of real operation (Admin) and the operator confirmation of a transport task
   runtimeSettings: () => request<RuntimeSettingsView>('/api/runtime-settings'),
-  saveRealRcsSettings: (body: { settings: RealRcsSettings; callbackSecret: string | null; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/real-rcs', { method: 'PUT', body: JSON.stringify(body) }),
+  saveRealRcsSettings: (body: { settings: RealRcsSettings; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/real-rcs', { method: 'PUT', body: JSON.stringify(body) }),
   saveNetworkSettings: (body: { settings: NetworkSettings; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/network', { method: 'PUT', body: JSON.stringify(body) }),
   savePlcSettings: (body: { settings: PlcSwitchSettings; confirmRealPlc: boolean; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/plc', { method: 'PUT', body: JSON.stringify(body) }),
   taskConfirm: (taskId: string, leg: 'pick' | 'drop') => request<{ outcome: string; message: string }>(`/api/tasks/${taskId}/confirm-${leg}`, { method: 'POST' }),

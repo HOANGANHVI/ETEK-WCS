@@ -30,7 +30,7 @@ public sealed class Cr080TraceTests(DatabaseFixture fixture)
         {
             ["Rcs:RealDispatch:Enabled"] = "true", ["Rcs:RealDispatch:TimeoutSeconds"] = "5",
             ["Rcs:RealDispatch:Processes:Bp05:TaskTyp"] = "F01", ["Rcs:RealDispatch:Processes:Bp05:PositionPath:0"] = "Source", ["Rcs:RealDispatch:Processes:Bp05:PositionPath:1"] = "Request",
-            ["Rcs:RealDispatch:Callback:Enabled"] = "true", ["Rcs:RealDispatch:Callback:SharedSecret"] = "cb", ["Rcs:Dispatch:Mode"] = "RcsManaged",
+            ["Rcs:Dispatch:Mode"] = "RcsManaged",
         };
         foreach (var code in new[] { "A1", "A2", "B1", "B2", "F1", "F2", "F3", "F4", "F5" })
         { cfg[$"Rcs:RealDispatch:Locations:{code}:PositionCode"] = "P-" + code; cfg[$"Rcs:RealDispatch:Locations:{code}:Type"] = "00"; }

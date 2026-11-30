@@ -136,7 +136,7 @@ const panel = (view: ExecutionModeView | null, isAdmin = true, loadFailed = fals
   const real = panel(mv({ mode: 'Real' }))
   check('panel: Real is shown as REAL with the warning that AMRs may move', real.includes('data-mode="Real"') && real.includes(T('ops.modeTagReal')) && real.includes(T('ops.modeRealNote')) && real.includes(T('ops.modeSwitchTo', { mode: T('ops.modeSimulator') })))
   check('panel: the switch to Real is offered without any deployment key (CR-081)', !/<button[^>]*disabled=""[^>]*>[^<]*(Chuyển sang|Switch to)/.test(panel(mv())) && panel(mv()).includes('/runtime-settings'))
-  const warned: ModeReadiness = { ...ready, target: 'Real', conditions: [{ code: 'CALLBACK_CONFIG', ok: false, message: 'm', warning: true }] }
+  const warned: ModeReadiness = { ...ready, target: 'Real', conditions: [{ code: 'FLEET_REAL_FRESH', ok: false, message: 'm', warning: true }] }
   check('switch: a warning does not block but must be accepted', !canConfirmSwitch(warned, 'why', true) && canConfirmSwitch(warned, 'why', true, true) && !canConfirmSwitch({ ...warned, canSwitch: false }, 'why', true, true))
   check('panel: a fresh environment says that no mode was chosen', panel(mv({ isExplicit: false })).includes(T('ops.modeNotChosen')))
   const rec = panel(mv({ mode: 'Real', recoveryRequired: true, recoveryReason: 'One dispatch has no answer.' }))

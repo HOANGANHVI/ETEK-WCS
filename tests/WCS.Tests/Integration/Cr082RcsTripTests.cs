@@ -222,7 +222,7 @@ public class Cr082RcsTripTests(DatabaseFixture fixture)
         await using var rcs = await MockRcsServer.StartAsync();
         await using var f = new DbApiFactory(fixture).WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Logging:SystemLog:Enabled"] = "true", ["Rcs:RealDispatch:Callback:Enabled"] = "true", ["Rcs:RealDispatch:Callback:SharedSecret"] = "export-secret-82",
+            ["Logging:SystemLog:Enabled"] = "true",
         })));
         using (var scope = f.Services.CreateScope())
         {
@@ -235,9 +235,9 @@ public class Cr082RcsTripTests(DatabaseFixture fixture)
         (await admin.PutAsJsonAsync("/api/config/rcs", new { enabled = true, systemName = "Mock", host = "127.0.0.1", port = rcs.Port, baseUrl = "http://127.0.0.1", authMode = "None", timeoutMs = 2000, clearPassword = false, clearToken = false, updatedBy = "t" })).EnsureSuccessStatusCode();
         var template = (await (await admin.PutAsJsonAsync("/api/rcs-trips/templates", Template())).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("id").GetGuid();
         (await admin.PostAsJsonAsync("/api/rcs-trips", new { templateId = template, confirmRealRcs = true, reason = "export test" })).EnsureSuccessStatusCode();
-        // a callback without the secret is refused: it must still be visible in the file
-        var refused = await f.CreateClient().PostAsJsonAsync("/rcs/agv/agvCallbackService/agvCallback", new { reqCode = "refused-1", method = "applyToAgv", taskCode = "X", robotCode = "1", tokenCode = "rcs-token-value" });
-        Assert.Equal(401, (int)refused.StatusCode);
+        // a call WCS does not answer with 200 (too large) must still be visible in the file
+        var refused = await f.CreateClient().PostAsJsonAsync("/rcs/agv/agvCallbackService/agvCallback", new { reqCode = "refused-1", method = "applyToAgv", taskCode = "X", robotCode = "1", tokenCode = "rcs-token-value", data = new string('x', 70000) });
+        Assert.Equal(413, (int)refused.StatusCode);
 
         string text = "";
         for (var i = 0; i < 60 && !(text.Contains("RCS_CALLBACK_HTTP") && text.Contains("refused-1") && text.Contains("RCS_TRIP_ANSWER")); i++)
@@ -251,9 +251,9 @@ public class Cr082RcsTripTests(DatabaseFixture fixture)
         using var doc = JsonDocument.Parse(text);
         Assert.Equal("genAgvSchedulingTask", doc.RootElement.GetProperty("requestsToRcs")[0].GetProperty("api").GetString());
         Assert.Single(doc.RootElement.GetProperty("trips").EnumerateArray());
-        Assert.Contains("RCS_CALLBACK_HTTP", text); Assert.Contains("refused-1", text); Assert.Contains("401", text); Assert.Contains("RCS_TRIP_ANSWER", text);
-        Assert.DoesNotContain("export-secret-82", text); Assert.DoesNotContain("rcs-token-value", text); Assert.DoesNotContain(TestUsers.Password, text);
-        Assert.True(doc.RootElement.GetProperty("configuration").GetProperty("callback").GetProperty("secretSet").GetBoolean());
+        Assert.Contains("RCS_CALLBACK_HTTP", text); Assert.Contains("refused-1", text); Assert.Contains("413", text); Assert.Contains("RCS_TRIP_ANSWER", text);
+        Assert.DoesNotContain("rcs-token-value", text); Assert.DoesNotContain(TestUsers.Password, text);
+        Assert.StartsWith("none", doc.RootElement.GetProperty("configuration").GetProperty("callback").GetProperty("authentication").GetString());
         Assert.Equal(401, (int)(await f.CreateClient().WithClientHeader().GetAsync("/api/rcs-trips/log")).StatusCode);
     }
 

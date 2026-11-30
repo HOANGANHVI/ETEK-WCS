@@ -83,14 +83,14 @@ try
     LogSetup.SlowRequestMs = app.Configuration.GetValue("Diagnostics:SlowRequestMs", 1000);
     app.Use((ctx, next) => { ctx.Items[LogSetup.RequestStartKey] = System.Diagnostics.Stopwatch.GetTimestamp(); return next(); });   // CR-021: request start, to tell a slow request
     // CR-082: every call on the RCS callback path leaves a line in the system log, the refused ones with the start of their body
-    app.UseRcsCallbackTrafficLog(app.Configuration[$"{WCS.Application.RealDispatch.RealDispatchOptions.SectionName}:Callback:Path"] ?? new WCS.Application.RealDispatch.CallbackOptions().Path);
+    var callbackPaths = CallbackPaths.Of(app.Configuration).ToArray();
+    app.UseRcsCallbackTrafficLog(callbackPaths);
     // CR-082: a backend that listens on the LAN so that the RCS can call it may be limited to exactly that: from another machine only the RCS callback path is answered
     if (app.Configuration.GetValue("Deployment:RemoteCallbackOnly", false))
     {
-        var callbackPath = app.Configuration[$"{WCS.Application.RealDispatch.RealDispatchOptions.SectionName}:Callback:Path"] ?? new WCS.Application.RealDispatch.CallbackOptions().Path;
         app.Use(async (ctx, next) =>
         {
-            if (RemoteAccess.Allowed(ctx.Connection.RemoteIpAddress, ctx.Request.Path, callbackPath)) await next();
+            if (RemoteAccess.Allowed(ctx.Connection.RemoteIpAddress, ctx.Request.Path, callbackPaths)) await next();
             else ctx.Response.StatusCode = StatusCodes.Status404NotFound;
         });
     }

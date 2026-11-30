@@ -28,16 +28,16 @@ namespace WCS.Tests.Integration;
 [Collection("Database")]
 public class Cr081RuntimeSettingsTests(DatabaseFixture fixture)
 {
-    private const string Token = "tok-123", Secret = "cb-secret-81", CbPath = "/rcs/agv/agvCallbackService/agvCallback";
+    private const string Token = "tok-123", CbPath = "/rcs/agv/agvCallbackService/agvCallback";
 
     private static RuntimeSettingsService Settings(Harness h) => h.Services.GetRequiredService<RuntimeSettingsService>();
     private static RealDispatchOptions Real(Harness h) => h.Services.GetRequiredService<IOptions<RealDispatchOptions>>().Value;
 
-    private static RealRcsSettings Complete(bool callback = false, int port = 0)
+    private static RealRcsSettings Complete(int port = 0)
     {
         var locations = new[] { "A1", "A2", "B1", "B2", "F1", "F2", "F3", "F4", "F5" }.ToDictionary(c => c, c => new LocationMapping { PositionCode = "P-" + c, Type = "00" });
         var processes = new[] { "Bp01", "Bp02", "Bp03", "Bp05", "Bp06" }.ToDictionary(f => f, _ => new ProcessMapping { TaskTyp = "F01", PositionPath = ["Source", "Request"] });
-        return new RealRcsSettings("/rcms/services/rest/hikRpcService", "WCS", 2, port, "", 15, locations, processes, null, callback, "X-Rcs-Callback-Token", []);
+        return new RealRcsSettings("/rcms/services/rest/hikRpcService", "WCS", 2, port, "", 15, locations, processes, null);
     }
 
     private static Task SaveConnection(Harness h, int port) => h.Scoped<int>(async sp =>
@@ -51,29 +51,22 @@ public class Cr081RuntimeSettingsTests(DatabaseFixture fixture)
         sp.GetRequiredService<IExecutionModeService>().TransitionAsync(new ModeTransitionRequest(Guid.NewGuid().ToString("N"), to, "site test", to == ExecutionMode.Real, acceptWarnings), "admin"));
 
     [Fact]
-    public async Task Saved_settings_are_used_at_once_keep_the_secret_protected_and_survive_a_restart()
+    public async Task Saved_settings_are_used_at_once_and_survive_a_restart()
     {
         await using var h = await Harness.CreateAsync(fixture);
         Assert.Empty(Real(h).Locations);
-        await Settings(h).SaveRealRcsAsync(Complete(callback: true), Secret, "first set-up", "admin");
+        await Settings(h).SaveRealRcsAsync(Complete(), "first set-up", "admin");
 
         Assert.Equal("P-F1", Real(h).Locations["f1"].PositionCode);                      // used without a restart, codes are not case sensitive
-        Assert.Equal(Secret, Real(h).Callback.SharedSecret);
         var row = await h.Db(db => db.RuntimeSettings.SingleAsync());
-        Assert.NotEqual(Secret, row.ProtectedSecret); Assert.DoesNotContain(Secret, row.SettingsJson);
+        Assert.Null(row.ProtectedSecret);                                                // CR-084: no setting holds a secret
         var audit = await h.Db(db => db.AuditLog.SingleAsync(a => a.Action == "RUNTIME_SETTINGS_SAVE"));
         Assert.Equal("admin", audit.Actor); Assert.Contains("first set-up", audit.Detail);
-        Assert.DoesNotContain(Secret, $"{audit.Detail}{audit.BeforeJson}{audit.AfterJson}");
-        var view = await Settings(h).GetAsync();
-        Assert.True(view.CallbackSecretSet); Assert.True(view.RealRcs.Saved); Assert.DoesNotContain(Secret, JsonSerializer.Serialize(view));
+        Assert.True((await Settings(h).GetAsync()).RealRcs.Saved);
 
-        await Settings(h).SaveRealRcsAsync(Complete(callback: true), null, "keep the secret", "admin");
-        Assert.Equal(Secret, Real(h).Callback.SharedSecret);
         await h.RestartAsync();
         await Settings(h).EnsureLoadedAsync();
-        Assert.Equal("P-F5", Real(h).Locations["F5"].PositionCode); Assert.Equal(Secret, Real(h).Callback.SharedSecret);
-        await Settings(h).SaveRealRcsAsync(Complete(callback: false), "", "remove the secret", "admin");
-        Assert.Equal("", Real(h).Callback.SharedSecret);
+        Assert.Equal("P-F5", Real(h).Locations["F5"].PositionCode);
     }
 
     [Fact]
@@ -81,10 +74,8 @@ public class Cr081RuntimeSettingsTests(DatabaseFixture fixture)
     {
         await using var h = await Harness.CreateAsync(fixture);
         var bad = Complete(); bad.Locations["F1"].Type = "99";
-        Assert.Equal("SETTINGS_INVALID", (await Assert.ThrowsAsync<AppException>(() => Settings(h).SaveRealRcsAsync(bad, null, "x", "admin"))).Code);
-        Assert.Equal("SETTINGS_INVALID", (await Assert.ThrowsAsync<AppException>(() => Settings(h).SaveRealRcsAsync(Complete(callback: true), null, "x", "admin"))).Code);   // callback on without any authentication
-        Assert.Equal("SETTINGS_INVALID", (await Assert.ThrowsAsync<AppException>(() => Settings(h).SaveRealRcsAsync(Complete() with { CallbackAllowedSources = ["not-an-address"] }, null, "x", "admin"))).Code);
-        Assert.Equal("REASON_REQUIRED", (await Assert.ThrowsAsync<AppException>(() => Settings(h).SaveRealRcsAsync(Complete(), null, " ", "admin"))).Code);
+        Assert.Equal("SETTINGS_INVALID", (await Assert.ThrowsAsync<AppException>(() => Settings(h).SaveRealRcsAsync(bad, "x", "admin"))).Code);
+        Assert.Equal("REASON_REQUIRED", (await Assert.ThrowsAsync<AppException>(() => Settings(h).SaveRealRcsAsync(Complete(), " ", "admin"))).Code);
         Assert.Equal(0, await h.Db(db => db.RuntimeSettings.CountAsync()));
         Assert.Empty(Real(h).Locations);
     }
@@ -103,17 +94,17 @@ public class Cr081RuntimeSettingsTests(DatabaseFixture fixture)
         Assert.False(missing.Succeeded); Assert.Contains(missing.Failed, c => c.Code == "LOCATION_MAPPING" && !c.Warning);
         Assert.DoesNotContain(missing.Failed, c => c.Warning);
 
-        await Settings(h).SaveRealRcsAsync(Complete(), null, "mapping", "admin");
+        await Settings(h).SaveRealRcsAsync(Complete(), "mapping", "admin");
         var readiness = await h.Scoped(sp => sp.GetRequiredService<IExecutionModeService>().ReadinessAsync(ExecutionMode.Real));
         Assert.True(readiness.CanSwitch);
         Assert.All(readiness.Conditions.Where(c => !c.Ok), c => Assert.True(c.Warning));
         var refused = await Switch(h, ExecutionMode.Real, acceptWarnings: false);
-        Assert.False(refused.Succeeded); Assert.Contains(refused.Failed, c => c.Code == "CALLBACK_CONFIG");
+        Assert.False(refused.Succeeded); Assert.Contains(refused.Failed, c => c.Code == "FLEET_REAL_FRESH");
 
         var done = await Switch(h, ExecutionMode.Real, acceptWarnings: true);
         Assert.True(done.Succeeded);
         var audit = await h.Db(db => db.AuditLog.SingleAsync(a => a.Action == "EXECUTION_MODE_CHANGE" && a.Result == AuditResult.Success));
-        Assert.Contains("CALLBACK_CONFIG", audit.Detail);
+        Assert.Contains("FLEET_REAL_FRESH", audit.Detail);
 
         Assert.Equal(0, rcs.Count("genAgvSchedulingTask"));                              // switching sends nothing
         await h.CreateTaskAsync("BP05", "F5", "cr081-1");
@@ -194,24 +185,18 @@ public class Cr081RuntimeSettingsTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task Only_an_Admin_reads_and_changes_the_settings_and_the_secret_is_never_returned()
+    public async Task Only_an_Admin_reads_and_changes_the_settings_and_the_callback_needs_no_setting()
     {
         var (f, admin, op) = await ApiAsync(fixture); await using var _f = f;
         Assert.Equal(403, (int)(await op.GetAsync("/api/runtime-settings")).StatusCode);
         Assert.Equal(403, (int)(await op.PutAsJsonAsync("/api/runtime-settings/network", new { settings = new { allowNetworkProbe = true, fleetSource = "Real" }, reason = "x" })).StatusCode);
         Assert.Equal(401, (int)(await f.CreateClient().GetAsync("/api/runtime-settings")).StatusCode);
 
-        // the callback endpoint answers 404 while it is off, and as soon as an Admin switched it on it authenticates - no restart
+        // CR-084: the callback is received without any setting and without authentication
         var rcs = f.CreateClient();
         var callback = new { reqCode = "c1", method = "start", taskCode = "unknown", robotCode = "1" };
-        Assert.Equal(404, (int)(await rcs.PostAsJsonAsync(CbPath, callback)).StatusCode);
-        var saved = await admin.PutAsJsonAsync("/api/runtime-settings/real-rcs", new { settings = Complete(callback: true), callbackSecret = Secret, reason = "callback on" });
-        saved.EnsureSuccessStatusCode();
-        Assert.DoesNotContain(Secret, await saved.Content.ReadAsStringAsync());
-        Assert.DoesNotContain(Secret, await (await admin.GetAsync("/api/runtime-settings")).Content.ReadAsStringAsync());
-        Assert.Equal(401, (int)(await rcs.PostAsJsonAsync(CbPath, callback)).StatusCode);
-        rcs.DefaultRequestHeaders.Add("X-Rcs-Callback-Token", Secret);
         Assert.Equal(200, (int)(await rcs.PostAsJsonAsync(CbPath, callback)).StatusCode);
+        (await admin.PutAsJsonAsync("/api/runtime-settings/real-rcs", new { settings = Complete(), reason = "mapping" })).EnsureSuccessStatusCode();
 
         // the simulator API does not exist in Real mode
         var task = Guid.NewGuid();

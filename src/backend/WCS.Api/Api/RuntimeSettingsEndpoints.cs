@@ -3,8 +3,7 @@ using WCS.Application.RuntimeSettings;
 
 namespace WCS.Api.Api;
 
-/// <param name="CallbackSecret">Omitted = keep the current secret; empty = remove it. It is never returned.</param>
-public sealed record SaveRealRcsRequest(RealRcsSettings Settings, string? CallbackSecret, string Reason);
+public sealed record SaveRealRcsRequest(RealRcsSettings Settings, string Reason);
 public sealed record SaveNetworkRequest(NetworkSettings Settings, string Reason);
 public sealed record SavePlcSwitchRequest(PlcSwitchSettings Settings, bool ConfirmRealPlc, string Reason);
 
@@ -17,7 +16,7 @@ internal static class RuntimeSettingsEndpoints
         g.MapGet("", async (HttpContext c, RuntimeSettingsService s, CancellationToken ct) => ApiResults.Ok(c, await s.GetAsync(ct)));
         g.MapPut("real-rcs", async (HttpContext c, SaveRealRcsRequest r, RuntimeSettingsService s, CancellationToken ct) =>
         {
-            await s.SaveRealRcsAsync(r.Settings, r.CallbackSecret, r.Reason, c.Actor().Username, ct);
+            await s.SaveRealRcsAsync(r.Settings, r.Reason, c.Actor().Username, ct);
             return ApiResults.Ok(c, await s.GetAsync(ct));
         });
         g.MapPut("network", async (HttpContext c, SaveNetworkRequest r, RuntimeSettingsService s, CancellationToken ct) =>
