@@ -109,15 +109,17 @@ public class Cr082RcsTripTests(DatabaseFixture fixture)
         Assert.True(await k.H.Db(db => db.AuditLog.CountAsync(a => a.Action == "RCS_TRIP_CONTINUE")) == 2);
     }
 
-    [Fact]
-    public async Task A_refused_or_unknown_continueTask_is_held_and_only_an_Admin_sends_the_same_reqCode_again()
+    [Theory]
+    [InlineData("1", "Rejected")]
+    [InlineData("6", "Unknown")]   // CR-085
+    public async Task A_refused_or_unknown_continueTask_is_held_and_only_an_Admin_sends_the_same_reqCode_again(string code, string state)
     {
         await using var k = await KitAsync();
         var trip = await StartAsync(k);
         var step = trip.Steps[0];
-        k.Rcs.NextContinueCode = "1";
+        k.Rcs.NextContinueCode = code;
         trip = await k.Do(s => s.ApproveAsync(Admin, trip.Id, step.Id, [0, 1], true));
-        Assert.Equal("Rejected", trip.Steps[0].State);
+        Assert.Equal(state, trip.Steps[0].State);
         Assert.Null(trip.NextStepId);
         Assert.Equal("TRIP_STEP_NOT_NEXT", await CodeOf(() => k.Do(s => s.ApproveAsync(Admin, trip.Id, trip.Steps[1].Id, [0], true))));
         await k.H.TickAsync();

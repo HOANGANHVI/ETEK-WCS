@@ -186,16 +186,18 @@ public class Cr083PlcDrivenContinueTests(DatabaseFixture fixture)
         Assert.Equal(0, other.Rcs.Count("genAgvSchedulingTask"));
     }
 
-    [Fact]
-    public async Task A_refused_continueTask_is_held_and_a_restart_sends_nothing_again()
+    [Theory]
+    [InlineData("1", "Rejected")]
+    [InlineData("6", "Unknown")]   // CR-085: "request number already exists" is not a success
+    public async Task A_refused_continueTask_is_held_and_a_restart_sends_nothing_again(string code, string state)
     {
         await using var s = await SiteAsync();
         var (order, leg) = await RequestedAsync(s);
         await s.Callback(leg.AgvRequestCode, "applyToAgv", "E1_1");
-        s.Rcs.NextContinueCode = "1";
+        s.Rcs.NextContinueCode = code;
         await s.Signal("E1", Ready, "1");
         var held = (await s.View(leg.Id))!.Phases[0];
-        Assert.Equal(("Continuing", "Rejected"), (held.Stage, held.ContinueState));
+        Assert.Equal(("Continuing", state), (held.Stage, held.ContinueState));
         for (var i = 0; i < 3; i++) { s.H.Clock.Advance(TimeSpan.FromMinutes(1)); await s.H.TickAsync(); await s.Kit.TickAsync(); }
         Assert.Equal(1, s.Rcs.Count("continueTask"));
         Assert.Equal(leg.State, (await s.Kit.OrderAsync(order.Id)).Legs.Single().State);

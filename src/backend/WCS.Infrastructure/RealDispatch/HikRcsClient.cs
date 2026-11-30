@@ -317,7 +317,7 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
         return r;
     }
 
-    /// <summary>One POST. Accepted = code "0" or "6"; Rejected = code "1" (or a configuration problem); Unknown = timeout, connection error, HTTP error, "99", an unreadable or unexpected answer.
+    /// <summary>One POST. Accepted = code "0" only (CR-085); Rejected = code "1" (or a configuration problem); Unknown = timeout, connection error, HTTP error, "6", "99", an unreadable or unexpected answer.
     /// CR-038: the request (WITHOUT the token) and the answer are recorded exactly as exchanged; a failure is recorded as what it was (timeout, connection error, HTTP error, RCS code).</summary>
     private async Task<Answer> SendAsync(string api, Dictionary<string, object?> body, string requestCode, CancellationToken ct, bool record = true, string? aliasCode = null)
     {
@@ -371,9 +371,9 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
             var message = Str(doc.RootElement, "message");
             switch (code)
             {
-                case "0": case "6": await In((int)res.StatusCode, text, "Accepted", "RCS_CODE_" + code, message, isQuery ? QueryKey(doc, requestCode, aliasCode) : null); return new(RcsCallOutcome.Accepted, doc, null, code, (int)res.StatusCode);      // "6": no need to resend - the task of the same reqCode is not completed (Appendix A)
+                case "0": await In((int)res.StatusCode, text, "Accepted", "RCS_CODE_" + code, message, isQuery ? QueryKey(doc, requestCode, aliasCode) : null); return new(RcsCallOutcome.Accepted, doc, null, code, (int)res.StatusCode);
                 case "1": doc.Dispose(); await In((int)res.StatusCode, text, "Rejected", "RCS_CODE_1", message); return new(RcsCallOutcome.Rejected, null, $"{api}: the RCS refused (code 1): {Trim(message)}", code, (int)res.StatusCode);
-                default: doc.Dispose(); await In((int)res.StatusCode, text, "Unknown", "RCS_CODE_" + Trim(code), message); return new(RcsCallOutcome.Unknown, null, $"{api}: the RCS answered code {Trim(code)}: {Trim(message)}", Trim(code), (int)res.StatusCode);   // "99" unknown error, try again, or an undefined code
+                default: doc.Dispose(); await In((int)res.StatusCode, text, "Unknown", "RCS_CODE_" + Trim(code), message); return new(RcsCallOutcome.Unknown, null, $"{api}: the RCS answered code {Trim(code)}: {Trim(message)}", Trim(code), (int)res.StatusCode);   // CR-085: also "6" (request number already exists: NOT a success, seen on the real RCS), "99" unknown error, or an undefined code
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { await In(null, null, "Timeout", "RCS_TIMEOUT", $"The RCS did not answer within {O.TimeoutSeconds} s"); return new(RcsCallOutcome.Unknown, null, $"{api}: the RCS did not answer within {O.TimeoutSeconds} s"); }

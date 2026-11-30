@@ -245,13 +245,15 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task The_same_request_twice_is_answered_with_code_6_and_accepted_without_a_second_task()
+    public async Task The_same_request_twice_is_answered_with_code_6_which_is_not_a_success_and_the_status_query_finds_the_one_task()
     {
         var (h, rcs) = await SetupAsync(); await using var _h = h; await using var _r = rcs;
         var a = await Client(h).CreateTaskAsync(Req()); var b = await Client(h).CreateTaskAsync(Req());
-        Assert.Equal(RcsCallOutcome.Accepted, a.Outcome); Assert.Equal(RcsCallOutcome.Accepted, b.Outcome);
+        Assert.Equal(RcsCallOutcome.Accepted, a.Outcome); Assert.Equal(RcsCallOutcome.Unknown, b.Outcome);   // CR-085: only code "0" is a success
+        Assert.Contains("code 6", b.Message);
         Assert.Equal(2, rcs.Count("genAgvSchedulingTask")); Assert.Equal(1, rcs.TaskCount);
-        Assert.Equal(Req().RequestCode, b.RcsTaskCode);
+        var (status, code) = await Client(h).QueryTaskStatusAsync(Req().RequestCode);               // an unknown outcome is settled by asking, never by sending a new task
+        Assert.NotEqual(RcsTaskStatus.NotFound, status); Assert.Equal(Req().RequestCode, code);
     }
 
     [Fact]
