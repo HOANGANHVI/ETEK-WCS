@@ -41,6 +41,7 @@ function Screen() {
   const [ack, setAck] = useState(false)
   const [last, setLast] = useState<SimStartResult | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [allowReal, setAllowReal] = useState(false)   // CR-083
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true); setMsg(null)
@@ -62,14 +63,17 @@ function Screen() {
                 {!s.active
                   ? <Button variant="primary" disabled={busy} onClick={() => setConfirming(true)}>{t('linked.psActivate')}</Button>
                   : <Button disabled={busy} onClick={() => run(() => api.simDeactivate(), t('linked.psDeactivated'))}>{t('linked.psDeactivate')}</Button>}
+                {s.active && s.executionMode === 'Real' && !s.realAmrConfirmed && <> <Button variant="danger" disabled={busy} data-confirm-real onClick={() => setConfirming(true)}>{t('linked.psActivate')}</Button></>}
               </div>
+              {s.active && s.executionMode === 'Real' && s.realAmrConfirmed && <div className="notice notice-bad" role="alert" data-sim-real>{t('rcsPlan.simBanner')}</div>}
               {confirming && (
                 <Modal title={t('linked.psConfirmTitle')} onClose={() => setConfirming(false)} footer={<>
                   <Button onClick={() => setConfirming(false)}>{t('linked.cancel')}</Button>
-                  <Button variant="danger" disabled={busy} onClick={() => { setConfirming(false); void run(() => api.simActivate(true), t('linked.psActivated')) }}>{t('linked.psConfirmYes')}</Button>
+                  <Button variant="danger" disabled={busy} data-activate-yes onClick={() => { setConfirming(false); void run(() => api.simActivate(true, s.executionMode === 'Real' && allowReal), t('linked.psActivated')); setAllowReal(false) }}>{t('linked.psConfirmYes')}</Button>
                 </>}>
                   <p>{t('linked.psConfirmBody')}</p>
                   <div className="notice notice-bad" role="note">{t(s.executionMode === 'Real' ? 'linked.psNoteReal' : 'linked.psNoteSim')}</div>
+                  {s.executionMode === 'Real' && <label className="inline-check"><input type="checkbox" data-allow-real checked={allowReal} onChange={(e) => setAllowReal(e.target.checked)} /> <strong>{t('rcsPlan.simReal')}</strong></label>}
                 </Modal>
               )}
             </div>

@@ -1,5 +1,12 @@
 # Change Log
 
+## CR-083 Process PH2-15 E1 to E2, continueTask driven by the PLC permission – stage G1 (2026-11-30) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- New delivered process PH2-15 (E1 full rack to E2). Admin page "RCS processes (PLC)": per process task type, positions, arrive / left callbacks and taskSeq.
+- One RCS task E1 to E2; continueTask sent once when the PLC permits the pick / drop; pick and drop recorded on mission completed; held for an Admin when rejected or unknown.
+- Real mode: only with the PLC simulation switched on and explicitly allowed to drive real AMRs (permanent warning). No physical PLC access added. Mission_Feedback not written.
+- Migration AddRcsPlans (additive). Verified against a mock RCS only.
+
 ## CR-082 RCS test trips with hand-approved continueTask (2026-11-30) – MERGED INTO MAIN (f34dec1, merge d10956d) AND APPLIED LOCALLY 2026-11-30
 
 - Admin page "RCS test trips": declared templates, one create on the real RCS, each continueTask sent only after an Admin approved it (checks, callback warning), held on a refusal or unknown result, status read, cancel, close with a result.

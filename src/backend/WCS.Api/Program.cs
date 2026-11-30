@@ -115,6 +115,7 @@ try
     app.MapRcsIntegrationApi();   // CR-080 (Admin only)
     app.MapTraceApi();   // CR-080: execution timeline (raw data: Admin only)
     app.MapRuntimeSettingsApi();   // CR-081 (Admin only)
+    app.MapRcsPlanApi();   // CR-083 (Admin only)
     app.MapRcsTripApi();   // CR-082 (Admin only): hand-driven RCS test trips
     app.MapRcsCallback();   // CR-030 / CR-081: answers only while the callback is switched on; authenticated by WCS-side checks, otherwise refused
     // CR-030 / CR-081: the simulator API refuses every call while the operating mode is Real (see MapSimulatorApi)

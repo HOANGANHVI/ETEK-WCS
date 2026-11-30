@@ -14,11 +14,13 @@ public sealed class PlcSimulationState
     public bool Active { get; private set; }
     public string? ActivatedBy { get; private set; }
     public DateTimeOffset? ActivatedAt { get; private set; }
-    public void Set(bool active, string? by, DateTimeOffset now) { lock (_gate) { Active = active; ActivatedBy = active ? by : null; ActivatedAt = active ? now : null; } }
+    /// <summary>CR-083: the Admin confirmed, when switching the simulation on, that its signals may move real AMRs (processes whose RCS plan allows it).</summary>
+    public bool RealAmrConfirmed { get; private set; }
+    public void Set(bool active, string? by, DateTimeOffset now, bool realAmrConfirmed = false) { lock (_gate) { Active = active; ActivatedBy = active ? by : null; ActivatedAt = active ? now : null; RealAmrConfirmed = active && realAmrConfirmed; } }
 }
 
 public sealed record SimulationStatusDto(bool Active, string? ActivatedBy, DateTimeOffset? ActivatedAt, string ExecutionMode, bool RealRcsDispatchEnabled, bool EnforceReadiness, string Banner,
-    string MappingSource, IReadOnlyList<string> Notes);
+    string MappingSource, IReadOnlyList<string> Notes, bool RealAmrConfirmed = false);
 
 public sealed record SimulationFlowDto(string Code, string Name, string RequestType, string RackKind, string PublicationState, string? Readiness, int? PublishedVersion,
     IReadOnlyList<SimulationTriggerDto> Triggers, bool StartableNow, string? NotStartableReason);
@@ -37,7 +39,7 @@ public sealed record SimulationStartResult(string Outcome, string Code, string M
 public sealed class PlcSimulationService(IUnitOfWork uow, IRoutingRepository routing, IPlcRequestService plcRequests, IPlcInputHandler inputHandler, IRouteEngine engine, ILegDispatcher dispatcher,
     PlcSimulationState state, PlcSimulatedInputs inputs, WCS.Application.Plc.IStationEngineRouter engines, IOptions<RealDispatchOptions> realRcs, IOptions<RouteEngineOptions> routeOptions, IExecutionModeProvider mode, IClock clock,
     IOptions<WCS.Application.Plc.PlcRuntimeOptions> plcRuntime,
-    PlcSignalHandshake handshake, PlcHandshakeState handshakeState, IRackRepository racks, IPlcLinkStatus? link = null)
+    PlcSignalHandshake handshake, PlcHandshakeState handshakeState, IRackRepository racks, IRcsPlanRepository planRepo, IPlcLinkStatus? link = null)
 {
     /// <summary>CR-050 (D-01): the refusal protects a PHYSICAL PLC. In the simulator PLC runtime there is none, so a connected (simulated) PLC does not block; both real modes still do.</summary>
     private bool PhysicalPlcOnline(bool? online) => online == true && WCS.Application.Plc.WritePolicy.EffectiveMode(plcRuntime.Value) != WCS.Domain.Plc.PlcRuntimeMode.Simulator;
@@ -55,17 +57,30 @@ public sealed class PlcSimulationService(IUnitOfWork uow, IRoutingRepository rou
                 : "Operating mode Simulator: requests accepted from this simulation are not sent to a real RCS.",
             "The PLC simulation produces PLC to WCS signals only and writes nothing to a PLC. AMRs of the simulated RCS act only while the AMR simulation is switched on (CR-050).",
         };
-        return new(state.Active, state.ActivatedBy, state.ActivatedAt, current.ToString(), current == WCS.Domain.Rcs.ExecutionMode.Real, routeOptions.Value.EnforceReadiness, Banner, MappingSource, notes);
+        return new(state.Active, state.ActivatedBy, state.ActivatedAt, current.ToString(), current == WCS.Domain.Rcs.ExecutionMode.Real, routeOptions.Value.EnforceReadiness, Banner, MappingSource, notes, state.RealAmrConfirmed);
     }
 
-    public SimulationStatusDto Activate(string user, bool confirmed)
+    public SimulationStatusDto Activate(string user, bool confirmed, bool confirmRealAmr = false)
     {
         if (!confirmed) throw AppException.Validation("SIMULATION_CONFIRMATION_REQUIRED", "The Admin must confirm before the PLC simulation is switched on.");
-        state.Set(true, user, clock.UtcNow);
+        state.Set(true, user, clock.UtcNow, confirmRealAmr);
         return Status();
     }
 
     public SimulationStatusDto Deactivate() { state.Set(false, null, clock.UtcNow); inputs.Clear(); return Status(); }
+
+    /// <summary>CR-083: the source of the PLC values of a planned Real leg is not changed while it runs.</summary>
+    public async Task<SimulationStatusDto> DeactivateAsync(CancellationToken ct = default)
+    {
+        var running = await uow.ExecuteAsync(async t =>
+        {
+            foreach (var s in await planRepo.OpenStatesAsync(t))
+                if (await routing.GetOrderAsync(s.OrderId, t) is { IsTerminal: false } o) return o.RequestKey;
+            return null;
+        }, ct);
+        if (running is not null) throw AppException.Conflict("SIMULATION_PLAN_ORDER_RUNNING", $"Order {running} runs on the simulated PLC in Real mode: finish or cancel it before the simulation is switched off.");
+        return Deactivate();
+    }
 
     private void EnsureActive()
     {

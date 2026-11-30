@@ -177,8 +177,8 @@ public class Cr010ProcessConfigTests(DatabaseFixture fixture)
         await using var kit = await RoutingKit.CreateAsync(fixture);
         var first = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().ImportReferenceAsync(ReferenceProcessCatalog.Load(), "admin"));
         var second = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().ImportReferenceAsync(ReferenceProcessCatalog.Load(), "admin"));
-        Assert.Equal(20, first.Imported);   // CR-039: PH2-09..12 added; CR-073: PH2-05/06 added and the later codes moved up
-        Assert.Equal((0, 20), (second.Imported, second.Skipped));
+        Assert.Equal(21, first.Imported);   // CR-039: PH2-09..12 added; CR-073: PH2-05/06 added and the later codes moved up; CR-083: PH2-15
+        Assert.Equal((0, 21), (second.Imported, second.Skipped));
         var list = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().ListAsync());
         Assert.All(list, p => Assert.Null(p.PublishedVersion));                                    // nothing is published by an import
         Assert.True(list.Single(p => p.Code == "BP-04").ReviewBlocked);

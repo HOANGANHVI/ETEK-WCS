@@ -11,7 +11,7 @@ namespace WCS.Application.RcsIntegration;
 /// never-sent continueTask requests of routing legs, queryTaskStatus of the open sessions and the closing of completed ones. It never sends a continueTask a second time.
 /// </summary>
 public sealed class RcsIntegrationPump(IOptions<RealDispatchOptions> options, RcsIntegrationService integration, RealDispatch.RcsCallbackService callbacks, IRcsClient rcs, IRcsDispatchGuard guard,
-    ILogger<RcsIntegrationPump> logger)
+    Routing.IRcsSequenceContinue sequences, ILogger<RcsIntegrationPump> logger)
 {
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
@@ -26,7 +26,9 @@ public sealed class RcsIntegrationPump(IOptions<RealDispatchOptions> options, Rc
 
         if (guard.Check().Allowed)
             foreach (var c in await integration.DueLegContinuesAsync(pause, every, ct))
-                await Safe($"continue {c.RequestCode}", () => rcs.ContinueTaskAsync(c.RequestCode, c.RcsTaskId, c.DestinationCode, ct));
+                await Safe($"continue {c.RequestCode}", () => c.TriggerKey.StartsWith(Routing.RcsPlanHandshake.TriggerPrefix, StringComparison.Ordinal)
+                    ? sequences.ContinueSequenceAsync(c.RequestCode, c.TriggerKey[Routing.RcsPlanHandshake.TriggerPrefix.Length..], c.DestinationCode, ct)   // CR-083
+                    : rcs.ContinueTaskAsync(c.RequestCode, c.RcsTaskId, c.DestinationCode, ct));
 
         foreach (var s in await Sessions([RcsSessionState.CreateUnknown, RcsSessionState.Active], every, ct))
             await Safe($"status {s.RequestCode}", async () =>

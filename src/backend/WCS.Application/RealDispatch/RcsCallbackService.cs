@@ -23,7 +23,7 @@ public sealed record RcsCallbackResult(RcsCallbackStatus Status, string Code, st
 /// tell WCS which AMR the RCS chose (recorded by the existing CR-028 rules), that the AMR started, that the RCS ended the task (does NOT complete it without a confirmed drop) or that the task was cancelled.
 /// A repeated reqCode is a duplicate (the RCS repeats a request with the same reqCode); an out-of-order event is noted and ignored by the existing state machine.
 /// </summary>
-public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, RcsIntegrationService integration, RcsTrips.IRcsTripRepository trips, ILogger<RcsCallbackService> logger)
+public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, RcsIntegrationService integration, RcsTrips.IRcsTripRepository trips, Routing.RcsPlanHandshake plans, ILogger<RcsCallbackService> logger)
 {
     public string Path => options.Value.Callback.Path;
     public string HeaderName => options.Value.Callback.HeaderName;
@@ -117,6 +117,9 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
         if (c.SessionState == RcsSessionState.CreatePending) return (RcsCallbackStatus.Deferred, RcsCallbackState.Received, "Waiting for the answer of the create request");
 
         var method = cb.Method!.Trim();
+        // CR-083: the callbacks of a process with an RCS plan move its steps (by method AND position, as configured)
+        if (c.Owner == RcsSessionOwner.Leg && await plans.OnCallbackAsync(c.OwnerId, method, cb.PositionCode?.Trim(), ct) is { } planned)
+            return planned.Applied ? (RcsCallbackStatus.Applied, RcsCallbackState.Applied, planned.Message) : (RcsCallbackStatus.Ignored, RcsCallbackState.Ignored, planned.Message);
         if (!IsKnownMethod(method))
         {
             await integration.NoteCallbackAsync(c, method, cb.PositionCode, ct);

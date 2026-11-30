@@ -10,6 +10,7 @@ import { ORDER_STATES } from '../api/routingTypes'
 import { hasRole, useAuth } from '../auth/AuthContext'
 import { DEMO_MODE } from '../config'
 import { TimelineSection } from './trace/ExecutionTimeline'
+import { LegPlanSection } from '../components/LegPlanPanel'
 import { orderInMotion, orderIsOpen } from '../lib/rackBlock'
 import { waitCause } from '../lib/waitReason'
 import { Modal } from '../components/Modal'
@@ -196,6 +197,8 @@ export function OrderDetailPanel({ id }: { id: string }) {
                 </div>
               )}
             </section>
+
+            {isAdmin && !DEMO_MODE && order.legs.map((l) => <LegPlanSection key={l.id} legId={l.id} open={orderIsOpen(order.state)} />)}
 
             {rcsWork.data && rcsWork.data.length > 0 && (
               <section className="detail-sec">

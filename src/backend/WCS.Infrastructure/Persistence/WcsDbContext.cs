@@ -18,6 +18,8 @@ public class WcsDbContext(DbContextOptions<WcsDbContext> options) : DbContext(op
     public DbSet<WCS.Domain.Rcs.RcsTaskSession> RcsTaskSessions => Set<WCS.Domain.Rcs.RcsTaskSession>();   // CR-080
     public DbSet<WCS.Domain.Rcs.RcsContinueRequest> RcsContinueRequests => Set<WCS.Domain.Rcs.RcsContinueRequest>();
     public DbSet<WCS.Domain.Logging.DataChange> DataChanges => Set<WCS.Domain.Logging.DataChange>();
+    public DbSet<WCS.Domain.Routing.ProcessRcsPlan> ProcessRcsPlans => Set<WCS.Domain.Routing.ProcessRcsPlan>();   // CR-083
+    public DbSet<WCS.Domain.Routing.LegTriggerState> LegTriggerStates => Set<WCS.Domain.Routing.LegTriggerState>();
     public DbSet<WCS.Domain.Rcs.RcsTripTemplate> RcsTripTemplates => Set<WCS.Domain.Rcs.RcsTripTemplate>();   // CR-082
     public DbSet<WCS.Domain.Rcs.RcsTrip> RcsTrips => Set<WCS.Domain.Rcs.RcsTrip>();
     public DbSet<WCS.Domain.Rcs.RcsTripStep> RcsTripSteps => Set<WCS.Domain.Rcs.RcsTripStep>();

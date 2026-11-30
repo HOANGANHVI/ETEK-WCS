@@ -41,6 +41,13 @@ public sealed class RcsTripLogExport(WcsDbContext db, IClock clock, IConfigurati
         var steps = await db.RcsTripSteps.AsNoTracking().Where(x => tripIds.Contains(x.TripId)).OrderBy(x => x.TripId).ThenBy(x => x.Order).ToListAsync(ct);
         var templates = await db.RcsTripTemplates.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct);
         // newest first in the database, oldest first in the file: when there is too much, the oldest rows are the ones left out
+        var plans = await db.ProcessRcsPlans.AsNoTracking().ToListAsync(ct);
+        var planSteps = (await db.LegTriggerStates.AsNoTracking().Where(x => x.UpdatedAt >= from).OrderByDescending(x => x.UpdatedAt).Take(Take).ToListAsync(ct)).OrderBy(x => x.UpdatedAt).ToList();
+        var planOrderIds = planSteps.Select(x => x.OrderId).Distinct().ToList();
+        var planOrders = await db.TransportOrders.AsNoTracking().Where(x => planOrderIds.Contains(x.Id)).Select(x => new { x.Id, x.RequestKey, x.ProcessCode, State = x.State.ToString(), x.StateReason, x.CreatedAt }).ToListAsync(ct);
+        var planEvents = (await db.RoutingEvents.AsNoTracking().Where(x => planOrderIds.Contains(x.OrderId)).OrderByDescending(x => x.OccurredAt).Take(Take).ToListAsync(ct)).OrderBy(x => x.OccurredAt).ToList();
+        var continueRows = (await db.RcsContinueRequests.AsNoTracking().Where(x => x.UpdatedAt >= from).OrderByDescending(x => x.UpdatedAt).Take(Take).ToListAsync(ct)).OrderBy(x => x.UpdatedAt).ToList();
+        var sessions = (await db.RcsTaskSessions.AsNoTracking().Where(x => x.UpdatedAt >= from).OrderByDescending(x => x.UpdatedAt).Take(Take).ToListAsync(ct)).OrderBy(x => x.UpdatedAt).ToList();
         var requests = (await db.RcsApiTests.AsNoTracking().Where(x => x.ExecutedAt >= from).OrderByDescending(x => x.ExecutedAt).Take(Take).ToListAsync(ct)).OrderBy(x => x.ExecutedAt).ToList();
         var callbacks = (await db.RcsCallbackLog.AsNoTracking().Where(x => x.ReceivedAt >= from).OrderByDescending(x => x.ReceivedAt).Take(Take).ToListAsync(ct)).OrderBy(x => x.ReceivedAt).ToList();
         var messages = (await db.RcsMessages.AsNoTracking().Where(x => x.CreatedAt >= from && x.Mode == ExecutionMode.Real).OrderByDescending(x => x.Seq).Take(Take).ToListAsync(ct)).OrderBy(x => x.Seq).ToList();
@@ -64,6 +71,8 @@ public sealed class RcsTripLogExport(WcsDbContext db, IClock clock, IConfigurati
             counts = new { trips = trips.Count, requests = requests.Count, callbacks = callbacks.Count, systemLog = system.Count, audit = audit.Count },
             templates = templates.Select(t => new { t.Name, t.TaskTyp, t.AgvCode, t.PathJson, t.StepsJson, t.UpdatedAt, t.UpdatedBy }),
             trips = trips.Select(t => new { trip = t, steps = steps.Where(s => s.TripId == t.Id) }),
+            processPlans = plans.Select(p => new { p.ProcessCode, p.Enabled, p.PlanJson, p.UpdatedAt, p.UpdatedBy }),
+            processOrders = planOrders, processSteps = planSteps, processEvents = planEvents, rcsSessions = sessions, continueRequests = continueRows,
             requestsToRcs = requests.Select(x => new { x.ExecutedAt, x.Username, x.Api, reqCode = x.RequestId, x.Endpoint, x.Outcome, x.Success, x.HttpStatus, x.RcsCode, x.RcsMessage, x.DurationMs, error = Text(x.ErrorMessage), request = Body(x.RequestJson), response = Body(x.ResponseJson), x.ResponseTruncated }),
             callbacksStored = callbacks.Select(x => new { x.ReceivedAt, x.SourceAddress, x.Path, x.Method, x.TaskCode, x.RobotCode, x.PositionCode, x.ReqCode, state = x.State.ToString(), x.DuplicateCount, x.ProcessedAt, note = Text(x.ErrorMessage), request = Body(x.RequestJson), response = Body(x.ResponseJson) }),
             dispatchMessages = messages.Select(x => new { x.CreatedAt, direction = x.Direction.ToString(), x.MessageType, x.RequestCode, x.Endpoint, x.HttpStatusCode, x.Result, x.ErrorCode, error = Text(x.ErrorMessage), payload = Body(x.Payload) }),

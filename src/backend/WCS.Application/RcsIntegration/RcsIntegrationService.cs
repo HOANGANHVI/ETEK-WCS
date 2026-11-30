@@ -165,30 +165,38 @@ public sealed class RcsIntegrationService(IUnitOfWork uow, IRcsIntegrationReposi
         if (await repo.GetContinueAsync(requestCode, TriggerKey(destinationCode), ct) is null) repo.Add(RcsContinueRequest.Create(s.Id, requestCode, TriggerKey(destinationCode), destinationCode, clock.UtcNow));
     }
 
+    /// <summary>CR-083: the same outbox for a continueTask of one sub task (trigger key "seq:n"). Staged INSIDE the caller's unit of work.</summary>
+    public async Task EnqueueSequenceAsync(string requestCode, string triggerKey, string stationCode, CancellationToken ct = default)
+    {
+        if (await repo.GetSessionByRequestCodeAsync(requestCode, ct) is not { } s) return;
+        if (await repo.GetContinueAsync(requestCode, triggerKey, ct) is null) repo.Add(RcsContinueRequest.Create(s.Id, requestCode, triggerKey, stationCode, clock.UtcNow));
+    }
+
     public Task<RcsContinueRequest?> GetContinueAsync(string requestCode, string destinationCode, CancellationToken ct = default) =>
         uow.ExecuteAsync(t => repo.GetContinueAsync(requestCode, TriggerKey(destinationCode), t), ct);
 
-    private async Task<RcsContinueRequest?> RowAsync(RcsTaskSession s, string destinationCode, CancellationToken t)
+    private async Task<RcsContinueRequest?> RowAsync(RcsTaskSession s, string destinationCode, CancellationToken t, string? triggerKey = null)
     {
-        if (await repo.GetContinueAsync(s.RequestCode, TriggerKey(destinationCode), t) is { } row) return row;
-        var created = RcsContinueRequest.Create(s.Id, s.RequestCode, TriggerKey(destinationCode), destinationCode, clock.UtcNow);
+        var key = triggerKey ?? TriggerKey(destinationCode);
+        if (await repo.GetContinueAsync(s.RequestCode, key, t) is { } row) return row;
+        var created = RcsContinueRequest.Create(s.Id, s.RequestCode, key, destinationCode, clock.UtcNow);
         repo.Add(created);
         return created;
     }
 
     /// <summary>Notes why nothing can be sent yet. True when the reason is new (so it is recorded once, not on every pass).</summary>
-    public Task<bool> BlockContinueAsync(string requestCode, string destinationCode, string reason, CancellationToken ct = default) => uow.ExecuteAsync(async t =>
+    public Task<bool> BlockContinueAsync(string requestCode, string destinationCode, string reason, CancellationToken ct = default, string? triggerKey = null) => uow.ExecuteAsync(async t =>
     {
         if (await repo.GetSessionByRequestCodeAsync(requestCode, t) is not { } s) return false;
-        var row = await RowAsync(s, destinationCode, t);
+        var row = await RowAsync(s, destinationCode, t, triggerKey);
         return row!.Block(reason, clock.UtcNow);
     }, ct);
 
     /// <summary>Takes the right to send the request ONCE. Send = false when it was already sent, cannot be sent yet or has no session.</summary>
-    public Task<RcsContinueClaim> ClaimContinueAsync(string requestCode, string destinationCode, string reqCode, CancellationToken ct = default) => uow.ExecuteAsync(async t =>
+    public Task<RcsContinueClaim> ClaimContinueAsync(string requestCode, string destinationCode, string reqCode, CancellationToken ct = default, string? triggerKey = null) => uow.ExecuteAsync(async t =>
     {
         if (await repo.GetSessionByRequestCodeAsync(requestCode, t) is not { } s) return new RcsContinueClaim(null, false);
-        var row = (await RowAsync(s, destinationCode, t))!;
+        var row = (await RowAsync(s, destinationCode, t, triggerKey))!;
         var now = clock.UtcNow;
         if (row.State != RcsContinueState.Pending) return new RcsContinueClaim(row, false);
         if (s.IsRcsTerminal) { row.Cancel($"The RCS task is {s.State}; nothing is sent", now); return new RcsContinueClaim(row, false); }

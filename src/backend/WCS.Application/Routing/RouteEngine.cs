@@ -41,7 +41,7 @@ public sealed partial class RouteEngine(
     IUnitOfWork uow, IRoutingRepository routing, ILocationRepository locations, IRackRepository racks, IReservationRepository reservations,
     IInventoryTransactionRepository inventoryTx, IAgvRepository agvs, ITransportTaskRepository legacyTasks, RouteConditionEvaluator eval,
     StationTransactionService stations, ILegDispatcher dispatcher, IRcsDispatchGuard guard, IMaintenanceGate maintenance, IExecutionModeGate modeGate, IClock clock, IWcsNotifier notifier,
-    IOptions<DispatchOptions> dispatchOptions, IOptions<RouteEngineOptions> routeOptions, ModelGuard modelGuard, ModelGuardThrottle guardThrottle, RackPlacement placement, RcsRobotMapper robotMapper, LegAssignmentThrottle legThrottle, IOptions<RealDispatchOptions> realOptions, ProcessValidator validator, WCS.Application.RcsIntegration.RcsIntegrationService integration, ILogger<RouteEngine> logger) : IRouteEngine
+    IOptions<DispatchOptions> dispatchOptions, IOptions<RouteEngineOptions> routeOptions, ModelGuard modelGuard, ModelGuardThrottle guardThrottle, RackPlacement placement, RcsRobotMapper robotMapper, LegAssignmentThrottle legThrottle, IOptions<RealDispatchOptions> realOptions, ProcessValidator validator, WCS.Application.RcsIntegration.RcsIntegrationService integration, RcsPlanService plans, PlcSimulationState plcSimulation, ILogger<RouteEngine> logger) : IRouteEngine
 {
     private const string Wcs = "WCS";
     private const int MaxStepsPerAdvance = 50;
@@ -77,10 +77,15 @@ public sealed partial class RouteEngine(
                 throw AppException.Conflict("REQUEST_KEY_IN_USE", "This RequestKey already belongs to a transport task; nothing was created.");
             await maintenance.EnsureOpenAsync(t);   // CR-026 (OQ-1): no new Order during Maintenance (row-locked read in this transaction)
             var mode = await modeGate.ModeForNewWorkAsync(t);   // CR-038
-            if (cmd.SimulationOnly && mode == WCS.Domain.Rcs.ExecutionMode.Real) throw AppException.Rejected(SimulationCodes.RealMode, SimulationCodes.RealModeMessage);   // CR-041
+            var real = mode == WCS.Domain.Rcs.ExecutionMode.Real;
+            if (cmd.SimulationOnly && real && !await plans.AnyEnabledAsync(t)) throw AppException.Rejected(SimulationCodes.RealMode, SimulationCodes.RealModeMessage);   // CR-041
             var (process, version) = await SelectProcessAsync(cmd, location.Code, t);
+            var plan = await plans.EnabledAsync(process.Code, t);   // CR-083
+            if (cmd.SimulationOnly && real && plan is not { AllowSimulatedPlcInReal: true }) throw AppException.Rejected(SimulationCodes.RealMode, SimulationCodes.RealModeMessage);
+            if (real && plan is not null && !(plan.AllowSimulatedPlcInReal && plcSimulation.Active && plcSimulation.RealAmrConfirmed))
+                throw AppException.Rejected("RCS_PLAN_NEEDS_PLC_SIMULATION", "A process with an RCS plan runs in Real mode only with the PLC simulation switched on and confirmed for real AMRs (a physical PLC is not connected to this process yet).");
             var snapshot = ProcessSnapshot.Of(process, version);
-            if (mode == WCS.Domain.Rcs.ExecutionMode.Real)
+            if (real && plan is null)
             {
                 // CR-038: a Real order is accepted only when EVERY leg it may need can be sent (template + a positionCode for each location of the process): never half sent, then found unsupported
                 var problems = new List<string>();
@@ -433,7 +438,7 @@ public sealed partial class RouteEngine(
             return await eval.DestinationUsableAsync(order.RequestLocationCode, kind, [], order.Id, ct, new ModelContext(order.Snapshot.ProductModelId)) ? (order.RequestLocationCode, false) : (null, false);
         foreach (var c in step.Destinations)   // already ordered by priority then order; ONLY declared candidates are ever considered
         {
-            if (RequireReceive && !await ReceiveAllowedAsync(c.LocationCode, kind, ct)) continue;   // CR-079
+            if (RequireReceive && !await ReceiveAllowedAsync(c.LocationCode, kind, ct) && !await SkipsReceiveAsync(order, ct)) continue;   // CR-079 / CR-083
             if (await eval.DestinationUsableAsync(c.LocationCode, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId))) return (c.LocationCode, c.NoBind);
         }
         return (null, false);
