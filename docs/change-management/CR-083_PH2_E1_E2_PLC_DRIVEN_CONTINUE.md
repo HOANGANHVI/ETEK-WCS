@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` theo đề xuất (2026-11-30). **G1 đã triển khai** trên nhánh `feature/cr-083-ph2-e1-e2`, **chưa commit / merge**. G2 chưa làm |
+| **Trạng thái** | `APPROVED` theo đề xuất (2026-11-30). **G1 đã triển khai, đã merge vào `main`** (`cd34fcd`, merge `17bdac2`) và áp dụng trên máy phát triển 2026-11-30 (migration `AddRcsPlans`). G2 chưa làm |
 | **Yêu cầu** | Chủ dự án, 2026-11-30: thêm nghiệp vụ vận chuyển E1 → E2 như các quy trình PH2, giao tiếp RCS thật; WCS gửi `continueTask` khi PLC cho lấy / cho thả; tín hiệu PLC mô phỏng hoặc thật theo công tắc mô phỏng; trình tự 9 bước đã xác nhận đúng |
 | **Nền** | `main` `8dea549` |
 

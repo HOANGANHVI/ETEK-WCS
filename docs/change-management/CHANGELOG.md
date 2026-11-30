@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-083 Process PH2-15 E1 to E2, continueTask driven by the PLC permission – stage G1 (2026-11-30) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-083 Process PH2-15 E1 to E2, continueTask driven by the PLC permission – stage G1 (2026-11-30) – MERGED INTO MAIN (cd34fcd, merge 17bdac2) AND APPLIED LOCALLY 2026-11-30
 
 - New delivered process PH2-15 (E1 full rack to E2). Admin page "RCS processes (PLC)": per process task type, positions, arrive / left callbacks and taskSeq.
 - One RCS task E1 to E2; continueTask sent once when the PLC permits the pick / drop; pick and drop recorded on mission completed; held for an Admin when rejected or unknown.
