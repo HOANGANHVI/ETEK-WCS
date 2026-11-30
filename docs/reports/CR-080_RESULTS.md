@@ -4,7 +4,7 @@
 |---|---|
 | **Ngày** | 2026-11-30 |
 | **Nền** | `main` `1e9f2ef` |
-| **Trạng thái** | Chủ dự án chỉ thị commit, push, merge và khởi động lại ngày 2026-11-30. Không bật Real Mode |
+| **Trạng thái** | Đã merge vào `main` (`334dec2`, merge `d4dca8a`) và khởi động lại trên máy cục bộ ngày 2026-11-30 theo chỉ thị của chủ dự án. Chế độ Simulator; không bật Real Mode |
 | **Giới hạn kiểm chứng** | Chỉ RCS giả lập và Simulator. **Chưa kiểm với RCS-2000, AMR hay PLC thật** |
 
 ## 1. Hành vi đã triển khai
@@ -87,7 +87,7 @@ Hai test `Cr030` được sửa theo D-1.
 
 (*) file mới.
 
-**Database:** `AddRcsIntegration` (2 bảng, cột cho `rcs_callback_log` và `transport_tasks`), `AddExecutionTrace` (`data_changes`, index). Chỉ thêm. Chưa áp lên `wcs_db`.
+**Database:** `AddRcsIntegration` (2 bảng, cột cho `rcs_callback_log` và `transport_tasks`), `AddExecutionTrace` (`data_changes`, index). Chỉ thêm. Đã áp lên `wcs_db` ngày 2026-11-30 sau khi sao lưu (41 migration).
 
 ## 5. Giới hạn còn lại
 
@@ -116,7 +116,7 @@ Hai test `Cr030` được sửa theo D-1.
 - Mô tả trong timeline còn hiện GUID ở một số trường (ví dụ vị trí của rack).
 
 ## 6. Bước tiếp theo
-1. Duyệt để commit và triển khai (sao lưu `wcs_db`, áp 2 migration).
+1. Chủ dự án kiểm tra trên giao diện (hệ thống đang chạy ở Simulator).
 2. Chạy E3 theo [kịch bản](RCS_E3_CALLBACK_CAPTURE.md), sau đó E4–E6.
 3. Hỏi đội PLC (P1 trong báo cáo thiết kế).
 4. Quyết định giới hạn 1 và 4.

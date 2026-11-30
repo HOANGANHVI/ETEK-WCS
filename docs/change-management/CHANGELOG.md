@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-080 RCS integration layer (S1, S2) and execution timeline (2026-11-30) – NOT COMMITTED
+## CR-080 RCS integration layer (S1, S2) and execution timeline (2026-11-30) – MERGED INTO MAIN (334dec2, merge d4dca8a) AND APPLIED LOCALLY 2026-11-30
 
 - RCS sessions with the task id the RCS returns; callbacks saved before they are answered (any method, matched or not); continueTask sent once from an outbox, held for an Admin when rejected or unknown; task status read for open sessions. Real adapter only.
 - Execution timeline per transport order / task, before / after of business records, PLC signal lines, search by identifiers.

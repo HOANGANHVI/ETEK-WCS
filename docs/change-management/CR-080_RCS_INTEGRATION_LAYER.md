@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED S1, S2 + bổ sung Timeline – ĐÃ HIỆN THỰC, kiểm trên RCS giả lập và Simulator – CHƯA COMMIT. S3, S4 CHƯA DUYỆT` |
+| **Trạng thái** | `APPROVED S1, S2 + bổ sung Timeline – ĐÃ HIỆN THỰC, kiểm trên RCS giả lập và Simulator – ĐÃ MERGE VÀO MAIN (334dec2, merge d4dca8a) và áp trên máy cục bộ 2026-11-30. S3, S4 CHƯA DUYỆT` |
 | **Nguồn phê duyệt** | Chủ dự án, 2026-11-30 (hai chỉ thị: duyệt D-1…D-3; bổ sung "Unified Execution Timeline & Communication Trace") |
 | **Migration** | `AddRcsIntegration`, `AddExecutionTrace` (chỉ thêm bảng, cột, index) |
 | **Thiết kế** | `../reports/RCS_INTEGRATION_DESIGN.md` |
