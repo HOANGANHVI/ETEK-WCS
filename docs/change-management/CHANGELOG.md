@@ -1,5 +1,10 @@
 # Change Log
 
+## CR-082 RCS test trips with hand-approved continueTask (2026-11-30)
+
+- Admin page "RCS test trips": declared templates, one create on the real RCS, each continueTask sent only after an Admin approved it (checks, callback warning), held on a refusal or unknown result, status read, cancel, close with a result.
+- No inventory, PLC or dispatch change. Migration AddRcsTrips. Verified against a mock RCS only.
+
 ## CR-081 Real operation switches under Admin control (2026-11-30) – MERGED INTO MAIN (1992801, merge adfb742) AND APPLIED LOCALLY 2026-11-30
 
 - Admin page "Real operation settings" replaces the .env switches of the real RCS, callback, network probe, fleet source and PLC mode; saved values apply without a restart and are audited. Rcs:RealDispatch:Enabled is removed.

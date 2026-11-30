@@ -82,6 +82,18 @@ try
     });
     LogSetup.SlowRequestMs = app.Configuration.GetValue("Diagnostics:SlowRequestMs", 1000);
     app.Use((ctx, next) => { ctx.Items[LogSetup.RequestStartKey] = System.Diagnostics.Stopwatch.GetTimestamp(); return next(); });   // CR-021: request start, to tell a slow request
+    // CR-082: every call on the RCS callback path leaves a line in the system log, the refused ones with the start of their body
+    app.UseRcsCallbackTrafficLog(app.Configuration[$"{WCS.Application.RealDispatch.RealDispatchOptions.SectionName}:Callback:Path"] ?? new WCS.Application.RealDispatch.CallbackOptions().Path);
+    // CR-082: a backend that listens on the LAN so that the RCS can call it may be limited to exactly that: from another machine only the RCS callback path is answered
+    if (app.Configuration.GetValue("Deployment:RemoteCallbackOnly", false))
+    {
+        var callbackPath = app.Configuration[$"{WCS.Application.RealDispatch.RealDispatchOptions.SectionName}:Callback:Path"] ?? new WCS.Application.RealDispatch.CallbackOptions().Path;
+        app.Use(async (ctx, next) =>
+        {
+            if (RemoteAccess.Allowed(ctx.Connection.RemoteIpAddress, ctx.Request.Path, callbackPath)) await next();
+            else ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+        });
+    }
     app.UseSerilogRequestLogging(o => { o.GetLevel = LogSetup.RequestLevel; o.EnrichDiagnosticContext = LogSetup.EnrichRequest; });
     app.UseExceptionHandler(ExceptionMapping.Configure);
     app.UseCors();
@@ -103,6 +115,7 @@ try
     app.MapRcsIntegrationApi();   // CR-080 (Admin only)
     app.MapTraceApi();   // CR-080: execution timeline (raw data: Admin only)
     app.MapRuntimeSettingsApi();   // CR-081 (Admin only)
+    app.MapRcsTripApi();   // CR-082 (Admin only): hand-driven RCS test trips
     app.MapRcsCallback();   // CR-030 / CR-081: answers only while the callback is switched on; authenticated by WCS-side checks, otherwise refused
     // CR-030 / CR-081: the simulator API refuses every call while the operating mode is Real (see MapSimulatorApi)
     if (app.Configuration["Integration:Mode"] is null or "Simulator" && app.Configuration.GetValue("Simulator:ExposeApi", app.Environment.IsDevelopment()))

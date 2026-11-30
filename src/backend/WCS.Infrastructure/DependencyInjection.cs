@@ -85,6 +85,8 @@ public static class DependencyInjection
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WCS.Application.Fleet.RcsFleetOptions>>().Value.SourceKind == WCS.Domain.Fleet.FleetSource.Real
                 ? sp.GetRequiredService<WCS.Infrastructure.Fleet.HikFleetQueryClient>()
                 : sp.GetRequiredService<WCS.Infrastructure.Fleet.SimulatorFleetQuery>());
+        services.AddScoped<WCS.Infrastructure.Diagnostics.RcsTripLogExport>();   // CR-082: one log file of the test trips
+        services.AddScoped<WCS.Application.RcsTrips.IRcsTripRepository, WCS.Infrastructure.Persistence.Repositories.RcsTripRepository>();   // CR-082
         services.AddScoped<WCS.Application.RuntimeSettings.IRuntimeSettingsRepository, WCS.Infrastructure.Persistence.Repositories.RuntimeSettingsRepository>();   // CR-081
         services.AddScoped<IAgvRepository, AgvRepository>();
         services.AddScoped<IStationRequestRepository, StationRequestRepository>();   // CR-008B-2

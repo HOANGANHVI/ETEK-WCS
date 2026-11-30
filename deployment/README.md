@@ -242,3 +242,24 @@ Chức năng **bật sẵn** sau khi triển khai, **không cần** sửa `appse
 - Gói cấu hình **không chứa** mật khẩu, token, secret RCS, trạng thái duyệt IO / quyền ghi PLC, tài khoản, tồn kho, nhiệm vụ hay nhật ký. Mật khẩu/token RCS luôn nhập lại thủ công trên máy nhận.
 - Áp dụng cần **chế độ bảo trì bật** và **không còn Task/Order/giao dịch trạm đang chạy**; sau khi áp dụng chế độ bảo trì vẫn bật cho tới khi quản trị viên tắt.
 - Khuyến nghị: thử trên môi trường kiểm thử trước; kiểm tra bản xem trước; sau khi áp dụng, kỹ sư PLC kiểm tra lại mapping IO (nếu có thay đổi) trước khi Publish quy trình.
+
+## Chạy thử RCS trên máy deploy (CR-082)
+
+Chỉ máy deploy nối được tới RCS. **Chưa được kiểm chứng với RCS thật.**
+
+1. Cập nhật: `deployment\scripts\deploy.ps1` (tự sao lưu và áp migration).
+2. *Cấu hình hệ thống → Kết nối RCS*: đúng địa chỉ và **cổng API của RCS** (các lần thử API trước dùng `8182`). Công cụ chạy thử không gửi `tokenCode`.
+3. Kiểm tra: *Nhật ký & chẩn đoán → Chẩn đoán RCS* → kiểm tra TCP và `queryAgvStatus`.
+4. Callback: *Cấu hình chạy thật → Callback từ RCS*: bật, khai báo địa chỉ nguồn của RCS, lưu.
+5. Trên RCS: đăng ký ứng dụng trỏ tới địa chỉ máy deploy, cổng web (`WCS_HTTP_PORT`), đường dẫn `/rcs/agv/agvCallbackService/agvCallback`; từng bước của template bật *Notify Third-Party* tới ứng dụng đó. Mở firewall cổng web cho địa chỉ của RCS.
+6. **Địa chỉ nguồn qua Docker:** Docker Desktop có thể làm backend thấy địa chỉ cổng NAT thay vì địa chỉ RCS. Nếu callback bị từ chối, log có dòng `RCS callback refused (not authenticated) from <địa chỉ>`. Nếu địa chỉ đó là của Docker, khai báo nó sẽ **chấp nhận mọi máy đi qua cùng đường**: khi đó chỉ dựa vào firewall của máy deploy để giới hạn, và phải được người phụ trách chấp nhận.
+7. Trang **Chạy thử RCS**: tạo mẫu chuyến, chạy theo `docs/reports/TEST_E1_E2_CONTINUETASK.md`.
+
+**Khi có lỗi, gửi lại hai tệp** (có địa chỉ nội bộ: chỉ gửi cho nhóm dự án, không đưa vào repository):
+
+| Tệp | Cách lấy | Có gì |
+|---|---|---|
+| `wcs-rcs-trip-log-*.json` | Trang *Chạy thử RCS* → **Xuất log** (chọn đủ số giờ) | Chuyến, lệnh và phản hồi RCS, callback (cả bị từ chối), cảnh báo / lỗi, audit, cấu hình đã che mật khẩu |
+| `trip-log-*.zip` | `powershell -ExecutionPolicy Bypass -File deployment\scripts\collect-trip-log.ps1 -Hours 4` | Log container backend và nginx (thấy cả lời gọi sai đường dẫn, địa chỉ nguồn) |
+
+Nếu không vào được giao diện, gửi tệp `.zip`.

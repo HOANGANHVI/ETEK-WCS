@@ -402,6 +402,77 @@ internal sealed class RcsTaskSessionConfiguration : IEntityTypeConfiguration<WCS
     }
 }
 
+internal sealed class RcsTripTemplateConfiguration : IEntityTypeConfiguration<WCS.Domain.Rcs.RcsTripTemplate>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Rcs.RcsTripTemplate> b)
+    {
+        b.ToTable("rcs_trip_templates");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Name).HasMaxLength(80);
+        b.Property(x => x.TaskTyp).HasMaxLength(16);
+        b.Property(x => x.AgvCode).HasMaxLength(5);
+        b.Property(x => x.PathJson).HasColumnType("jsonb");
+        b.Property(x => x.StepsJson).HasColumnType("jsonb");
+        b.Property(x => x.UpdatedBy).HasMaxLength(100);
+        b.HasIndex(x => x.Name).IsUnique();
+    }
+}
+
+internal sealed class RcsTripConfiguration : IEntityTypeConfiguration<WCS.Domain.Rcs.RcsTrip>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Rcs.RcsTrip> b)
+    {
+        b.ToTable("rcs_trips");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.TemplateName).HasMaxLength(80);
+        b.Property(x => x.TaskTyp).HasMaxLength(16);
+        b.Property(x => x.AgvCode).HasMaxLength(5);
+        b.Property(x => x.PathJson).HasColumnType("jsonb");
+        b.Property(x => x.CreateReqCode).HasMaxLength(32);
+        b.Property(x => x.RcsTaskId).HasMaxLength(64);
+        b.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.Result).HasConversion<string>().HasMaxLength(10);
+        b.Property(x => x.LastMessage).HasMaxLength(500);
+        b.Property(x => x.LastRcsStatus).HasMaxLength(40);
+        b.Property(x => x.Reason).HasMaxLength(500);
+        b.Property(x => x.CloseNote).HasMaxLength(1000);
+        b.Property(x => x.ClosedBy).HasMaxLength(100);
+        b.Property(x => x.CreatedBy).HasMaxLength(100);
+        b.Property(x => x.Version).IsRowVersion();
+        b.HasIndex(x => x.RcsTaskId);
+        b.HasIndex(x => x.CreatedAt);
+        // only one trip can be open at a time, whatever happens concurrently
+        b.HasIndex(x => x.ClosedAt, "ux_rcs_trips_open").IsUnique().AreNullsDistinct(false).HasFilter("\"ClosedAt\" IS NULL");
+    }
+}
+
+internal sealed class RcsTripStepConfiguration : IEntityTypeConfiguration<WCS.Domain.Rcs.RcsTripStep>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Rcs.RcsTripStep> b)
+    {
+        b.ToTable("rcs_trip_steps");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Order).HasColumnName("StepOrder");
+        b.Property(x => x.Label).HasMaxLength(120);
+        b.Property(x => x.TaskSeq).HasMaxLength(32);
+        b.Property(x => x.WaitPosition).HasMaxLength(64);
+        b.Property(x => x.ChecksJson).HasColumnType("jsonb");
+        b.Property(x => x.ReqCode).HasMaxLength(32);
+        b.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.ApprovedBy).HasMaxLength(100);
+        b.Property(x => x.ResponseCode).HasMaxLength(60);
+        b.Property(x => x.ResponseMessage).HasMaxLength(500);
+        b.Property(x => x.ResolvedBy).HasMaxLength(100);
+        b.Property(x => x.ResolutionNote).HasMaxLength(500);
+        b.Property(x => x.Version).IsRowVersion();
+        b.HasIndex(x => new { x.TripId, x.Order }).IsUnique();
+        b.HasOne<WCS.Domain.Rcs.RcsTrip>().WithMany().HasForeignKey(x => x.TripId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class RuntimeSettingConfiguration : IEntityTypeConfiguration<WCS.Domain.Config.RuntimeSetting>
 {
     public void Configure(EntityTypeBuilder<WCS.Domain.Config.RuntimeSetting> b)
