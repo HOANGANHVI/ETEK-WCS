@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-081 Real operation switches under Admin control (2026-11-30) – NOT COMMITTED
+## CR-081 Real operation switches under Admin control (2026-11-30) – MERGED INTO MAIN (1992801, merge adfb742) AND APPLIED LOCALLY 2026-11-30
 
 - Admin page "Real operation settings" replaces the .env switches of the real RCS, callback, network probe, fleet source and PLC mode; saved values apply without a restart and are audited. Rcs:RealDispatch:Enabled is removed.
 - Mode switch: callback and fleet checks are warnings an Admin accepts. Operator confirmation of Pick / Drop for transport tasks. PLC write allow list and reserved registers unchanged.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED theo đề xuất Q1–Q5 (chủ dự án, 2026-11-30) – ĐÃ HIỆN THỰC, kiểm trên RCS giả lập và Simulator – CHƯA COMMIT` |
+| **Trạng thái** | `APPROVED theo đề xuất Q1–Q5 (chủ dự án, 2026-11-30) – ĐÃ HIỆN THỰC, kiểm trên RCS giả lập và Simulator – ĐÃ MERGE VÀO MAIN (1992801, merge adfb742) và áp trên máy cục bộ 2026-11-30` |
 | **Yêu cầu** | Chủ dự án, 2026-11-30: đánh giá sẵn sàng chạy RCS thật; bỏ các cơ chế chặn thao tác / chuyển đổi cấu hình bằng `.env`; chỉ cần tài khoản Admin là thao tác được toàn bộ |
 | **Nền** | `main` `511b25d` |
 
@@ -100,4 +100,4 @@ R4–R7 và R9 không nằm trong CR này, trừ khi chủ dự án yêu cầu t
 | `check-i18n` | Còn 1 mẫu log thiếu bản dịch, có từ trước |
 | `Test-DeploymentLogging`, `Test-PlcWriteConfig`, `Test-DockerAcceptancePackage` | Đạt (bài cuối chạy từ PowerShell: 49/49; chạy qua Git Bash lỗi 1 bài do mã hóa chữ) |
 | Trình duyệt, bản sao dữ liệu + Simulator, địa chỉ RCS là cổng đóng trên máy | 18/18 đạt |
-| `compose-smoke.sh` (đã sửa) | **Chưa chạy**: máy không có Docker; chạy trong CI sau khi push |
+| `compose-smoke.sh` (đã sửa) | Đạt trong CI của commit merge `adfb742` (máy cục bộ không có Docker) |
