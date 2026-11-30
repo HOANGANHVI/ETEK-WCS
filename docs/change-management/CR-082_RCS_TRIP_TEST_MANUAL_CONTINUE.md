@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED theo đề xuất Q1–Q4 (chủ dự án, 2026-11-30), được phép dùng với RCS thật – ĐÃ HIỆN THỰC, mới kiểm trên RCS giả lập` |
+| **Trạng thái** | `APPROVED theo đề xuất Q1–Q4 (chủ dự án, 2026-11-30), được phép dùng với RCS thật – ĐÃ HIỆN THỰC, mới kiểm trên RCS giả lập – ĐÃ MERGE VÀO MAIN (f34dec1, merge d10956d) và áp trên máy lập trình 2026-11-30` |
 | **Yêu cầu** | Chủ dự án, 2026-11-30: chạy thử E1 lấy rack → E2 thả rack, `continueTask` theo đúng quy trình, "Admin bấm duyệt từng continueTask" |
 | **Quy trình nền** | `../reports/TEST_E1_E2_CONTINUETASK.md` |
 | **Nền** | `main` `1af63a4` |

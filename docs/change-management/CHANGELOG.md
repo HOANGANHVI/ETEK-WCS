@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-082 RCS test trips with hand-approved continueTask (2026-11-30)
+## CR-082 RCS test trips with hand-approved continueTask (2026-11-30) – MERGED INTO MAIN (f34dec1, merge d10956d) AND APPLIED LOCALLY 2026-11-30
 
 - Admin page "RCS test trips": declared templates, one create on the real RCS, each continueTask sent only after an Admin approved it (checks, callback warning), held on a refusal or unknown result, status read, cancel, close with a result.
 - No inventory, PLC or dispatch change. Migration AddRcsTrips. Verified against a mock RCS only.
