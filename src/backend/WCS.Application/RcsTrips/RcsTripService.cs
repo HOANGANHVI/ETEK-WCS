@@ -372,7 +372,7 @@ public sealed class RcsTripService(IUnitOfWork uow, IRcsTripRepository repo, Rcs
         return callbacks.Any(c => c.State is not (RcsCallbackState.Invalid or RcsCallbackState.Conflict) && string.Equals(c.PositionCode, at, StringComparison.OrdinalIgnoreCase) && c.ReceivedAt >= since && c.ReceivedAt <= until);
     }
 
-    /// <summary>One request through the diagnostics module. Accepted = code "0" or "6"; Rejected = code "1", or nothing could be sent; everything else is Unknown.</summary>
+    /// <summary>One request through the diagnostics module. Accepted = code "0" only (CR-085); Rejected = code "1", or nothing could be sent; everything else (also "6") is Unknown.</summary>
     private async Task<(RcsTripStepState State, string? Code, string? Message, string? Data)> SendAsync(ActorInfo actor, string api, Dictionary<string, object?> body)
     {
         var reqCode = body.GetValueOrDefault("reqCode") as string;
@@ -380,7 +380,7 @@ public sealed class RcsTripService(IUnitOfWork uow, IRcsTripRepository repo, Rcs
         try
         {
             var run = await diagnostics.ExecuteAsync(actor, api, JsonSerializer.SerializeToElement(body, Json), CancellationToken.None);   // a closed browser must not cut a request in half
-            var state = run.RcsCode is "0" or "6" && run.HttpStatus is >= 200 and < 300 ? RcsTripStepState.Accepted
+            var state = run.RcsCode is "0" && run.HttpStatus is >= 200 and < 300 ? RcsTripStepState.Accepted
                 : run.RcsCode == "1" || run.Outcome == RcsOutcomes.NotConfigured ? RcsTripStepState.Rejected : RcsTripStepState.Unknown;
             logger.Log(state == RcsTripStepState.Accepted ? LogLevel.Information : LogLevel.Warning,
                 "RCS trip {Api} reqCode {ReqCode} -> {State}; outcome {Outcome}; HTTP {HttpStatus}; RCS code {RcsCode}; {RcsMessage}; {Elapsed} ms; endpoint {Endpoint}. {EventCode}",
