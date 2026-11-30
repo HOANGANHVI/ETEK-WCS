@@ -18,6 +18,7 @@ public class WcsDbContext(DbContextOptions<WcsDbContext> options) : DbContext(op
     public DbSet<WCS.Domain.Rcs.RcsTaskSession> RcsTaskSessions => Set<WCS.Domain.Rcs.RcsTaskSession>();   // CR-080
     public DbSet<WCS.Domain.Rcs.RcsContinueRequest> RcsContinueRequests => Set<WCS.Domain.Rcs.RcsContinueRequest>();
     public DbSet<WCS.Domain.Logging.DataChange> DataChanges => Set<WCS.Domain.Logging.DataChange>();
+    public DbSet<WCS.Domain.Config.RuntimeSetting> RuntimeSettings => Set<WCS.Domain.Config.RuntimeSetting>();   // CR-081
     public DbSet<Rack> Racks => Set<Rack>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();

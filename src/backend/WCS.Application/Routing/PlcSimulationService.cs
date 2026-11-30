@@ -55,7 +55,7 @@ public sealed class PlcSimulationService(IUnitOfWork uow, IRoutingRepository rou
                 : "Operating mode Simulator: requests accepted from this simulation are not sent to a real RCS.",
             "The PLC simulation produces PLC to WCS signals only and writes nothing to a PLC. AMRs of the simulated RCS act only while the AMR simulation is switched on (CR-050).",
         };
-        return new(state.Active, state.ActivatedBy, state.ActivatedAt, current.ToString(), realRcs.Value.Enabled, routeOptions.Value.EnforceReadiness, Banner, MappingSource, notes);
+        return new(state.Active, state.ActivatedBy, state.ActivatedAt, current.ToString(), current == WCS.Domain.Rcs.ExecutionMode.Real, routeOptions.Value.EnforceReadiness, Banner, MappingSource, notes);
     }
 
     public SimulationStatusDto Activate(string user, bool confirmed)

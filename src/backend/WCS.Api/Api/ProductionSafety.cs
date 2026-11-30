@@ -1,10 +1,8 @@
 namespace WCS.Api.Api;
 
 /// <summary>
-/// CR-006 start-up guard. In the Production environment the PLC layer must not silently run on the in-memory simulator:
-/// start-up is refused unless <c>Plc:AllowSimulatorInProduction=true</c> is set explicitly (never defaulted). Even with that exception the PLC
-/// handshake/integration stays off, so no automatic write path exists. RCS currently has only a simulator adapter (project baseline); this is documented
-/// and shown in the UI.
+/// CR-006 start-up check. In the Production environment a start on the in-memory PLC simulator is reported as a warning (CR-081: no longer refused, the mode is chosen in the UI). The PLC
+/// handshake/integration must stay off on the simulator, so no automatic write path exists on simulated data.
 /// </summary>
 public static class ProductionSafety
 {
@@ -13,30 +11,19 @@ public static class ProductionSafety
     public const string FleetAllowKey = "Rcs:Fleet:AllowSimulatorInProduction";
 
     /// <summary>
-    /// CR-031: in Production the AMR list must come from the REAL RCS (Rcs:Fleet:Source=Real). A simulated fleet is refused at start unless <c>Rcs:Fleet:AllowSimulatorInProduction=true</c> is set explicitly
-    /// (never defaulted). Returns true when that explicit exception is active.
+    /// CR-031 / CR-081: true when Production starts with a simulated AMR list (labelled as simulated). It no longer blocks the start: an Admin chooses the fleet source in the UI, and Real mode always uses
+    /// the real RCS. <c>Rcs:Fleet:AllowSimulatorInProduction=true</c> only silences the warning.
     /// </summary>
-    public static bool ValidateFleet(IConfiguration config, IHostEnvironment env)
-    {
-        if (!env.IsProduction()) return false;
-        if (string.Equals(config["Rcs:Fleet:Source"], "Real", StringComparison.OrdinalIgnoreCase)) return false;
-        if (!config.GetValue(FleetAllowKey, false))
-            throw new InvalidOperationException("Production refuses to start with a simulated AMR fleet (Rcs:Fleet:Source is not 'Real'). Set Rcs:Fleet:Source=Real (RCS_FLEET_SOURCE=Real) and save the RCS connection, " +
-                $"or - only for a deliberate, supervised start without an RCS - set {FleetAllowKey}=true.");
-        return true;
-    }
+    public static bool ValidateFleet(IConfiguration config, IHostEnvironment env) =>
+        env.IsProduction() && !string.Equals(config["Rcs:Fleet:Source"], "Real", StringComparison.OrdinalIgnoreCase) && !config.GetValue(FleetAllowKey, false);
 
-    /// <summary>Throws when the configuration is unsafe for Production. Returns true when the explicit simulator exception is active (caller logs a warning).</summary>
+    /// <summary>True when Production starts on the PLC simulator (caller logs a warning). It no longer blocks the start (CR-081: an Admin changes the PLC mode in the UI), except for the automatic handshake on simulated data.</summary>
     public static bool Validate(IConfiguration config, IHostEnvironment env)
     {
         if (!env.IsProduction()) return false;
         var mode = config["Plc:Mode"];
         var simulator = string.IsNullOrWhiteSpace(mode) || mode.Trim().Equals("Simulator", StringComparison.OrdinalIgnoreCase);
         if (!simulator) return false;
-        if (!config.GetValue(AllowKey, false))
-            throw new InvalidOperationException(
-                "Production refuses to start with Plc:Mode=Simulator. Configure a real PLC mode (RealReadOnly first) once the PLC engineer has confirmed the " +
-                $"parameters, or - only for a deliberate, supervised start without a PLC - set {AllowKey}=true.");
         if (config.GetValue("Plc:Integration:Enabled", false))
             throw new InvalidOperationException("Plc:Integration:Enabled=true is not allowed together with the simulator in Production (no automatic handshake on simulated data).");
         return true;

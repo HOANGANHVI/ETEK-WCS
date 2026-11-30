@@ -16,7 +16,6 @@ public sealed class RcsIntegrationPump(IOptions<RealDispatchOptions> options, Rc
     public async Task RunOnceAsync(CancellationToken ct = default)
     {
         var o = options.Value;
-        if (!o.Enabled) return;
         var every = TimeSpan.FromSeconds(Math.Max(1, o.StatusCheckSeconds));
         var pause = TimeSpan.FromSeconds(2);
 

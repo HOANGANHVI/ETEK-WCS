@@ -79,7 +79,8 @@ public sealed class AmrExecutionSimulator : IAmrSimulationStatus
     private readonly RcsSimulator _rcs;
     private readonly PlcHandshakeState _handshakes;   // CR-077
     private readonly IClock _clock;
-    private readonly bool _realDispatch;
+    private readonly WCS.Application.Abstractions.IExecutionModeProvider _mode;
+    private bool RealMode => _mode.Current.Mode == ExecutionMode.Real;
     private readonly ILogger<AmrExecutionSimulator> _logger;
     private readonly object _gate = new();
     private readonly SemaphoreSlim _step = new(1, 1);
@@ -98,18 +99,18 @@ public sealed class AmrExecutionSimulator : IAmrSimulationStatus
     private double _time;   // CR-071: milliseconds simulated
     private int _mapAge;
 
-    public AmrExecutionSimulator(IServiceScopeFactory scopes, RcsSimulator rcs, IClock clock, IOptions<AmrSimulationOptions> options, IOptions<RealDispatchOptions> real, ILogger<AmrExecutionSimulator> logger, PlcHandshakeState handshakes)
+    public AmrExecutionSimulator(IServiceScopeFactory scopes, RcsSimulator rcs, IClock clock, IOptions<AmrSimulationOptions> options, WCS.Application.Abstractions.IExecutionModeProvider mode, ILogger<AmrExecutionSimulator> logger, PlcHandshakeState handshakes)
     {
         _handshakes = handshakes;
-        _scopes = scopes; _rcs = rcs; _clock = clock; _realDispatch = real.Value.Enabled; _logger = logger;
+        _scopes = scopes; _rcs = rcs; _clock = clock; _mode = mode; _logger = logger;
         _rcs.CreateInterceptor = InterceptTaskCreate;
-        if (options.Value.Enabled && !_realDispatch) Configure(true, options.Value.SpeedMultiplier);
+        if (options.Value.Enabled && !RealMode) Configure(true, options.Value.SpeedMultiplier);
     }
 
     // ------------------------------------------------------------------ control (Admin)
     public void Configure(bool enabled, double speedMultiplier)
     {
-        if (enabled && _realDispatch) throw AppException.Rejected("AMR_SIMULATION_REAL_DISPATCH", "The AMR simulation cannot run while the real RCS dispatch is enabled.");
+        if (enabled && RealMode) throw AppException.Rejected("AMR_SIMULATION_REAL_DISPATCH", "The AMR simulation cannot run in Real AGV mode.");
         if (speedMultiplier is < 0.1 or > 100) throw AppException.Validation("AMR_SIMULATION_SPEED", "The speed is between 0.1 and 100.");
         lock (_gate)
         {
@@ -274,6 +275,7 @@ public sealed class AmrExecutionSimulator : IAmrSimulationStatus
     /// <summary>Moves the simulation forward by <paramref name="elapsed"/> real time (times the speed). The hosted loop calls it; tests call it directly.</summary>
     public async Task StepAsync(TimeSpan elapsed, CancellationToken ct = default)
     {
+        if (RealMode) return;   // CR-081: the simulated AMRs stand still while the operating mode is Real
         if (!Enabled || Paused) return;
         await _step.WaitAsync(ct);
         try

@@ -23,7 +23,7 @@ const T = (k: string, p?: Record<string, string | number>) => (i18n.t as (k: str
 const NOW = '2026-11-25T08:00:00Z'
 const health = (): SystemHealth => ({ status: 'Healthy', time: NOW, database: { connected: true }, scheduler: { lastRunAt: NOW, lastError: null, stale: false }, integration: { mode: 'Simulator', plc: 'x', rcs: { dispatchAllowed: true, code: 'OK' } } })
 const fleet = (over: Partial<FleetView> = {}): FleetView => ({ source: 'Real', simulatedData: false, connection: 'Connected', lastAttemptAt: NOW, lastSuccessAt: NOW, lastErrorCode: null, lastErrorMessage: null, consecutiveFailures: 0, intervalSeconds: 5, staleAfterSeconds: 30, count: 2, freshCount: 2, amrs: [], ...over })
-const mv = (over: Partial<ExecutionModeView> = {}): ExecutionModeView => ({ mode: 'Simulator', isExplicit: true, recoveryRequired: false, recoveryReason: null, updatedAt: NOW, updatedBy: 'admin', realDispatchConfigured: true, ...over });
+const mv = (over: Partial<ExecutionModeView> = {}): ExecutionModeView => ({ mode: 'Simulator', isExplicit: true, recoveryRequired: false, recoveryReason: null, updatedAt: NOW, updatedBy: 'admin', ...over });
 
 // ---------------------------------------------------------------- 1. the create gate follows the mode
 {
@@ -135,8 +135,9 @@ const panel = (view: ExecutionModeView | null, isAdmin = true, loadFailed = fals
   check('panel: Simulator is shown as SIMULATED with the note that nothing goes to the real RCS', sim.includes('data-mode="Simulator"') && sim.includes(T('ops.modeTagSimulated')) && sim.includes(T('ops.modeSimulatorNote')) && sim.includes(T('ops.modeSwitchTo', { mode: T('ops.modeReal') })))
   const real = panel(mv({ mode: 'Real' }))
   check('panel: Real is shown as REAL with the warning that AMRs may move', real.includes('data-mode="Real"') && real.includes(T('ops.modeTagReal')) && real.includes(T('ops.modeRealNote')) && real.includes(T('ops.modeSwitchTo', { mode: T('ops.modeSimulator') })))
-  const deploy = panel(mv({ realDispatchConfigured: false }))
-  check('panel: a deployment without real dispatch says so and disables the switch to Real', deploy.includes(T('ops.modeRealNotAllowed')) && /<button[^>]*disabled=""[^>]*>[^<]*(Chuyển sang|Switch to)/.test(deploy))
+  check('panel: the switch to Real is offered without any deployment key (CR-081)', !/<button[^>]*disabled=""[^>]*>[^<]*(Chuyển sang|Switch to)/.test(panel(mv())) && panel(mv()).includes('/runtime-settings'))
+  const warned: ModeReadiness = { ...ready, target: 'Real', conditions: [{ code: 'CALLBACK_CONFIG', ok: false, message: 'm', warning: true }] }
+  check('switch: a warning does not block but must be accepted', !canConfirmSwitch(warned, 'why', true) && canConfirmSwitch(warned, 'why', true, true) && !canConfirmSwitch({ ...warned, canSwitch: false }, 'why', true, true))
   check('panel: a fresh environment says that no mode was chosen', panel(mv({ isExplicit: false })).includes(T('ops.modeNotChosen')))
   const rec = panel(mv({ mode: 'Real', recoveryRequired: true, recoveryReason: 'One dispatch has no answer.' }))
   check('panel: RECOVERY_REQUIRED is loud, keeps the mode Real (never Simulator) and offers only the acknowledgement', rec.includes('data-recovery="yes"') && rec.includes(T('ops.modeRecoveryTitle')) && rec.includes('One dispatch has no answer.') && rec.includes(T('ops.modeRecoveryAck')) && rec.includes('data-mode="Real"'))

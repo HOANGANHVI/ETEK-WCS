@@ -1,0 +1,10 @@
+/* CR-081: real operation settings. Wide tables scroll inside their own box; the page never scrolls sideways. */
+.rs-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.rs-page .panel { min-width: 0; }
+.rs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px 16px; margin: 8px 0; }
+.rs-scroll { overflow-x: auto; max-width: 100%; }
+.rs-table { border-collapse: collapse; }
+.rs-table th, .rs-table td { padding: 4px 6px; text-align: left; white-space: nowrap; }
+.rs-save { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 12px; }
+.rs-save .field { flex: 1 1 260px; }
+.rs-page .inline-check { display: block; margin: 6px 0; }

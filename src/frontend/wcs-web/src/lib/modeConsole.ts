@@ -21,8 +21,11 @@ export function modeState(view: ExecutionModeView | null): ModeState | null {
 }
 
 /** A switch is only offered when the server said it can be done; the button never decides by itself. */
-export const canConfirmSwitch = (r: ModeReadiness | null, reason: string, acknowledged: boolean): boolean =>
-  !!r && r.canSwitch && reason.trim().length > 0 && reason.trim().length <= 500 && (r.target !== 'Real' || acknowledged)
+export const canConfirmSwitch = (r: ModeReadiness | null, reason: string, acknowledged: boolean, warningsAccepted = false): boolean =>
+  !!r && r.canSwitch && reason.trim().length > 0 && reason.trim().length <= 500 && (r.target !== 'Real' || acknowledged) && (!hasWarnings(r) || warningsAccepted)
+
+/** CR-081: failed conditions that do not block but must be accepted. */
+export const hasWarnings = (r: ModeReadiness | null): boolean => !!r && r.conditions.some((c) => !c.ok && c.warning === true)
 
 // ------------------------------------------------------------------------------------------------ one change, one send
 export type TransitionPhase = 'idle' | 'confirming' | 'sending' | 'done' | 'refused' | 'unknown'
@@ -57,10 +60,10 @@ export function applyTransition(h: TransitionHolder, e: TransitionEvent, newId: 
 export const classifyTransitionError = (e: unknown): 'refused' | 'unknown' =>
   e instanceof ApiRequestError && e.status > 0 && e.code !== 'NETWORK_ERROR' && e.status < 500 ? 'refused' : 'unknown'
 
-export async function sendTransition(h: TransitionHolder, api: ModeApi, target: ExecMode, reason: string, confirmRealAgv: boolean, event: 'send' | 'retry' = 'send'): Promise<{ result: ModeTransitionResult | null; error: unknown }> {
+export async function sendTransition(h: TransitionHolder, api: ModeApi, target: ExecMode, reason: string, confirmRealAgv: boolean, event: 'send' | 'retry' = 'send', acceptWarnings = false): Promise<{ result: ModeTransitionResult | null; error: unknown }> {
   if (!applyTransition(h, event)) return { result: null, error: null }
   try {
-    const result = await api.transition({ requestId: h.get().requestId, target, reason: reason.trim(), confirmRealAgv: target === 'Real' && confirmRealAgv })
+    const result = await api.transition({ requestId: h.get().requestId, target, reason: reason.trim(), confirmRealAgv: target === 'Real' && confirmRealAgv, ...(acceptWarnings ? { acceptWarnings: true } : {}) })
     applyTransition(h, result.succeeded ? 'done' : 'refused')
     return { result, error: null }
   } catch (error) {

@@ -21,7 +21,7 @@ namespace WCS.Infrastructure.ModeControl;
 /// mode row that task creation shares), idempotent by RequestId, audited, and never cancels or alters a task to make itself possible.
 /// </summary>
 internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvider provider, IClock clock, IOptions<RealDispatchOptions> realOptions, IFlowCatalog flows, IFleetStatusReader fleet,
-    HikRcsClient hik, ILogger<ExecutionModeService> logger) : IExecutionModeService
+    HikRcsClient hik, WCS.Application.RuntimeSettings.RuntimeSettingsService settings, ILogger<ExecutionModeService> logger) : IExecutionModeService
 {
     private const long TransitionLockKey = 7370032;
     private static readonly TaskState[] FinalTask = [TaskState.Completed, TaskState.Failed, TaskState.Cancelled];
@@ -34,7 +34,7 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
     public async Task<ExecutionModeView> GetAsync(CancellationToken ct = default)
     {
         var s = await db.ExecutionModeStates.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1, ct) ?? ExecutionModeState.Default(clock.UtcNow);
-        return new ExecutionModeView(s.Mode, s.IsExplicit, s.RecoveryRequired, s.RecoveryReason, s.UpdatedAt, s.UpdatedBy, Real.Enabled);
+        return new ExecutionModeView(s.Mode, s.IsExplicit, s.RecoveryRequired, s.RecoveryReason, s.UpdatedAt, s.UpdatedBy);
     }
 
     public async Task<IReadOnlyList<ModeTransitionView>> HistoryAsync(int take, CancellationToken ct = default) =>
@@ -43,10 +43,11 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
 
     public async Task<ModeReadiness> ReadinessAsync(ExecutionMode target, CancellationToken ct = default)
     {
+        await settings.ReloadAsync(ct);   // CR-081: the check uses what is saved now
         var current = (await GetAsync(ct)).Mode;
         var view = await ReadFleetAsync(ct);
         var (conditions, blocking) = await EvaluateAsync(current, target, view, ct);
-        return new ModeReadiness(current, target, conditions.All(c => c.Ok) && blocking.Count == 0, conditions, blocking);
+        return new ModeReadiness(current, target, conditions.All(c => c.Ok || c.Warning) && blocking.Count == 0, conditions, blocking);
     }
 
     private async Task<FleetView?> ReadFleetAsync(CancellationToken ct)
@@ -78,8 +79,7 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
         if (target == ExecutionMode.Real)
         {
             var o = Real;
-            c.Add(new("REAL_DISPATCH_ENABLED", o.Enabled, o.Enabled ? "Rcs:RealDispatch:Enabled is true." : "Rcs:RealDispatch:Enabled is false in the deployment configuration (the deployment does not allow Real AGV)."));
-            var global = RealDispatchReadiness.GlobalProblems(o).Where(p => !p.Contains(":Enabled is false", StringComparison.Ordinal)).ToList();
+            var global = RealDispatchReadiness.GlobalProblems(o);
             c.Add(new("REAL_GLOBAL_CONFIG", global.Count == 0, global.Count == 0 ? "Global RCS dispatch configuration is valid." : string.Join(" ", global)));
             var endpoint = await hik.EndpointProblemAsync(ct);
             c.Add(new("RCS_CONNECTION", endpoint is null, endpoint ?? "The RCS connection is saved and switched on."));
@@ -108,10 +108,10 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
             }
             var cb = o.Callback;
             var cbOk = cb.Enabled && cb.AuthenticationConfigured;
-            c.Add(new("CALLBACK_CONFIG", cbOk, cbOk ? "The RCS callback is enabled and authenticated." : "The RCS callback must be enabled with a shared secret and/or allowed source addresses (pick-up and drop confirmations depend on it)."));
+            c.Add(new("CALLBACK_CONFIG", cbOk, cbOk ? "The RCS callback is enabled and authenticated." : "The RCS callback is not enabled with a shared secret and/or allowed source addresses: WCS will receive no report from the RCS.", Warning: true));
 
             var fleetOk = fleetView is { Source: "Real", SimulatedData: false, Connection: "Connected" };
-            c.Add(new("FLEET_REAL_FRESH", fleetOk, fleetOk ? "The real fleet data is fresh." : fleetView is null ? "The fleet could not be read." : $"The fleet is not real and fresh (source {fleetView.Source}, simulated {fleetView.SimulatedData}, connection {fleetView.Connection})."));
+            c.Add(new("FLEET_REAL_FRESH", fleetOk, fleetOk ? "The real fleet data is fresh." : fleetView is null ? "The fleet could not be read." : $"The fleet is not real and fresh (source {fleetView.Source}, simulated {fleetView.SimulatedData}, connection {fleetView.Connection}). It is read from the real RCS once the mode is Real; the fleet source can be set to Real beforehand to check it.", Warning: true));
         }
 
         var work = await ActiveWorkAsync(current == ExecutionMode.Real ? ExecutionMode.Real : ExecutionMode.Simulator, current == ExecutionMode.Real, ct);
@@ -149,6 +149,7 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
         if (!Enum.IsDefined(request.Target)) throw Rejected("MODE_INVALID", "Unknown mode.");
         var requestId = request.RequestId.Trim(); var reason = request.Reason.Trim();
 
+        await settings.ReloadAsync(ct);
         var fleetView = request.Target == ExecutionMode.Real ? await ReadFleetAsync(ct) : null;   // read BEFORE the transaction (the fleet service runs its own)
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -166,7 +167,8 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
         var (conditions, blocking) = await EvaluateAsync(from, request.Target, fleetView, ct);
         if (request.Target == ExecutionMode.Real && !request.ConfirmRealAgv)
             conditions.Add(new("CONFIRM_REAL_AGV", false, "The operator must confirm that the system may control real AGVs."));
-        var notOk = conditions.Where(x => !x.Ok).ToList();
+        var accepted = request.AcceptWarnings ? conditions.Where(x => !x.Ok && x.Warning).Select(x => x.Code).ToList() : [];
+        var notOk = conditions.Where(x => !x.Ok && !accepted.Contains(x.Code)).ToList();
 
         if (notOk.Count > 0)
         {
@@ -179,7 +181,7 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
 
         state.SwitchTo(request.Target, actor, clock.UtcNow);
         db.ExecutionModeTransitions.Add(ExecutionModeTransition.Create(requestId, from, request.Target, actor, reason, true, null, clock.UtcNow));
-        db.AuditLog.Add(Audit(actor, "EXECUTION_MODE_CHANGE", AuditResult.Success, $"{from} -> {request.Target}. Reason: {reason}", from, request.Target));
+        db.AuditLog.Add(Audit(actor, "EXECUTION_MODE_CHANGE", AuditResult.Success, $"{from} -> {request.Target}. Reason: {reason}" + (accepted.Count == 0 ? "" : $". Accepted warnings: {string.Join(", ", accepted)}"), from, request.Target));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         Publish(state);
@@ -201,6 +203,7 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
     // ------------------------------------------------------------------------------------------------ start-up and recovery
     public async Task InitializeAsync(CancellationToken ct = default)
     {
+        await settings.EnsureLoadedAsync(ct);   // CR-081: before any dispatch can read them
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(7370032)", ct);
         var state = await LockedStateAsync(ct);

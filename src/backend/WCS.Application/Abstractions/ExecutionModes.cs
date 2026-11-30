@@ -31,15 +31,16 @@ public interface IExecutionModeResolver
     Task<ExecutionMode?> ForRequestCodeAsync(string? requestCode, CancellationToken ct = default);
 }
 
-public sealed record ModeCondition(string Code, bool Ok, string Message);
+/// <param name="Warning">CR-081: a failed warning does not block; the Admin accepts it (with the reason of the change).</param>
+public sealed record ModeCondition(string Code, bool Ok, string Message, bool Warning = false);
 public sealed record BlockingWork(string Kind, string Id, string Code, string State, string Reason);
 public sealed record ModeReadiness(ExecutionMode Current, ExecutionMode Target, bool CanSwitch, IReadOnlyList<ModeCondition> Conditions, IReadOnlyList<BlockingWork> BlockingWork);
 
-public sealed record ModeTransitionRequest(string RequestId, ExecutionMode Target, string Reason, bool ConfirmRealAgv);
+public sealed record ModeTransitionRequest(string RequestId, ExecutionMode Target, string Reason, bool ConfirmRealAgv, bool AcceptWarnings = false);
 public sealed record ModeTransitionResult(bool Succeeded, bool Repeated, ExecutionMode From, ExecutionMode To, IReadOnlyList<ModeCondition> Failed, IReadOnlyList<BlockingWork> BlockingWork);
 
 public sealed record ModeTransitionView(Guid Id, string RequestId, ExecutionMode From, ExecutionMode To, string Actor, string Reason, bool Succeeded, string? Detail, DateTimeOffset At);
-public sealed record ExecutionModeView(ExecutionMode Mode, bool IsExplicit, bool RecoveryRequired, string? RecoveryReason, DateTimeOffset UpdatedAt, string UpdatedBy, bool RealDispatchConfigured);
+public sealed record ExecutionModeView(ExecutionMode Mode, bool IsExplicit, bool RecoveryRequired, string? RecoveryReason, DateTimeOffset UpdatedAt, string UpdatedBy);
 
 /// <summary>CR-038: the only way to change the mode. Every change is checked, serialised, idempotent by RequestId and audited.</summary>
 public interface IExecutionModeService

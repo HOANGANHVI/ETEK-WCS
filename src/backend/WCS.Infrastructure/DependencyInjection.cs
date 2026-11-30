@@ -78,8 +78,14 @@ public static class DependencyInjection
         services.AddScoped<WCS.Application.Fleet.IRcsFleetRepository, WCS.Infrastructure.Fleet.RcsFleetRepository>();
         services.AddScoped<WCS.Application.RcsMaps.IRcsMapRepository, WCS.Infrastructure.Persistence.Configurations.RcsMapRepository>();   // CR-065
         services.AddSingleton<WCS.Application.RcsMaps.IMapDataReader, WCS.Infrastructure.RcsMaps.ExcelMapDataReader>();   // CR-067
-        if (string.Equals(configuration[$"{WCS.Application.Fleet.RcsFleetOptions.SectionName}:Source"], "Real", StringComparison.OrdinalIgnoreCase)) services.AddScoped<WCS.Application.Fleet.IRcsFleetQuery, WCS.Infrastructure.Fleet.HikFleetQueryClient>();
-        else services.AddScoped<WCS.Application.Fleet.IRcsFleetQuery, WCS.Infrastructure.Fleet.SimulatorFleetQuery>();
+        // CR-081: chosen per use, from the current source (Real in Real mode; otherwise what an Admin or the deployment chose)
+        services.AddScoped<WCS.Infrastructure.Fleet.HikFleetQueryClient>();
+        services.AddScoped<WCS.Infrastructure.Fleet.SimulatorFleetQuery>();
+        services.AddScoped<WCS.Application.Fleet.IRcsFleetQuery>(sp =>
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WCS.Application.Fleet.RcsFleetOptions>>().Value.SourceKind == WCS.Domain.Fleet.FleetSource.Real
+                ? sp.GetRequiredService<WCS.Infrastructure.Fleet.HikFleetQueryClient>()
+                : sp.GetRequiredService<WCS.Infrastructure.Fleet.SimulatorFleetQuery>());
+        services.AddScoped<WCS.Application.RuntimeSettings.IRuntimeSettingsRepository, WCS.Infrastructure.Persistence.Repositories.RuntimeSettingsRepository>();   // CR-081
         services.AddScoped<IAgvRepository, AgvRepository>();
         services.AddScoped<IStationRequestRepository, StationRequestRepository>();   // CR-008B-2
         services.AddScoped<ILocationRepository, LocationRepository>();
@@ -91,11 +97,8 @@ public static class DependencyInjection
         services.AddScoped<IProcessedEventRepository, ProcessedEventRepository>();
         // CR-010: configurable Business Process / Route Engine persistence and the simulator-only leg dispatcher
         services.AddScoped<WCS.Application.Routing.IRoutingRepository, RoutingRepository>();
-        // CR-030: Rcs:RealDispatch:Enabled=true replaces the RCS SIMULATOR by the real adapter (never switched automatically). Routing legs have NO real dispatcher yet (no confirmed leg mapping): with the
-        // real adapter they are refused (Blocked) instead of being "accepted" by the simulator.
-        var realRcsDispatch = configuration.GetValue<bool>($"{WCS.Application.RealDispatch.RealDispatchOptions.SectionName}:Enabled");
-        // CR-038: BOTH dispatchers always exist; ONE routed dispatcher picks the simulator or the real adapter per order (the mode pinned when it was created). Rcs:RealDispatch:Enabled stays the
-        // deployment's permission for Real AGV: without it the mode cannot be switched to Real and the real adapter refuses every call.
+        // CR-038 / CR-081: BOTH dispatchers always exist; ONE routed dispatcher picks the simulator or the real adapter per order (the mode pinned when it was created). The operating mode, chosen by an
+        // Admin, is the only switch to Real; a missing connection or mapping makes every real call fail closed.
         services.AddScoped<SimulatedLegDispatcher>();
         services.AddScoped<WCS.Infrastructure.RealDispatch.RealLegDispatcher>();
         services.AddScoped<WCS.Application.Routing.ILegDispatcher, WCS.Infrastructure.ModeControl.RoutedLegDispatcher>();
@@ -136,8 +139,7 @@ public static class DependencyInjection
         if (!string.IsNullOrWhiteSpace(keysPath)) dp.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
         services.AddScoped<ISecretProtector, DataProtectionSecretProtector>();
         services.AddScoped<IConnectionSettingRepository, ConnectionSettingRepository>();
-        if (configuration.GetValue<bool>($"{IntegrationOptions.SectionName}:AllowNetworkProbe")) services.AddSingleton<IConnectionProbe, TcpReachabilityProbe>();
-        else services.AddSingleton<IConnectionProbe, SimulatedConnectionProbe>();
+        services.AddSingleton<IConnectionProbe, SwitchedConnectionProbe>();   // CR-081: network probe switched by an Admin
 
         var mode = configuration[$"{IntegrationOptions.SectionName}:Mode"] ?? "Simulator";
         if (!mode.Equals("Simulator", StringComparison.OrdinalIgnoreCase))
@@ -175,7 +177,7 @@ public static class DependencyInjection
         // CR-008A: Production must not dispatch to the simulator (explicit opt-in only).
         var allowRcsSimulatorInProduction = configuration.GetValue("Rcs:AllowSimulatorInProduction", false);
         services.AddSingleton<IRcsDispatchGuard>(sp => new RcsDispatchGuard(sp.GetRequiredService<IRcsClient>(),
-            sp.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>(), allowRcsSimulatorInProduction, sp.GetRequiredService<IExecutionModeProvider>(), realRcsDispatch));
+            sp.GetService<Microsoft.Extensions.Hosting.IHostEnvironment>(), allowRcsSimulatorInProduction, sp.GetRequiredService<IExecutionModeProvider>()));
         // The legacy simulator stays the default. The PLC-backed service is used only when Plc:Integration:Enabled=true (approved flow mappings required).
         services.AddSingleton<IStationSignalService>(sp =>
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<WCS.Application.Plc.PlcRuntimeOptions>>().Value.Integration.Enabled

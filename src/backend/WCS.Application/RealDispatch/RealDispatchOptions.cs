@@ -4,15 +4,14 @@ namespace WCS.Application.RealDispatch;
 
 /// <summary>
 /// CR-030: configuration of the REAL RCS dispatch adapter (HIKROBOT RCS-2000 API Developer Guide V3.3: genAgvSchedulingTask, queryTaskStatus, continueTask, cancelTask, agvCallback).
-/// Everything is OFF and EMPTY by default and is never hard-coded: <c>Enabled=false</c>, no location mapping, no process mapping, no callback secret. The RCS host, port and token are NOT here:
+/// Everything is EMPTY by default and is never hard-coded: no location mapping, no process mapping, callback off without a secret. CR-081: an Admin edits these values in the UI; the operating mode
+/// is the only switch to the real adapter (the former <c>Enabled</c> key is ignored). The RCS host, port and token are NOT here:
 /// they come from the RCS connection that an Admin saved in the UI (token stored encrypted). Missing information makes every call fail closed (nothing is sent, the reason is returned).
 /// </summary>
 public sealed class RealDispatchOptions
 {
     public const string SectionName = "Rcs:RealDispatch";
 
-    /// <summary>The master switch. false (default) = the RCS SIMULATOR is used exactly as before. true = the real adapter replaces the simulator (never switched automatically).</summary>
-    public bool Enabled { get; set; }
     /// <summary>Optional override of the RCS API port. 0 = use the port saved in the RCS connection. If both are missing the adapter fails closed.</summary>
     public int Port { get; set; }
     /// <summary>The path of the RCS REST services (API document 5.2: <c>/rcms/services/rest/hikRpcService/&lt;api&gt;</c>).</summary>
@@ -98,7 +97,6 @@ public static class RealDispatchReadiness
     public static IReadOnlyList<string> GlobalProblems(RealDispatchOptions o)
     {
         var p = new List<string>();
-        if (!o.Enabled) p.Add("Rcs:RealDispatch:Enabled is false.");
         if (string.IsNullOrWhiteSpace(o.ServicePath) || !o.ServicePath.StartsWith('/')) p.Add("Rcs:RealDispatch:ServicePath must start with '/'.");
         if (o.ClientCode.Length > 16) p.Add("Rcs:RealDispatch:ClientCode is longer than 16 characters.");
         if (o.TimeoutSeconds < 1) p.Add("Rcs:RealDispatch:TimeoutSeconds must be at least 1.");

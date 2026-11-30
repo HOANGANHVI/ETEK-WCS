@@ -89,7 +89,7 @@ public static class LogSetup
 
         // CR-021: configuration that is missing or unsafe for the environment is a diagnostic event of its own (the values themselves are never logged)
         if (app.Environment.IsProduction() && string.Equals(c["Plc:Mode"] ?? "Simulator", "Simulator", StringComparison.OrdinalIgnoreCase) && !c.GetValue("Plc:AllowSimulatorInProduction", false))
-            app.Logger.LogWarning("Plc:Mode is Simulator in Production without Plc:AllowSimulatorInProduction: the PLC runtime will refuse to start. {EventCode}", "STARTUP_CONFIG_WARNING");
+            app.Logger.LogWarning("Plc:Mode is Simulator in Production: no real PLC is read unless an Admin changes the PLC mode in the UI. {EventCode}", "STARTUP_CONFIG_WARNING");
         if (!string.IsNullOrWhiteSpace(c["DeploymentLogs:Directory"]) && !Directory.Exists(c["DeploymentLogs:Directory"]))
             app.Logger.LogWarning("DeploymentLogs:Directory is set but the folder does not exist: deployment events cannot be imported. {EventCode}", "STARTUP_CONFIG_WARNING");
 
