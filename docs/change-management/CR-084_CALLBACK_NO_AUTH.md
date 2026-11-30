@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` theo đề xuất (2026-11-30). Đã triển khai trên nhánh `feature/cr-084-callback-no-auth`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` theo đề xuất (2026-11-30). **Đã triển khai, đã merge vào `main`** (bab5dc0, merge 3bc89e2), áp dụng trên máy phát triển 2026-11-30 |
 | **Yêu cầu** | Chủ dự án, 2026-11-30: bỏ xác thực callback; khi nhận callback phản hồi `{"code":"0","message":"Done","reqCode":""}` |
 | **Nền** | `main` `d1b2ac0` |
 

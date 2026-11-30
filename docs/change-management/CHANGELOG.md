@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-084 RCS callback without authentication, fixed answer (2026-11-30) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-084 RCS callback without authentication, fixed answer (2026-11-30) – MERGED INTO MAIN (bab5dc0, merge 3bc89e2) AND APPLIED LOCALLY 2026-11-30
 
 - The callback is received from any caller, always on, on the configured path and on /agvcallteam; answered {"code":"0","message":"Done","reqCode":""} once saved, code "1" only when it cannot be saved.
 - Callback settings, .env variables and the CALLBACK_CONFIG mode condition removed. Processing of callbacks unchanged. No migration. Network access must now be limited by a firewall.
