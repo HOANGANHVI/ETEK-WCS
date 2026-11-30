@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<RealDispatch.RcsCallbackService>();
         services.AddScoped<RcsIntegration.RcsIntegrationService>();   // CR-080
         services.AddScoped<RcsIntegration.RcsIntegrationPump>();
+        services.AddScoped<RcsTrips.RcsTripService>();   // CR-082: hand-driven RCS test trips
         services.AddScoped<Fleet.DispatchModeGuard>();
         services.AddSingleton<Routing.LegAssignmentThrottle>();   // CR-028
         services.AddSingleton<Fleet.DispatchModeState>();   // CR-028: effective mode vs the mode configured now

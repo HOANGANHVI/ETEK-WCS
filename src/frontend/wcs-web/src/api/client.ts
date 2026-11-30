@@ -19,6 +19,7 @@ import type {
   ApplyBody, ApplyResult, ExportDependencyReport, ImportPlan, MaintenanceView, ProductModelInfo, Selection, TransferGroup, TransferGroupId, TransferStatus, UploadResult,
 } from './configTransferTypes'
 import type { NetworkSettings, PlcSwitchSettings, RealRcsSettings, RuntimeSettingsView } from './runtimeSettingsTypes'
+import type { Trip, TripSummary, TripTemplate, TripTemplateInput } from './rcsTripTypes'
 import type { RackBlocker } from '../lib/rackBlock'
 import type { FleetView } from './fleetTypes'
 import type { RcsParameter, RcsParameters, RcsCallbacks, RcsCatalog, RcsCheckState, RcsExecution, RcsHistoryFilter, RcsHistoryItem, RcsHistoryPage, RcsOverview, RcsPreview } from './rcsDiagTypes'
@@ -123,6 +124,21 @@ async function uploadPackage(file: File): Promise<UploadResult> {
   return body.data as UploadResult
 }
 
+/** CR-082: the log file of the RCS test trips, saved by the browser. */
+async function downloadTripLog(hours: number): Promise<string> {
+  const res = await fetch(`${BASE_URL}/api/rcs-trips/log?hours=${hours}`, { credentials: 'include', headers: { 'X-WCS-Client': 'web' } })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new ApiRequestError(res.status, body?.error ?? { code: 'HTTP_' + res.status, message: res.statusText || 'Request failed' })
+  }
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'wcs-rcs-trip-log.json'
+  const url = URL.createObjectURL(await res.blob())
+  const link = document.createElement('a')
+  link.href = url; link.download = name; link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000)
+  return name
+}
+
 const qs = (params: Record<string, string | number | undefined>) => {
   const s = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') s.set(k, String(v))
@@ -142,6 +158,22 @@ const realApi = {
   unlinkedRcsMessages: () => request<RcsMessageSummary[]>('/api/execution-mode/unlinked-messages?take=50'),
   taskRcsMessages: (taskId: string) => request<RcsMessageSummary[]>(`/api/tasks/${taskId}/rcs-messages`),
   rcsMessage: (id: string) => request<RcsMessageDetail>(`/api/rcs-messages/${id}`),
+  downloadTripLog,
+  // CR-082: hand-driven RCS test trips (Admin)
+  tripTemplates: () => request<TripTemplate[]>('/api/rcs-trips/templates'),
+  saveTripTemplate: (body: TripTemplateInput) => request<TripTemplate>('/api/rcs-trips/templates', { method: 'PUT', body: JSON.stringify(body) }),
+  deleteTripTemplate: (id: string) => request<boolean>(`/api/rcs-trips/templates/${id}`, { method: 'DELETE' }),
+  trips: () => request<TripSummary[]>('/api/rcs-trips'),
+  trip: (id: string) => request<Trip>(`/api/rcs-trips/${id}`),
+  startTrip: (templateId: string, confirmRealRcs: boolean, reason: string) => request<Trip>('/api/rcs-trips', { method: 'POST', body: JSON.stringify({ templateId, confirmRealRcs, reason }) }),
+  resendTripCreate: (id: string, reason: string) => request<Trip>(`/api/rcs-trips/${id}/resend-create`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  setTripTaskId: (id: string, taskId: string, reason: string) => request<Trip>(`/api/rcs-trips/${id}/task-id`, { method: 'POST', body: JSON.stringify({ taskId, reason }) }),
+  approveTripStep: (id: string, stepId: string, tickedChecks: number[], acceptNoCallback: boolean) => request<Trip>(`/api/rcs-trips/${id}/steps/${stepId}/approve`, { method: 'POST', body: JSON.stringify({ tickedChecks, acceptNoCallback }) }),
+  resendTripStep: (id: string, stepId: string, reason: string) => request<Trip>(`/api/rcs-trips/${id}/steps/${stepId}/resend`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  confirmTripStep: (id: string, stepId: string, reason: string) => request<Trip>(`/api/rcs-trips/${id}/steps/${stepId}/confirm`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  tripStatus: (id: string) => request<Trip>(`/api/rcs-trips/${id}/status`, { method: 'POST' }),
+  cancelTripTask: (id: string, reason: string) => request<Trip>(`/api/rcs-trips/${id}/cancel-task`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  closeTrip: (id: string, passed: boolean, note: string) => request<Trip>(`/api/rcs-trips/${id}/close`, { method: 'POST', body: JSON.stringify({ passed, note }) }),
   // CR-081: switches of real operation (Admin) and the operator confirmation of a transport task
   runtimeSettings: () => request<RuntimeSettingsView>('/api/runtime-settings'),
   saveRealRcsSettings: (body: { settings: RealRcsSettings; callbackSecret: string | null; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/real-rcs', { method: 'PUT', body: JSON.stringify(body) }),

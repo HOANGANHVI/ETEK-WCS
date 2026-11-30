@@ -23,7 +23,7 @@ public sealed record RcsCallbackResult(RcsCallbackStatus Status, string Code, st
 /// tell WCS which AMR the RCS chose (recorded by the existing CR-028 rules), that the AMR started, that the RCS ended the task (does NOT complete it without a confirmed drop) or that the task was cancelled.
 /// A repeated reqCode is a duplicate (the RCS repeats a request with the same reqCode); an out-of-order event is noted and ignored by the existing state machine.
 /// </summary>
-public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, RcsIntegrationService integration, ILogger<RcsCallbackService> logger)
+public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, RcsIntegrationService integration, RcsTrips.IRcsTripRepository trips, ILogger<RcsCallbackService> logger)
 {
     public string Path => options.Value.Callback.Path;
     public string HeaderName => options.Value.Callback.HeaderName;
@@ -110,6 +110,8 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
 
     private async Task<(RcsCallbackStatus, RcsCallbackState, string?)> ApplyAsync(RcsCorrelation? c, RcsCallbackFields cb, CancellationToken ct)
     {
+        // CR-082: a callback of a hand-driven test trip is kept for its screen; it changes nothing
+        if (c is null && await trips.OwnsTaskCodeAsync(cb.TaskCode!.Trim(), ct)) return (RcsCallbackStatus.Ignored, RcsCallbackState.Ignored, "Recorded for an RCS test trip");
         if (c is null) return (RcsCallbackStatus.Unmatched, RcsCallbackState.Unmatched, "No RCS session and no task has this taskCode");
         // the create request is not answered yet: the task cannot take an event now, it is handled on a later pass
         if (c.SessionState == RcsSessionState.CreatePending) return (RcsCallbackStatus.Deferred, RcsCallbackState.Received, "Waiting for the answer of the create request");
