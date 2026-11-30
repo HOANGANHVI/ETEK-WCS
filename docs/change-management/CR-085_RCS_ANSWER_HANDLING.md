@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | **S1 được chủ dự án quyết định** (2026-11-30: "mã 6 không phải thành công, mã 0 mới là thành công") và đã triển khai trên nhánh `feature/cr-085-code-6-not-success`, **chưa commit / merge**. S2, S3, S4: `PENDING_APPROVAL` |
+| **Trạng thái** | **S1 được chủ dự án quyết định** (2026-11-30: "mã 6 không phải thành công, mã 0 mới là thành công") và **đã triển khai, đã merge vào `main`** (7d8660f, merge 9d5d320), áp dụng trên máy phát triển 2026-11-30. S2, S3, S4: `PENDING_APPROVAL` |
 | **Nguồn** | Log máy deploy `wcs-rcs-trip-log-20261130-165416.json` (bản `8dea549`), không đưa vào repository |
 | **Nền** | Sau CR-084 |
 

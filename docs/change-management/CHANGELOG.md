@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-085 (S1) Only RCS code 0 is a success (2026-11-30) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-085 (S1) Only RCS code 0 is a success (2026-11-30) – MERGED INTO MAIN (7d8660f, merge 9d5d320) AND APPLIED LOCALLY 2026-11-30
 
 - Code 6 ("request number already exists") is no longer treated as accepted: the outcome is unknown; a continueTask is held for an Admin, a create is checked with queryTaskStatus. No migration.
 
