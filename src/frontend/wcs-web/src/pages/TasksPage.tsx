@@ -232,6 +232,8 @@ function TaskDetail({ id, codes, askCancel, isAdmin, onCancelDone, onEdit, onDel
           // Cancelling a task an AGV already took, and the simulator step, are Admin-only (also enforced by the API).
           const canCancel = isAdmin && !editable && CANCELLABLE.includes(t.state)
           const simulator = ENGINEERING_TOOLS && isAdmin && health.data?.integration.mode === 'Simulator'
+          // CR-081: the operator confirmation of a physical Pick / Drop (Admin; the server applies the same rules as for any other source)
+          const confirmLeg: 'pick' | 'drop' | null = !isAdmin || DEMO_MODE || !['Executing', 'CancelPending'].includes(t.state) ? null : !t.pickConfirmedAt ? 'pick' : !t.dropConfirmedAt ? 'drop' : null
           const events = history.data ?? []
           const deviceEvents = events.filter((h) => h.source === 'PLC' || h.source === 'RCS' || DEVICE_EVENT_RE.test(h.event))
           return (
@@ -278,7 +280,7 @@ function TaskDetail({ id, codes, askCancel, isAdmin, onCancelDone, onEdit, onDel
                 </div>
               </section>
 
-              {(editable || canCancel || (simulator && !['Completed', 'Failed', 'Cancelled'].includes(t.state))) && (
+              {(editable || canCancel || confirmLeg || (simulator && !['Completed', 'Failed', 'Cancelled'].includes(t.state))) && (
                 <section className="detail-sec">
                   <h3>{tr('tasks.secActions')}</h3>
                   {askCancel || confirming ? (
@@ -296,6 +298,10 @@ function TaskDetail({ id, codes, askCancel, isAdmin, onCancelDone, onEdit, onDel
                       {editable && <Button disabled={busy} onClick={() => onEdit(t)}>{tr('tasks.editTask')}</Button>}
                       {editable && <Button variant="danger" disabled={busy} onClick={() => onDelete(t)}>{tr('tasks.deleteTask')}</Button>}
                       {canCancel && <Button variant="danger" disabled={busy} onClick={() => setConfirming(true)}>{tr('tasks.cancelTask')}</Button>}
+                      {confirmLeg && <Button disabled={busy} data-confirm={confirmLeg} onClick={() => {
+                        if (!window.confirm(tr(confirmLeg === 'pick' ? 'tasks.confirmPickBody' : 'tasks.confirmDropBody'))) return
+                        void run(async () => { const r = await api.taskConfirm(t.id, confirmLeg); if (r.outcome === 'Rejected' || r.outcome === 'Ignored') throw new Error(r.message) }, tr('tasks.confirmRecorded'))
+                      }}>{tr(confirmLeg === 'pick' ? 'tasks.confirmPick' : 'tasks.confirmDrop')}</Button>}
                       {simulator && <Button variant="primary" disabled={busy} onClick={() => void run(() => api.simulateNext(t.id))}>{tr('tasks.simNext')}</Button>}
                     </div>
                   )}

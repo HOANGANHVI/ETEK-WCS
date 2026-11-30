@@ -72,7 +72,6 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
         {
             Assert.IsType<WCS.Infrastructure.ModeControl.RoutedRcsClient>(IRcsClientDecorator.Unwrap(off.Services.GetRequiredService<IRcsClient>()));   // CR-038: the routed client; Simulator is the default mode (exactly as before CR-030)
             Assert.Equal(WCS.Domain.Rcs.ExecutionMode.Simulator, off.Services.GetRequiredService<IExecutionModeProvider>().Current.Mode);
-            Assert.False(off.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<RealDispatchOptions>>().Value.Enabled);
             Assert.Empty(off.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<RealDispatchOptions>>().Value.Locations);   // no mapping unless configured
             Assert.Empty(off.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<RealDispatchOptions>>().Value.Processes);
         }
@@ -206,14 +205,14 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
     [Fact]
     public void The_readiness_report_names_what_is_missing_and_never_generates_a_mapping()
     {
-        var empty = new RealDispatchOptions { Enabled = true };
+        var empty = new RealDispatchOptions();
         var report = RealDispatchReadiness.Report(empty);
         Assert.Contains(report, x => x.Contains("Processes is empty")); Assert.Contains(report, x => x.Contains("Locations is empty"));
         Assert.Empty(empty.Locations); Assert.Empty(empty.Processes);
         Assert.NotNull(RealDispatchReadiness.LocationProblem("F1", new LocationMapping { PositionCode = "p", Type = "99" }));
         Assert.NotNull(RealDispatchReadiness.ProcessProblem(ProcessFlow.Bp01, new ProcessMapping { TaskTyp = "F01", PositionPath = ["Destination"] }));
         Assert.Null(RealDispatchReadiness.ProcessProblem(ProcessFlow.Bp01, new ProcessMapping { TaskTyp = "F01", PositionPath = ["Source"] }));
-        Assert.Contains(RealDispatchReadiness.Report(new RealDispatchOptions { Enabled = true, Callback = new CallbackOptions { Enabled = true } }), x => x.Contains("every callback will be refused"));
+        Assert.Contains(RealDispatchReadiness.Report(new RealDispatchOptions { Callback = new CallbackOptions { Enabled = true } }), x => x.Contains("every callback will be refused"));
     }
 
     // ================================================================================================ timeout, retry, duplicates, outage

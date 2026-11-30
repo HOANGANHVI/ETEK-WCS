@@ -78,12 +78,9 @@ Làm theo thứ tự. **Chưa bước nào được kiểm chứng trên Docker 
 
 ```
 PLC_MODE=Simulator
-PLC_ALLOW_SIMULATOR_IN_PRODUCTION=true
 PLC_ALLOW_LIVE_CONNECTION=false
 PLC_WRITE_ENABLED=false
 PLC_WRITE_ALLOWLIST=
-RCS_ALLOW_SIMULATOR_IN_PRODUCTION=true
-RCS_REAL_DISPATCH_ENABLED=false
 WCS_COOKIE_SECURE=SameAsRequest
 ```
 
@@ -91,7 +88,7 @@ WCS_COOKIE_SECURE=SameAsRequest
 
 Chạy `deploy.ps1`, rồi `status.ps1`; đăng nhập, đổi mật khẩu; chạy `docs/DEPLOYMENT_TEST_CHECKLIST.md`.
 
-**Bước B – Kết nối PLC chỉ đọc** (chỉ khi kỹ sư PLC đồng ý): `PLC_MODE=RealReadOnly`, `PLC_ALLOW_SIMULATOR_IN_PRODUCTION=false`, `PLC_ALLOW_LIVE_CONNECTION=true`; giữ `PLC_WRITE_ENABLED=false` và danh sách rỗng. Xem mục 8.
+**Bước B – Kết nối PLC chỉ đọc** (chỉ khi kỹ sư PLC đồng ý): `PLC_MODE=RealReadOnly`, `PLC_ALLOW_LIVE_CONNECTION=true`; giữ `PLC_WRITE_ENABLED=false` và danh sách rỗng. Xem mục 8.
 
 **Bước C – Ghi thử:** chưa được phép. Cần đủ điều kiện ở báo cáo Phase 2 §8.
 
@@ -104,6 +101,8 @@ Bản này có các migration chỉ-tiến (gồm CR-041 và CR-042); `deploy.ps
 **Kiểm tra tự động** (máy kiểm thử có Docker và `jq`, không đụng bản cài đặt khác): `bash tests/deployment/compose-smoke.sh`.
 
 ## 4. Cấu hình `.env`
+
+**CR-081:** `PLC_MODE`, `PLC_ALLOW_LIVE_CONNECTION`, `PLC_WRITE_ENABLED`, `RCS_FLEET_SOURCE`, `RCS_CALLBACK_*`, `RCS_REAL_DISPATCH_CONFIG_FILE` và `WCS_ALLOW_NETWORK_PROBE` chỉ là **giá trị ban đầu**. Khi Admin lưu mục tương ứng tại trang **Cấu hình chạy thật**, giá trị đã lưu được dùng ngay, không cần khởi động lại. Chọn chế độ Simulator / AGV thật tại trang Vận hành. `PLC_WRITE_ALLOWLIST` vẫn chỉ đặt trong `.env`.
 
 | Biến | Ý nghĩa | Mặc định |
 |---|---|---|
@@ -118,7 +117,6 @@ Bản này có các migration chỉ-tiến (gồm CR-041 và CR-042); `deploy.ps
 | `PLC_WRITE_ENABLED` | Khóa ghi (CR-015/CR-019): `true` để cho phép ghi | `false` |
 | `PLC_WRITE_ALLOWLIST` (CR-044, CR-045) | **Bắt buộc để ghi thật.** Danh sách điểm được ghi, một dòng, ngăn bằng `;`: `PlcId\|StationId\|Signal\|Address` (tín hiệu STRING thêm `\|Words`). Rỗng = không ghi gì. Một mục sai thì **cả danh sách không có hiệu lực**. Thanh ghi dành riêng của IO Map chưa xác nhận bị chặn dù đã khai báo | rỗng |
 | *(đã bỏ, CR-019)* `PLC_WRITE_APPROVAL_REFERENCE`, `PLC_WRITE_HANDSHAKE_APPROVED` | Không còn được đọc. Dòng cũ trong `.env` được bỏ qua, không gây lỗi; có thể xóa. Phê duyệt duy nhất là **Duyệt ghi theo từng IO** của Admin | — |
-| `PLC_ALLOW_SIMULATOR_IN_PRODUCTION` | Production từ chối `Plc:Mode=Simulator` trừ khi `true` (chỉ để khởi động có giám sát khi chưa có PLC) | `false` |
 | `WCS_ALLOW_NETWORK_PROBE` | Cho phép phép thử TCP của "Kiểm tra kết nối" (chỉ mở/đóng cổng) | `false` |
 | `WCS_LOG_LEVEL`, `WCS_TIMEZONE`, `WCS_VERSION` | Log, múi giờ, nhãn image | `Information`, `Asia/Ho_Chi_Minh`, commit |
 | `WCS_*_CPUS`, `WCS_*_MEMORY` | Giới hạn tài nguyên container | DB 2 CPU/2g, backend 3 CPU/3g |
@@ -182,9 +180,9 @@ Nếu không tới được PLC: kiểm tra PLC bật và cùng mạng 192.168.1
 
 ## 9. An toàn Production
 
-- Backend **từ chối khởi động** nếu Production chạy `Plc:Mode=Simulator` (trừ khi `PLC_ALLOW_SIMULATOR_IN_PRODUCTION=true`, có cảnh báo trong log). Khi ngoại lệ bật, giao diện vẫn ghi rõ "Chưa kết nối PLC thật", không có handshake tự động.
+- Production chạy `Plc:Mode=Simulator` chỉ được cảnh báo trong log (CR-081, không còn từ chối khởi động); giao diện ghi rõ "Chưa kết nối PLC thật". Không dùng PLC mô phỏng cùng `Plc:Integration:Enabled=true`.
 - API mô phỏng (`/api/plc/simulator/*`) bị chặn ở Production; giao diện bản build không hiển thị công cụ mô phỏng. **Ghi PLC (`test-write`) không còn bị chặn theo môi trường (CR-015)**: nó được bảo vệ bởi quyền Admin, duyệt quyền ghi từng IO, kiểm tra giá trị, WritePolicy (đủ khóa ghi) và Audit Log.
-- **RCS hiện chỉ có adapter mô phỏng**: nhiệm vụ **không** được gửi tới AGV/RCS thật; giao diện hiển thị thông báo này trên mọi màn hình.
+- Nhiệm vụ chỉ được gửi tới RCS thật khi Admin chọn chế độ **AGV thật** và đã nhập đủ cấu hình. Adapter RCS thật **chưa được kiểm chứng** với RCS-2000 thật.
 - PostgreSQL không publish ra LAN; backend không publish; không dùng privileged hay host network; backend chạy bằng user không phải root.
 - **Forwarded headers:** backend chỉ chấp nhận `X-Forwarded-For/Proto` từ địa chỉ Nginx được chỉ định (`Deployment:TrustedProxyNetworks`, mặc định `172.30.0.10/32`); từ nguồn khác header bị bỏ qua. Nginx ghi đè `X-Forwarded-For` bằng địa chỉ thật của client (không nối thêm giá trị client gửi). Bật tin cậy mà không có danh sách proxy, hoặc dùng `0.0.0.0/0`, thì backend từ chối khởi động. Backend không được publish ra LAN: **không bao giờ thêm `ports:` cho `backend`/`postgres` trong Compose.**
 - **Khóa mã hóa (Data Protection key ring):** nằm trong volume `etek_wcs_keys` (`/keys`) và dùng để giải mã mật khẩu/token PLC–RCS đã lưu trong database. ASP.NET ghi cảnh báo "No XML encryptor configured": các file khóa **không được mã hóa thêm** khi lưu trên volume. Vì vậy: (1) bảo vệ máy triển khai (tài khoản Windows riêng, khóa màn hình, BitLocker cho ổ đĩa, giới hạn người có quyền Docker/Administrator); (2) coi `wcs-keys-*.tgz` và `.env` là **bí mật**: lưu ở nơi hạn chế quyền, không đưa vào Git/email; (3) luôn giữ backup khóa cùng bản backup database tương ứng, vì mất khóa = không giải mã được mật khẩu/token đã lưu (phải nhập lại). Cơ chế mã hóa hiện tại **chưa được thay đổi**; việc mã hóa key ring (chứng chỉ/DPAPI) cần đánh giá ảnh hưởng tới khả năng giải mã dữ liệu cũ trước khi làm.
@@ -214,7 +212,7 @@ Nếu không tới được PLC: kiểm tra PLC bật và cùng mạng 192.168.1
 | `Docker engine is not running` | Mở Docker Desktop, chờ "Engine running". |
 | `POSTGRES_PASSWORD is required` / `.env not found` | Tạo `C:\ETEK-WCS\config\.env` từ `.env.example`. |
 | Đăng nhập được nhưng lập tức bị đăng xuất (HTTP) | Đặt `WCS_COOKIE_SECURE=SameAsRequest` (chỉ HTTP LAN thử nghiệm), `start.ps1`. |
-| Backend `unhealthy` | `docker compose -p etek-wcs logs backend`; kiểm tra `PLC_MODE`/`PLC_ALLOW_SIMULATOR_IN_PRODUCTION` (xem mục 9) và `/healthz` trong `status.ps1`. |
+| Backend `unhealthy` | `docker compose -p etek-wcs logs backend`; kiểm tra `PLC_MODE` và `/healthz` trong `status.ps1`. |
 | `migrator` exit khác 0 | `docker compose -p etek-wcs logs migrator`; backend không chạy cho tới khi sửa xong. Không xóa volume. |
 | Cổng 80 bị chiếm | Đổi `WCS_HTTP_PORT` (vd 8080), `start.ps1`. |
 | Quá chậm/thiếu RAM | Tăng `memory` trong `.wslconfig`, giảm/tăng `WCS_*_MEMORY`. |

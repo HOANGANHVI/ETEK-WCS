@@ -38,28 +38,22 @@ public class Cr006DeploymentTests(DatabaseFixture fixture)
         Assert.Throws<InvalidOperationException>(() => AuthSetup.ResolveSecurePolicy(configured, false));
 
     [Fact]
-    public void Production_refuses_the_simulator_unless_explicitly_allowed_and_never_with_integration()
+    public void Production_reports_the_simulator_and_never_allows_it_with_integration()
     {
         var prod = new Env("Production");
-        Assert.Throws<InvalidOperationException>(() => ProductionSafety.Validate(Cfg(), prod));                                      // Plc:Mode unset = Simulator
-        Assert.Throws<InvalidOperationException>(() => ProductionSafety.Validate(Cfg(("Plc:Mode", "Simulator")), prod));
-        Assert.Throws<InvalidOperationException>(() => ProductionSafety.Validate(Cfg(("Plc:AllowSimulatorInProduction", "false")), prod));
-        Assert.True(ProductionSafety.Validate(Cfg(("Plc:AllowSimulatorInProduction", "true")), prod));                               // explicit exception
-        Assert.Throws<InvalidOperationException>(() => ProductionSafety.Validate(Cfg(("Plc:AllowSimulatorInProduction", "true"), ("Plc:Integration:Enabled", "true")), prod));
+        Assert.True(ProductionSafety.Validate(Cfg(), prod));                                                                        // CR-081: Plc:Mode unset = Simulator: reported, not refused
+        Assert.True(ProductionSafety.Validate(Cfg(("Plc:Mode", "Simulator")), prod));
+        Assert.Throws<InvalidOperationException>(() => ProductionSafety.Validate(Cfg(("Plc:Integration:Enabled", "true")), prod));
         Assert.False(ProductionSafety.Validate(Cfg(("Plc:Mode", "RealReadOnly")), prod));                                           // real mode: no exception needed
         Assert.False(ProductionSafety.Validate(Cfg(), new Env("Development")));                                                     // other environments untouched
         Assert.False(ProductionSafety.Validate(Cfg(), new Env("Testing")));
     }
 
     [Fact]
-    public async Task Production_host_does_not_start_with_the_simulator_by_default_and_starts_with_the_explicit_exception()
+    public async Task Production_host_starts_with_the_simulator_and_reports_it()
     {
         await using var h = await Harness.CreateAsync(fixture);
-        var refused = new DbApiFactory(fixture).WithWebHostBuilder(b => b.UseEnvironment("Production"));
-        Assert.ThrowsAny<Exception>(() => refused.CreateClient());
-        await refused.DisposeAsync();
-
-        await using var allowed = new DbApiFactory(fixture).WithWebHostBuilder(b => { b.UseEnvironment("Production"); b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { [ProductionSafety.AllowKey] = "true", [ProductionSafety.FleetAllowKey] = "true" })); });
+        await using var allowed = new DbApiFactory(fixture).WithWebHostBuilder(b => b.UseEnvironment("Production"));
         var anon = allowed.CreateClient();
         Assert.Equal(200, (int)(await anon.GetAsync("/healthz")).StatusCode);
     }

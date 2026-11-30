@@ -18,6 +18,7 @@ import type { AddPlcBody, QueueAlert, StartableProcess, QueueScopeResult, Refere
 import type {
   ApplyBody, ApplyResult, ExportDependencyReport, ImportPlan, MaintenanceView, ProductModelInfo, Selection, TransferGroup, TransferGroupId, TransferStatus, UploadResult,
 } from './configTransferTypes'
+import type { NetworkSettings, PlcSwitchSettings, RealRcsSettings, RuntimeSettingsView } from './runtimeSettingsTypes'
 import type { RackBlocker } from '../lib/rackBlock'
 import type { FleetView } from './fleetTypes'
 import type { RcsParameter, RcsParameters, RcsCallbacks, RcsCatalog, RcsCheckState, RcsExecution, RcsHistoryFilter, RcsHistoryItem, RcsHistoryPage, RcsOverview, RcsPreview } from './rcsDiagTypes'
@@ -141,6 +142,12 @@ const realApi = {
   unlinkedRcsMessages: () => request<RcsMessageSummary[]>('/api/execution-mode/unlinked-messages?take=50'),
   taskRcsMessages: (taskId: string) => request<RcsMessageSummary[]>(`/api/tasks/${taskId}/rcs-messages`),
   rcsMessage: (id: string) => request<RcsMessageDetail>(`/api/rcs-messages/${id}`),
+  // CR-081: switches of real operation (Admin) and the operator confirmation of a transport task
+  runtimeSettings: () => request<RuntimeSettingsView>('/api/runtime-settings'),
+  saveRealRcsSettings: (body: { settings: RealRcsSettings; callbackSecret: string | null; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/real-rcs', { method: 'PUT', body: JSON.stringify(body) }),
+  saveNetworkSettings: (body: { settings: NetworkSettings; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/network', { method: 'PUT', body: JSON.stringify(body) }),
+  savePlcSettings: (body: { settings: PlcSwitchSettings; confirmRealPlc: boolean; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/plc', { method: 'PUT', body: JSON.stringify(body) }),
+  taskConfirm: (taskId: string, leg: 'pick' | 'drop') => request<{ outcome: string; message: string }>(`/api/tasks/${taskId}/confirm-${leg}`, { method: 'POST' }),
   // CR-080: execution timeline
   trace: (kind: 'orders' | 'tasks', id: string, from?: string, to?: string) => {
     const q = new URLSearchParams(); if (from) q.set('from', from); if (to) q.set('to', to)

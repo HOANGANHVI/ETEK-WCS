@@ -78,6 +78,8 @@ services:
       # X-Forwarded-* is honoured ONLY from the Nginx container (fixed address on edge_net); from any other sender it is ignored.
       Deployment__TrustForwardedHeaders: "true"
       Deployment__TrustedProxyNetworks__0: ${WCS_NGINX_IP:-172.30.0.10}/32
+      # CR-081: PLC_*, RCS_FLEET_SOURCE, RCS_CALLBACK_*, RCS_REAL_DISPATCH_CONFIG_FILE and WCS_ALLOW_NETWORK_PROBE below are only INITIAL values. Once an Admin saves the matching section on the
+      # page "Real operation settings", the saved values are used (no restart) and these lines are ignored for that section. PLC_WRITE_ALLOWLIST stays a deployment setting.
       # PLC safety (CR-002/CR-006/CR-015). Defaults: no simulator and no socket to a physical PLC. RealReadWrite is the supported mode, but a write is executed ONLY when the
       # runtime really is in RealReadWrite (AllowLiveConnection + Write.Enabled both set, CR-019) and the point has an Admin write approval;
       # with any key missing the runtime stays read-only (shown on the PLC pages). The keys below are deliberately false here.
@@ -87,11 +89,8 @@ services:
       # CR-044 / CR-045: deny by default. A real write also needs the point declared here: "PlcId|StationId|Signal|Address" entries separated by ";" (empty = nothing is written).
       # The reserved registers of the unconfirmed IO map are part of the application settings and are refused even when declared.
       Plc__Write__AllowListText: ${PLC_WRITE_ALLOWLIST:-}
-      Plc__AllowSimulatorInProduction: ${PLC_ALLOW_SIMULATOR_IN_PRODUCTION:-false}
       # RCS has only a simulator adapter (project baseline): Integration:Mode must stay "Simulator"; no network probe unless enabled.
       Integration__Mode: Simulator
-      # CR-008A: Production refuses tasks (RCS_NOT_CONNECTED) while only the RCS simulator exists. true = supervised test with a simulated RCS (no AGV moves).
-      Rcs__AllowSimulatorInProduction: ${RCS_ALLOW_SIMULATOR_IN_PRODUCTION:-false}
       Integration__AllowNetworkProbe: ${WCS_ALLOW_NETWORK_PROBE:-false}
       # CR-027: where the AMR fleet list comes from. Simulator (default, an EMPTY simulated list) or Real (read-only queryAgvStatus to the RCS saved by an Admin in "Kết nối RCS"; sends no task command).
       Rcs__Fleet__Source: ${RCS_FLEET_SOURCE:-Real}
@@ -100,7 +99,6 @@ services:
       Rcs__Dispatch__Mode: ${RCS_DISPATCH_MODE:-Legacy}
       # CR-030: the REAL RCS dispatch adapter (genAgvSchedulingTask, queryTaskStatus, continueTask, cancelTask, agvCallback). OFF by default. It also needs the RCS connection saved in the UI, a location/process
       # mapping (a JSON file, see .env.example: RCS_REAL_DISPATCH_CONFIG_FILE) and, for the RCS -> WCS callback, a shared secret and/or allowed source addresses. Nothing is sent while anything is missing.
-      Rcs__RealDispatch__Enabled: ${RCS_REAL_DISPATCH_ENABLED:-false}
       Rcs__RealDispatch__ConfigFile: ${RCS_REAL_DISPATCH_CONFIG_FILE:-}
       Rcs__RealDispatch__Callback__Enabled: ${RCS_CALLBACK_ENABLED:-false}
       Rcs__RealDispatch__Callback__SharedSecret: ${RCS_CALLBACK_SHARED_SECRET:-}

@@ -86,7 +86,7 @@ public class Cr038OperationsCreateTests(DatabaseFixture fixture)
     {
         await using var h = await ProductionAsync();
         var real = await Svc(h, s => s.TransitionAsync(To(ExecutionMode.Real), "admin"));
-        Assert.False(real.Succeeded); Assert.Contains(real.Failed, c => c.Code == "REAL_DISPATCH_ENABLED");
+        Assert.False(real.Succeeded); Assert.Contains(real.Failed, c => c.Code == "RCS_CONNECTION");
         Assert.False(Guard(h).Allowed);                                                             // a refused switch opens nothing
         await Assert.ThrowsAsync<AppException>(() => Svc(h, s => s.TransitionAsync(new ModeTransitionRequest("x", ExecutionMode.Simulator, " ", false), "admin")));   // a reason is still required
         Assert.False(Guard(h).Allowed);

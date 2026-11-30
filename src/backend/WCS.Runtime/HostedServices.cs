@@ -82,7 +82,7 @@ public sealed class AgvStatusHostedService(IServiceScopeFactory scopes, Microsof
 /// Starts the 4 PLC workers once the IO catalog exists in the database (the seed hosted service creates it), and stops them with the host.
 /// Disabled by Plc:RuntimeEnabled=false. A database that is not migrated yet only delays the start (it never crashes the host).
 /// </summary>
-public sealed class PlcRuntimeHostedService(IPlcRuntime runtime, IServiceScopeFactory scopes, ILogger<PlcRuntimeHostedService> logger) : BackgroundService
+public sealed class PlcRuntimeHostedService(IPlcRuntime runtime, IServiceScopeFactory scopes, WCS.Application.RuntimeSettings.RuntimeSettingsService settings, ILogger<PlcRuntimeHostedService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -92,7 +92,12 @@ public sealed class PlcRuntimeHostedService(IPlcRuntime runtime, IServiceScopeFa
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var any = (await scope.ServiceProvider.GetRequiredService<WCS.Application.Plc.IPlcConfigRepository>().ListConnectionsAsync(stoppingToken)).Count > 0;
-                if (any) { await runtime.StartAsync(stoppingToken); break; }
+                if (any)
+                {
+                    await settings.EnsureLoadedAsync(stoppingToken);   // CR-081: the PLC switches an Admin saved
+                    await runtime.StartAsync(stoppingToken);
+                    break;
+                }
                 logger.LogInformation("PLC runtime is waiting for the PLC catalog to be seeded");
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "PLC runtime could not start yet (is the database migrated?)"); }

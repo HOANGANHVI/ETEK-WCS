@@ -4,7 +4,7 @@ using WCS.Domain.Rcs;
 
 namespace WCS.Api.Api;
 
-public sealed record ModeTransitionBody(string RequestId, string Target, string Reason, bool ConfirmRealAgv);
+public sealed record ModeTransitionBody(string RequestId, string Target, string Reason, bool ConfirmRealAgv, bool AcceptWarnings = false);
 public sealed record RecoveryAckBody(string RequestId, string Reason);
 public sealed record AdoptLegacyBody(string Reason);
 
@@ -24,7 +24,7 @@ internal static class ExecutionModeEndpoints
         g.MapGet("history", async (HttpContext c, int? take, IExecutionModeService s, CancellationToken ct) =>
             ApiResults.Ok(c, await s.HistoryAsync(take ?? 50, ct))).RequireAuthorization(admin);
         g.MapPost("transition", async (HttpContext c, ModeTransitionBody b, IExecutionModeService s, CancellationToken ct) =>
-            ApiResults.Ok(c, await s.TransitionAsync(new ModeTransitionRequest(b.RequestId, ParseTarget(b.Target), b.Reason, b.ConfirmRealAgv), c.Actor().Username, ct))).RequireAuthorization(admin);
+            ApiResults.Ok(c, await s.TransitionAsync(new ModeTransitionRequest(b.RequestId, ParseTarget(b.Target), b.Reason, b.ConfirmRealAgv, b.AcceptWarnings), c.Actor().Username, ct))).RequireAuthorization(admin);
         g.MapPost("recovery/acknowledge", async (HttpContext c, RecoveryAckBody b, IExecutionModeService s, CancellationToken ct) =>
             ApiResults.Ok(c, await s.AcknowledgeRecoveryAsync(b.RequestId, b.Reason, c.Actor().Username, ct))).RequireAuthorization(admin);
 

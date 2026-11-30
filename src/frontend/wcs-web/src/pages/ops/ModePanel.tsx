@@ -5,7 +5,7 @@ import { Button, Pill } from '../../components/ui'
 import { useT, type MsgKey } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { describeError } from '../../i18n/vi'
-import { canConfirmSwitch, modeState, modeTag, newRequestId, otherMode, applyTransition, sendTransition, type TransitionState } from '../../lib/modeConsole'
+import { canConfirmSwitch, hasWarnings, modeState, modeTag, newRequestId, otherMode, applyTransition, sendTransition, type TransitionState } from '../../lib/modeConsole'
 
 /** The server calls the panel makes (the page passes the real client, the tests a fake). The panel never chooses a dispatcher: it asks, and the server decides. */
 export interface ModePanelApi {
@@ -33,7 +33,7 @@ function Conditions({ r }: { r: ModeReadiness }) {
       <ul className="ops-conditions">
         {r.conditions.map((c) => (
           <li key={c.code} data-condition={c.code} data-ok={c.ok ? 'yes' : 'no'}>
-            <Pill tone={c.ok ? 'ok' : 'bad'}>{t(c.ok ? 'ops.condOk' : 'ops.condNo')}</Pill> <strong>{t(`ops.cond_${c.code}` as MsgKey)}</strong>
+            <Pill tone={c.ok ? 'ok' : c.warning ? 'warn' : 'bad'}>{t(c.ok ? 'ops.condOk' : c.warning ? 'ops.condWarn' : 'ops.condNo')}</Pill> <strong>{t(`ops.cond_${c.code}` as MsgKey)}</strong>
             {!c.ok && <div className="muted small">{c.message}</div>}
           </li>
         ))}
@@ -64,6 +64,7 @@ export function ModePanel({ view, loadFailed, isAdmin, api, onChanged }: Props) 
   const [readiness, setReadiness] = useState<ModeReadiness | null>(null)
   const [reason, setReason] = useState('')
   const [ack, setAck] = useState(false)
+  const [acceptWarnings, setAcceptWarnings] = useState(false)
   const [tState, setTState] = useState<TransitionState>(() => ({ phase: 'idle', requestId: newRequestId() }))
   const ref = useRef(tState)
   const [result, setResult] = useState<ModeTransitionResult | null>(null)
@@ -86,7 +87,6 @@ export function ModePanel({ view, loadFailed, isAdmin, api, onChanged }: Props) 
   const notChosen = view.mode === 'Simulator' && !view.isExplicit
   const target: ExecMode = choosing && notChosen ? 'Simulator' : otherMode(view.mode)
   const state = modeState(view)
-  const realBlockedByDeployment = otherMode(view.mode) === 'Real' && !view.realDispatchConfigured
   const phase = tState.phase
 
   const openSwitch = async (to: ExecMode) => {
@@ -94,9 +94,9 @@ export function ModePanel({ view, loadFailed, isAdmin, api, onChanged }: Props) 
     applyTransition(holder, 'reset')
     try { setReadiness(await api.readiness(to)) } catch (e) { setError(describeError(e)) }
   }
-  const close = () => { setChoosing(false); setOpen(false); setReason(''); setAck(false); setResult(null); setError(null); applyTransition(holder, 'reset') }
+  const close = () => { setChoosing(false); setOpen(false); setReason(''); setAck(false); setAcceptWarnings(false); setResult(null); setError(null); applyTransition(holder, 'reset') }
   const confirm = async (event: 'send' | 'retry') => {
-    const r = await sendTransition(holder, api, target, reason, ack, event)
+    const r = await sendTransition(holder, api, target, reason, ack, event, acceptWarnings && hasWarnings(readiness))
     if (r.result) { setResult(r.result); setError(null); if (r.result.succeeded) onChanged() }
     else if (r.error) setError(describeError(r.error))
   }
@@ -134,11 +134,11 @@ export function ModePanel({ view, loadFailed, isAdmin, api, onChanged }: Props) 
 
       {!isAdmin ? <p className="muted small">{t('ops.modeAdminOnly')}</p> : (
         <>
-          {realBlockedByDeployment && <div className="notice notice-warn" role="note">{t('ops.modeRealNotAllowed')}</div>}
+          {view.mode === 'Simulator' && <p className="small"><Link to="/runtime-settings">{t('ops.modeSettingsLink')}</Link></p>}
           {!open && (
             <div className="btn-row">
               {notChosen && <Button variant="primary" disabled={state === 'recovery'} onClick={() => void openSwitch('Simulator')}>{t('ops.modeChooseSimulator')}</Button>}
-              <Button disabled={realBlockedByDeployment || state === 'recovery'} onClick={() => void openSwitch(otherMode(view.mode))}>{t('ops.modeSwitchTo', { mode: modeName(t, otherMode(view.mode)) })}</Button>
+              <Button disabled={state === 'recovery'} onClick={() => void openSwitch(otherMode(view.mode))}>{t('ops.modeSwitchTo', { mode: modeName(t, otherMode(view.mode)) })}</Button>
             </div>
           )}
           {open && (
@@ -156,10 +156,11 @@ export function ModePanel({ view, loadFailed, isAdmin, api, onChanged }: Props) 
                 <>
                   <label className="field"><span className="field-label">{t('ops.modeReason')}</span><input type="text" value={reason} maxLength={500} disabled={phase === 'sending' || phase === 'unknown'} onChange={(e) => setReason(e.target.value)} /></label>
                   {target === 'Real' && <label><input type="checkbox" checked={ack} disabled={phase === 'sending' || phase === 'unknown'} onChange={(e) => setAck(e.target.checked)} /> {t('ops.modeRealAck')}</label>}
+                  {hasWarnings(readiness) && <label className="notice notice-warn" data-warnings="yes"><input type="checkbox" checked={acceptWarnings} disabled={phase === 'sending' || phase === 'unknown'} onChange={(e) => setAcceptWarnings(e.target.checked)} /> {t('ops.modeAcceptWarnings')}</label>}
                   <div className="btn-row">
                     {phase === 'unknown'
                       ? <Button variant="danger" onClick={() => void confirm('retry')}>{t('ops.modeRetry')}</Button>
-                      : <Button variant={target === 'Real' ? 'danger' : 'primary'} disabled={phase === 'sending' || !canConfirmSwitch(readiness, reason, ack)} onClick={() => { applyTransition(holder, 'ask'); void confirm('send') }}>{phase === 'sending' ? t('ops.modeSending') : t('ops.modeConfirm')}</Button>}
+                      : <Button variant={target === 'Real' ? 'danger' : 'primary'} disabled={phase === 'sending' || !canConfirmSwitch(readiness, reason, ack, acceptWarnings)} onClick={() => { applyTransition(holder, 'ask'); void confirm('send') }}>{phase === 'sending' ? t('ops.modeSending') : t('ops.modeConfirm')}</Button>}
                     <Button disabled={phase === 'sending'} onClick={close}>{t('ops.modeCancel')}</Button>
                   </div>
                 </>

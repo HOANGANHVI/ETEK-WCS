@@ -230,7 +230,7 @@ public class Cr038DualModeTests(DatabaseFixture fixture)
         await Svc(h, s => s.InitializeAsync().ContinueWith(_ => 0));
         var r = await Svc(h, s => s.TransitionAsync(To(ExecutionMode.Real), "admin"));
         Assert.False(r.Succeeded);
-        Assert.Contains(r.Failed, c => c.Code == "REAL_DISPATCH_ENABLED"); Assert.Contains(r.Failed, c => c.Code == "RCS_CONNECTION");
+        Assert.Contains(r.Failed, c => c.Code == "RCS_CONNECTION");
         Assert.Contains(r.Failed, c => c.Code == "PROCESS_MAPPING"); Assert.Contains(r.Failed, c => c.Code == "CALLBACK_CONFIG");
         Assert.Equal(ExecutionMode.Simulator, (await Svc(h, s => s.GetAsync())).Mode);
         var hist = await Svc(h, s => s.HistoryAsync(10));
@@ -410,13 +410,13 @@ public class Cr038DualModeTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task The_guard_follows_the_mode_Real_needs_the_deployment_to_allow_it_and_Simulator_is_open_outside_Production()
+    public async Task The_guard_follows_the_mode_and_Simulator_is_open_outside_Production()
     {
         await using var h = await Harness.CreateAsync(fixture);
         var guard = h.Services.GetRequiredService<IRcsDispatchGuard>();
         Assert.True(guard.Check().Allowed);                                                       // Simulator, development-like host
         h.Services.GetRequiredService<IExecutionModeProvider>().Update(new ExecutionModeSnapshot(ExecutionMode.Real, true, false, null, DateTimeOffset.UtcNow, "t"));
         var real = guard.Check();
-        Assert.False(real.Allowed); Assert.Equal("RCS_REAL_NOT_READY", real.Code);               // Rcs:RealDispatch:Enabled is false here
+        Assert.True(real.Allowed);                                                                // CR-081: the chosen mode is the only switch; the adapter still fails closed without its configuration
     }
 }

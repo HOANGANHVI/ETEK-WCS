@@ -258,6 +258,12 @@ public static class Endpoints
                 async () => { await s.RecordUnresolvedCheckAsync(id, r.Note.Trim(), c.Actor().Username, ct); return 0; }, _ => new { unresolved = true }, r.Note);
             return ApiResults.Ok(c, await q.GetTaskAsync(id, ct));
         }).RequireAuthorization(admin);
+        // CR-081: an Admin confirms a physical Pick / Drop of a transport task. The same rules as for any other source apply (state, order, PLC permission); a repeat changes nothing.
+        foreach (var (route, kind, action) in new[] { ("confirm-pick", SignalKind.PickConfirmed, "TASK_CONFIRM_PICK"), ("confirm-drop", SignalKind.DropConfirmed, "TASK_CONFIRM_DROP") })
+            task.MapPost("{id:guid}/" + route, async (HttpContext c, Guid id, ITaskOrchestrator o, CancellationToken ct) =>
+                ApiResults.Ok(c, await Audited.RunAsync(c, action, "Task", id.ToString(), null,
+                    () => o.HandleSignalAsync(new TaskSignal(kind, id, Source: ConfirmationSource.Operator, User: c.Actor().Username, Detail: "Confirmed by an operator"), ct),
+                    x => new { x.Outcome, x.Message }))).RequireAuthorization(admin);
         task.MapPost("{id:guid}/reconcile", async (HttpContext c, Guid id, ReconcileTaskRequest r, IInventoryService inv2, WcsQueries q, CancellationToken ct) =>
         {
             await Audited.RunAsync(c, "TASK_RECONCILE", "Task", id.ToString(), null,
@@ -383,6 +389,9 @@ public static class Endpoints
     public static void MapSimulatorApi(this WebApplication app)
     {
         var sim = app.MapGroup("/api/simulator").WithTags("Simulator").AddEndpointFilter<ValidationFilter>().RequireAuthorization(AuthSetup.AdminPolicy);
+        // CR-030 / CR-081: the simulator can inject RCS and PLC events into tasks, so it does not exist while the operating mode is Real
+        sim.AddEndpointFilter(async (context, next) => context.HttpContext.RequestServices.GetRequiredService<IExecutionModeProvider>().Current.Mode == WCS.Domain.Rcs.ExecutionMode.Real
+            ? Results.NotFound() : await next(context));
         sim.MapPost("tasks/{id:guid}/advance", async (HttpContext c, Guid id, SimulationDriver d, CancellationToken ct) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, "SIMULATOR_ADVANCE", "Task", id.ToString(), null, () => d.AdvanceAsync(id, ct), res => new { res.Signal, res.Message })));
         sim.MapPost("tasks/{id:guid}/run", async (HttpContext c, Guid id, SimulationDriver d, CancellationToken ct) =>

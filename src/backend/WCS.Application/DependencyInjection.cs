@@ -40,6 +40,12 @@ public static class DependencyInjection
         services.AddScoped<Fleet.RcsRobotMapper>();
         // CR-030: the REAL RCS dispatch adapter. OFF and EMPTY by default (Rcs:RealDispatch:Enabled=false, no mapping, no callback secret); the callback service is inert until enabled and authenticated.
         services.Configure<RealDispatch.RealDispatchOptions>(configuration.GetSection(RealDispatch.RealDispatchOptions.SectionName));
+        // CR-081: switches an Admin changes in the UI. The configuration supplies the first values; every reader gets the current snapshot.
+        services.AddSingleton<RuntimeSettings.RuntimeSettingsService>();
+        services.Configure<RuntimeSettings.NetworkSwitches>(configuration.GetSection("Integration"));
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<RealDispatch.RealDispatchOptions>>(sp => new RuntimeSettings.LiveOptions<RealDispatch.RealDispatchOptions>(() => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().RealDispatch));
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<Fleet.RcsFleetOptions>>(sp => new RuntimeSettings.LiveOptions<Fleet.RcsFleetOptions>(() => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().Fleet));
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<Plc.PlcRuntimeOptions>>(sp => new RuntimeSettings.LiveOptions<Plc.PlcRuntimeOptions>(() => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().Plc));
         services.AddScoped<RealDispatch.RcsCallbackService>();
         services.AddScoped<RcsIntegration.RcsIntegrationService>();   // CR-080
         services.AddScoped<RcsIntegration.RcsIntegrationPump>();

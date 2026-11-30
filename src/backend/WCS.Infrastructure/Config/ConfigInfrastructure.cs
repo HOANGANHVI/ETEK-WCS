@@ -33,7 +33,20 @@ public sealed class SimulatedConnectionProbe : IConnectionProbe
     public Task<ProbeResult> ProbeAsync(ConnectionKind kind, string host, int port, TimeSpan timeout, CancellationToken ct = default) =>
         Task.FromResult(new ProbeResult(ConnectionTestOutcome.Simulated, "Simulated",
             "[PROBE_SIMULATED] Kiểm tra MÔ PHỎNG: cấu hình hợp lệ nhưng KHÔNG có kết nối mạng nào tới thiết bị được thực hiện. " +
-            "Việc kiểm tra mạng thật đang bị tắt (Integration:AllowNetworkProbe = false)."));
+            "Việc kiểm tra mạng thật đang tắt (bật tại trang Cấu hình chạy thật)."));
+}
+
+/// <summary>CR-081: the real reachability check only while an Admin (or, before the first save, the deployment) switched it on.</summary>
+public sealed class SwitchedConnectionProbe(WCS.Application.RuntimeSettings.RuntimeSettingsService settings) : IConnectionProbe
+{
+    private readonly SimulatedConnectionProbe _simulated = new();
+    private readonly TcpReachabilityProbe _tcp = new();
+
+    public async Task<ProbeResult> ProbeAsync(ConnectionKind kind, string host, int port, TimeSpan timeout, CancellationToken ct = default)
+    {
+        await settings.EnsureLoadedAsync(ct);
+        return await (settings.AllowNetworkProbe ? (IConnectionProbe)_tcp : _simulated).ProbeAsync(kind, host, port, timeout, ct);
+    }
 }
 
 /// <summary>

@@ -46,7 +46,7 @@ try
 
     // CR-006: Production must not silently run on the PLC simulator (explicit opt-in only). Checked on the final configuration, before anything starts.
     var simulatorInProduction = ProductionSafety.Validate(app.Configuration, app.Environment);
-    if (ProductionSafety.ValidateFleet(app.Configuration, app.Environment)) app.Logger.LogWarning("Rcs:Fleet:AllowSimulatorInProduction=true: the AMR fleet is SIMULATED in Production (labelled as simulated; supervised start only). {EventCode}", "CONFIG_FLEET_SIMULATOR_IN_PRODUCTION");
+    if (ProductionSafety.ValidateFleet(app.Configuration, app.Environment)) app.Logger.LogWarning("The AMR fleet is SIMULATED in Production until the fleet source is Real (labelled as simulated). {EventCode}", "CONFIG_FLEET_SIMULATOR_IN_PRODUCTION");
 
     // Fail fast on an invalid flow configuration (e.g. a Bp04 entry).
     _ = app.Services.GetRequiredService<IFlowCatalog>();
@@ -66,15 +66,6 @@ try
         app.Logger.LogWarning("RCS is not connected: task creation and dispatch are refused ({Code}). {EventCode}", rcsGuard.Code, "RCS_NOT_CONNECTED");
     else if (app.Environment.IsProduction())
         app.Logger.LogWarning("Rcs:AllowSimulatorInProduction=true: tasks are dispatched to the RCS SIMULATOR (supervised test only; no AGV moves). {EventCode}", "CONFIG_RCS_SIMULATOR_IN_PRODUCTION");
-
-    // CR-030: the real dispatch adapter is OFF by default; when it is switched on, say what is still missing (never a secret) - a missing item makes every call fail closed.
-    var realDispatch = app.Configuration.GetSection(WCS.Application.RealDispatch.RealDispatchOptions.SectionName).Get<WCS.Application.RealDispatch.RealDispatchOptions>();
-    if (realDispatch?.Enabled == true)
-    {
-        var missing = WCS.Application.RealDispatch.RealDispatchReadiness.Report(realDispatch);
-        if (missing.Count == 0) app.Logger.LogWarning("Rcs:RealDispatch is ENABLED: tasks are sent to the REAL RCS. {EventCode}", "CONFIG_RCS_REAL_DISPATCH");
-        else app.Logger.LogWarning("Rcs:RealDispatch is ENABLED but incomplete; calls that need the missing items are refused (nothing is sent): {Missing} {EventCode}", string.Join(" | ", missing), "CONFIG_RCS_REAL_DISPATCH_INCOMPLETE");
-    }
 
     if (app.Environment.IsProduction() && string.Equals(app.Configuration["Auth:CookieSecure"], "SameAsRequest", StringComparison.OrdinalIgnoreCase))
         app.Logger.LogWarning("Auth:CookieSecure=SameAsRequest in Production: session cookies are sent over plain HTTP. Acceptable only on a trusted test LAN; use HTTPS with Auth:CookieSecure=Always for operation. {EventCode}", "CONFIG_COOKIE_INSECURE");
@@ -111,9 +102,10 @@ try
     app.MapRcsDiagnosticsApi();   // CR-032 RCS Diagnostics & Manual API Tester (Admin only)
     app.MapRcsIntegrationApi();   // CR-080 (Admin only)
     app.MapTraceApi();   // CR-080: execution timeline (raw data: Admin only)
-    app.MapRcsCallback();   // CR-030: only when the real RCS dispatch AND its callback are enabled; authenticated by WCS-side checks, otherwise refused
-    // CR-030: with the REAL RCS dispatch the simulator API (it can inject RCS/PLC events into tasks) is never exposed
-    if (!app.Configuration.GetValue<bool>("Rcs:RealDispatch:Enabled") && app.Configuration["Integration:Mode"] is null or "Simulator" && app.Configuration.GetValue("Simulator:ExposeApi", app.Environment.IsDevelopment()))
+    app.MapRuntimeSettingsApi();   // CR-081 (Admin only)
+    app.MapRcsCallback();   // CR-030 / CR-081: answers only while the callback is switched on; authenticated by WCS-side checks, otherwise refused
+    // CR-030 / CR-081: the simulator API refuses every call while the operating mode is Real (see MapSimulatorApi)
+    if (app.Configuration["Integration:Mode"] is null or "Simulator" && app.Configuration.GetValue("Simulator:ExposeApi", app.Environment.IsDevelopment()))
         app.MapSimulatorApi();
     app.MapHub<WcsHub>("/hubs/wcs");
 
@@ -134,7 +126,7 @@ try
     }).AllowAnonymous();
 
     if (simulatorInProduction)
-        app.Logger.LogWarning("Plc:AllowSimulatorInProduction=true: the PLC layer runs on the in-memory SIMULATOR (no real PLC is read) and RCS is a simulator adapter. This is not an operating configuration. {EventCode}", "CONFIG_SIMULATOR_IN_PRODUCTION");
+        app.Logger.LogWarning("The deployment configures the PLC SIMULATOR in Production (no real PLC is read unless an Admin changed the PLC mode in the UI). This is not an operating configuration. {EventCode}", "CONFIG_SIMULATOR_IN_PRODUCTION");
 
     app.Lifetime.ApplicationStopping.Register(() => app.Logger.LogInformation("Shutdown requested: the WCS backend is stopping. {EventCode}", "SHUTDOWN"));
 

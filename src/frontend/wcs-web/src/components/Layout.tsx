@@ -45,6 +45,7 @@ const NAV_PERSONAL: NavItem[] = [
 
 const NAV_SYSTEM: NavItem[] = [
   { to: '/config', label: 'nav.config', icon: <IconSettings /> },
+  { to: '/runtime-settings', label: 'nav.runtimeSettings', icon: <IconSettings /> },   // CR-081
   { to: '/config-transfer', label: 'nav.configTransfer', icon: <IconSettings /> },   // CR-026
   { to: '/plc-simulation', label: 'nav.plcSimulation', icon: <IconSettings /> },   // CR-035 (Admin): manual PLC simulation, real RCS
   { to: '/users', label: 'nav.users', icon: <IconUsers /> },

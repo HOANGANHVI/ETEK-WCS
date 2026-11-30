@@ -402,6 +402,18 @@ internal sealed class RcsTaskSessionConfiguration : IEntityTypeConfiguration<WCS
     }
 }
 
+internal sealed class RuntimeSettingConfiguration : IEntityTypeConfiguration<WCS.Domain.Config.RuntimeSetting>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Config.RuntimeSetting> b)
+    {
+        b.ToTable("runtime_settings");
+        b.HasKey(x => x.Kind);
+        b.Property(x => x.Kind).HasMaxLength(40);
+        b.Property(x => x.SettingsJson).HasColumnType("jsonb");
+        b.Property(x => x.UpdatedBy).HasMaxLength(100);
+    }
+}
+
 internal sealed class RcsContinueRequestConfiguration : IEntityTypeConfiguration<WCS.Domain.Rcs.RcsContinueRequest>
 {
     public void Configure(EntityTypeBuilder<WCS.Domain.Rcs.RcsContinueRequest> b)

@@ -1,5 +1,11 @@
 # Change Log
 
+## CR-081 Real operation switches under Admin control (2026-11-30) – NOT COMMITTED
+
+- Admin page "Real operation settings" replaces the .env switches of the real RCS, callback, network probe, fleet source and PLC mode; saved values apply without a restart and are audited. Rcs:RealDispatch:Enabled is removed.
+- Mode switch: callback and fleet checks are warnings an Admin accepts. Operator confirmation of Pick / Drop for transport tasks. PLC write allow list and reserved registers unchanged.
+- Migration AddRuntimeSettings. Verified against a mock RCS and the Simulator only.
+
 ## CR-080 RCS integration layer (S1, S2) and execution timeline (2026-11-30) – MERGED INTO MAIN (334dec2, merge d4dca8a) AND APPLIED LOCALLY 2026-11-30
 
 - RCS sessions with the task id the RCS returns; callbacks saved before they are answered (any method, matched or not); continueTask sent once from an outbox, held for an Admin when rejected or unknown; task status read for open sessions. Real adapter only.

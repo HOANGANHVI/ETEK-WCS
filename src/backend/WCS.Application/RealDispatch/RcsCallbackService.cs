@@ -25,7 +25,6 @@ public sealed record RcsCallbackResult(RcsCallbackStatus Status, string Code, st
 /// </summary>
 public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, RcsIntegrationService integration, ILogger<RcsCallbackService> logger)
 {
-    public bool Enabled => options.Value.Callback.Enabled;
     public string Path => options.Value.Callback.Path;
     public string HeaderName => options.Value.Callback.HeaderName;
     public int MaxBodyBytes => Math.Max(1024, options.Value.Callback.MaxBodyBytes);

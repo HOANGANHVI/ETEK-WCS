@@ -13,9 +13,9 @@ namespace WCS.Infrastructure.Simulation;
 /// With the provider (the running system): the mode is a persisted, audited choice.
 ///   - RECOVERY_REQUIRED (a restart found unresolved Real dispatches): nothing new is dispatched until an Admin reconciled them.
 ///   - Simulator: in Production only after an Admin CHOSE it (a fresh Production database starts with the mode "not chosen" and keeps refusing tasks, exactly as before).
-///   - Real: allowed when the deployment enabled the real adapter (<c>Rcs:RealDispatch:Enabled</c>); missing configuration still makes every call fail closed in the adapter.
+///   - Real: allowed (CR-081: choosing the mode is the Admin's decision); missing configuration still makes every call fail closed in the adapter.
 /// </summary>
-public sealed class RcsDispatchGuard(IRcsClient rcs, IHostEnvironment? environment, bool allowSimulatorInProduction, IExecutionModeProvider? provider = null, bool realDispatchEnabled = false) : IRcsDispatchGuard
+public sealed class RcsDispatchGuard(IRcsClient rcs, IHostEnvironment? environment, bool allowSimulatorInProduction, IExecutionModeProvider? provider = null) : IRcsDispatchGuard
 {
     public const string NotConnected = "RCS_NOT_CONNECTED";
 
@@ -26,10 +26,7 @@ public sealed class RcsDispatchGuard(IRcsClient rcs, IHostEnvironment? environme
         if (s.RecoveryRequired)
             return new RcsDispatchStatus(false, ExecutionModeCodes.RecoveryRequired,
                 "Execution mode RECOVERY_REQUIRED: unresolved RCS dispatches were found after a restart. Reconcile them and acknowledge the recovery in Operations before any new task.");
-        if (s.Mode == ExecutionMode.Real)
-            return realDispatchEnabled
-                ? new RcsDispatchStatus(true, "OK", "RCS dispatch allowed (Real AGV mode).")
-                : new RcsDispatchStatus(false, ExecutionModeCodes.RealNotReady, "Real AGV mode is selected but Rcs:RealDispatch:Enabled is false in the deployment configuration.");
+        if (s.Mode == ExecutionMode.Real) return new RcsDispatchStatus(true, "OK", "RCS dispatch allowed (Real AGV mode).");
         if (environment?.IsProduction() == true && !s.IsExplicit && !allowSimulatorInProduction)
             return new RcsDispatchStatus(false, NotConnected,
                 "No operating mode has been chosen: choose Simulator or Real AGV in Operations (Admin). Until then the Production environment does not send tasks anywhere.");

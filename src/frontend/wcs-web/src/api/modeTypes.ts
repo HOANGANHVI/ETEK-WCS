@@ -10,16 +10,14 @@ export interface ExecutionModeView {
   recoveryReason: string | null
   updatedAt: string
   updatedBy: string
-  /** Rcs:RealDispatch:Enabled in the deployment: without it Real AGV cannot be chosen */
-  realDispatchConfigured: boolean
 }
 
-export interface ModeCondition { code: string; ok: boolean; message: string }
+export interface ModeCondition { code: string; ok: boolean; message: string; warning?: boolean }
 export interface BlockingWork { kind: string; id: string; code: string; state: string; reason: string }
 export interface ModeReadiness { current: ExecMode; target: ExecMode; canSwitch: boolean; conditions: ModeCondition[]; blockingWork: BlockingWork[] }
 export interface ModeTransitionResult { succeeded: boolean; repeated: boolean; from: ExecMode; to: ExecMode; failed: ModeCondition[]; blockingWork: BlockingWork[] }
 export interface ModeTransitionView { id: string; requestId: string; from: ExecMode; to: ExecMode; actor: string; reason: string; succeeded: boolean; detail: string | null; at: string }
-export interface ModeTransitionBody { requestId: string; target: ExecMode; reason: string; confirmRealAgv: boolean }
+export interface ModeTransitionBody { requestId: string; target: ExecMode; reason: string; confirmRealAgv: boolean; acceptWarnings?: boolean }
 
 export interface RcsMessageSummary {
   /** arrival order assigned by the server (the timeline order, even for equal timestamps) */

@@ -162,13 +162,14 @@ public class ConfigApiTests(ConfigApiFactory factory) : IClassFixture<ConfigApiF
     [Fact]
     public async Task The_production_default_probe_is_the_simulated_one()
     {
-        // Without Integration:AllowNetworkProbe the real container must wire the probe that never touches the network.
+        // CR-081: the probe is switched at run time; without a saved switch or Integration:AllowNetworkProbe it never touches the network.
         using var f = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["Database:Password"] = "x", ["Runtime:EnableWorkers"] = "false" }));
             b.ConfigureServices(s => s.RemoveAll<IHostedService>());
         });
         using var scope = f.Services.CreateScope();
-        Assert.IsType<WCS.Infrastructure.Config.SimulatedConnectionProbe>(scope.ServiceProvider.GetRequiredService<IConnectionProbe>());
+        Assert.IsType<WCS.Infrastructure.Config.SwitchedConnectionProbe>(scope.ServiceProvider.GetRequiredService<IConnectionProbe>());
+        Assert.False(scope.ServiceProvider.GetRequiredService<WCS.Application.RuntimeSettings.RuntimeSettingsService>().AllowNetworkProbe);
     }
 }

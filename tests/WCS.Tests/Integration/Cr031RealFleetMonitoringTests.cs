@@ -409,13 +409,13 @@ public class Cr031RealFleetMonitoringTests(DatabaseFixture fixture)
     private static IConfiguration C(params (string k, string v)[] kv) => new ConfigurationBuilder().AddInMemoryCollection(kv.ToDictionary(x => x.k, x => (string?)x.v)).Build();
 
     [Fact]
-    public void Production_refuses_a_simulated_fleet_unless_explicitly_allowed()
+    public void Production_reports_a_simulated_fleet()
     {
         var prod = new Env("Production");
-        Assert.Throws<InvalidOperationException>(() => ProductionSafety.ValidateFleet(C(), prod));                                    // unset = Simulator
-        Assert.Throws<InvalidOperationException>(() => ProductionSafety.ValidateFleet(C(("Rcs:Fleet:Source", "Simulator")), prod));
+        Assert.True(ProductionSafety.ValidateFleet(C(), prod));                                                                       // CR-081: unset = Simulator: reported, not refused
+        Assert.True(ProductionSafety.ValidateFleet(C(("Rcs:Fleet:Source", "Simulator")), prod));
         Assert.False(ProductionSafety.ValidateFleet(C(("Rcs:Fleet:Source", "Real")), prod));
-        Assert.True(ProductionSafety.ValidateFleet(C(("Rcs:Fleet:AllowSimulatorInProduction", "true")), prod));                       // explicit, supervised exception
+        Assert.False(ProductionSafety.ValidateFleet(C(("Rcs:Fleet:AllowSimulatorInProduction", "true")), prod));                      // the key only silences the report
         Assert.False(ProductionSafety.ValidateFleet(C(), new Env("Development")));                                                     // development keeps the simulator
     }
 }

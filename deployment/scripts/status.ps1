@@ -37,9 +37,9 @@ Write-Host $health
 Write-WcsLog -Step 'status' -Result 'INFO' -Message ("healthz: " + $health)
 
 Write-Host '--- Configuration (from the machine .env)' -ForegroundColor Cyan
-Write-Host ("PLC_MODE={0}  PLC_ALLOW_LIVE_CONNECTION={1}  PLC_ALLOW_SIMULATOR_IN_PRODUCTION={2}  WCS_COOKIE_SECURE={3}  port={4}" -f `
+Write-Host ("PLC_MODE={0}  PLC_ALLOW_LIVE_CONNECTION={1}  WCS_COOKIE_SECURE={2}  port={3}  (initial values: the page 'Real operation settings' replaces them once saved)" -f `
     $(if ($e['PLC_MODE']) { $e['PLC_MODE'] } else { 'RealReadOnly' }), $(if ($e['PLC_ALLOW_LIVE_CONNECTION']) { $e['PLC_ALLOW_LIVE_CONNECTION'] } else { 'false' }),
-    $(if ($e['PLC_ALLOW_SIMULATOR_IN_PRODUCTION']) { $e['PLC_ALLOW_SIMULATOR_IN_PRODUCTION'] } else { 'false' }), $(if ($e['WCS_COOKIE_SECURE']) { $e['WCS_COOKIE_SECURE'] } else { 'Always' }), (Get-HttpPort))
-Write-Host 'RCS: simulator adapter only (no real RCS in this release). MQTT: not used.'
+    $(if ($e['WCS_COOKIE_SECURE']) { $e['WCS_COOKIE_SECURE'] } else { 'Always' }), (Get-HttpPort))
+Write-Host 'RCS: the operating mode (Simulator / Real AGV) is chosen by an Admin in the UI. MQTT: not used.'
 if (Get-Command git -ErrorAction SilentlyContinue) { Push-Location $script:RepoDir; Write-Host ("Source: branch {0}, commit {1}" -f (& git rev-parse --abbrev-ref HEAD), (& git rev-parse --short HEAD)); Pop-Location }
 Complete-WcsRun 0

@@ -27,7 +27,7 @@ mkdir "$WORK/logs"; chmod 755 "$WORK/logs"; set_env WCS_LOG_DIR "$WORK/logs"
 export APP_VERSION="$(tr -d '\r\n' < VERSION)"
 export WCS_APP_VERSION="$APP_VERSION" WCS_GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" WCS_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # test machine, step A of deployment/README.md: PLC and RCS simulators
-set_env PLC_MODE Simulator; set_env PLC_ALLOW_SIMULATOR_IN_PRODUCTION true; set_env RCS_ALLOW_SIMULATOR_IN_PRODUCTION true
+set_env PLC_MODE Simulator
 
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; exit 1; }
@@ -55,6 +55,9 @@ curl -fsS "$BASE/" | grep -q '<div id="root"' && pass "web page served" || fail 
 curl -fsS "$BASE/plc/io-mapping" | grep -q '<div id="root"' && pass "deep link served" || fail "deep link"
 login "$ADMIN1" | grep -q '"mustChangePassword":true' && pass "first sign-in demands a new password" || fail "login"
 api POST /api/auth/change-password "{\"currentPassword\":\"$ADMIN1\",\"newPassword\":\"$ADMIN2\"}" >/dev/null && pass "password changed" || fail "change password"
+# CR-081: the operating mode is chosen by the Admin; no .env key is needed
+api POST /api/execution-mode/transition '{"requestId":"smoke-simulator","target":"Simulator","reason":"smoke test","confirmRealAgv":false}' | jq -e '.data.succeeded == true' >/dev/null && pass "Admin chooses Simulator" || fail "choose mode"
+api GET /api/runtime-settings | jq -e '.data.plc.saved == false and .data.realRcs.saved == false' >/dev/null && pass "runtime settings start from the deployment" || fail "runtime settings"
 api GET /api/plc/points > "$WORK/points.json"
 [ "$(jq '.data | length' "$WORK/points.json")" = "96" ] && pass "96 IO points of the IO map" || fail "points"
 [ "$(jq -r '[.data[].stationId] | unique | join(",")' "$WORK/points.json")" = "A1,A2,A3,A4,B1,B2,D1,D2,E1,E2,G1,G2,X1,X2,X3,X4" ] && pass "16 stations of the IO map" || fail "stations"
@@ -98,7 +101,7 @@ api GET /api/plc/points | jq -r '.data[] | "\(.stationId)/\(.signalName)=\(.actu
 [ "$(sql 'select count(*) from retired_io_points')" = "0" ] && pass "new database: nothing retired" || fail "retired"
 
 echo "== compose defaults (no simulator, no live connection, no write)"
-set_env PLC_MODE RealReadWrite; set_env PLC_ALLOW_SIMULATOR_IN_PRODUCTION false; set_env RCS_ALLOW_SIMULATOR_IN_PRODUCTION false; set_env PLC_WRITE_ALLOWLIST 'broken-entry'
+set_env PLC_MODE RealReadWrite; set_env PLC_WRITE_ALLOWLIST 'broken-entry'
 dc up -d --wait --wait-timeout 240
 check "healthy with the defaults" health
 login "$ADMIN2" >/dev/null
