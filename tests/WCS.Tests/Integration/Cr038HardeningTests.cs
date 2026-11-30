@@ -24,7 +24,7 @@ namespace WCS.Tests.Integration;
 [Collection("Database")]
 public class Cr038HardeningTests(DatabaseFixture fixture)
 {
-    private const string Token = "tok-123", CbSecret = "cb-secret";
+    private const string Token = "tok-123";
 
     private sealed class FakeFleet(FleetView? view) : IFleetStatusReader { public Task<FleetView?> ReadAsync(CancellationToken ct = default) => Task.FromResult(view); }
     private static readonly FleetView ReadyFleet = new("Real", false, "Connected", null, null, null, null, 0, 5, 30, 2, 2, []);
@@ -34,7 +34,6 @@ public class Cr038HardeningTests(DatabaseFixture fixture)
         var d = new Dictionary<string, string?>
         {
             ["Rcs:RealDispatch:Enabled"] = "true", ["Rcs:RealDispatch:TimeoutSeconds"] = timeout.ToString(), ["Rcs:RealDispatch:ClientCode"] = "WCS", ["Rcs:Dispatch:Mode"] = "RcsManaged",
-            ["Rcs:RealDispatch:Callback:Enabled"] = "true", ["Rcs:RealDispatch:Callback:SharedSecret"] = CbSecret,
         };
         foreach (var c in new[] { "A1", "A2", "B1", "B2", "F1", "F2", "F3", "F4", "F5" })
             if (c != withoutLocation) { d[$"Rcs:RealDispatch:Locations:{c}:PositionCode"] = "P-" + c; d[$"Rcs:RealDispatch:Locations:{c}:Type"] = "00"; }

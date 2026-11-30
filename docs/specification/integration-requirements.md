@@ -123,7 +123,7 @@ Tài liệu API mô tả callback từ RCS về WCS, gồm các sự kiện như
 - `ctu`
 
 WCS cần:
-- Endpoint callback có xác thực và log.
+- Endpoint callback có log. **CR-084 (chủ dự án, 2026-11-30):** nhận **không xác thực**, phản hồi `{"code":"0","message":"Done","reqCode":""}` (chỉ trả `code "1"` khi không lưu được); giới hạn nguồn gọi do mạng / firewall.
 - Idempotency cho callback gửi lặp.
 - Kiểm tra taskCode/robotCode trước khi cập nhật task.
 - Xử lý callback đến sai thứ tự hoặc đến sau trạng thái cuối.

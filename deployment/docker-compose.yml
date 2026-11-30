@@ -78,7 +78,7 @@ services:
       # X-Forwarded-* is honoured ONLY from the Nginx container (fixed address on edge_net); from any other sender it is ignored.
       Deployment__TrustForwardedHeaders: "true"
       Deployment__TrustedProxyNetworks__0: ${WCS_NGINX_IP:-172.30.0.10}/32
-      # CR-081: PLC_*, RCS_FLEET_SOURCE, RCS_CALLBACK_*, RCS_REAL_DISPATCH_CONFIG_FILE and WCS_ALLOW_NETWORK_PROBE below are only INITIAL values. Once an Admin saves the matching section on the
+      # CR-081: PLC_*, RCS_FLEET_SOURCE, RCS_REAL_DISPATCH_CONFIG_FILE and WCS_ALLOW_NETWORK_PROBE below are only INITIAL values. Once an Admin saves the matching section on the
       # page "Real operation settings", the saved values are used (no restart) and these lines are ignored for that section. PLC_WRITE_ALLOWLIST stays a deployment setting.
       # PLC safety (CR-002/CR-006/CR-015). Defaults: no simulator and no socket to a physical PLC. RealReadWrite is the supported mode, but a write is executed ONLY when the
       # runtime really is in RealReadWrite (AllowLiveConnection + Write.Enabled both set, CR-019) and the point has an Admin write approval;
@@ -98,11 +98,8 @@ services:
       # CR-028: who chooses the AMR of a task. Legacy (default, unchanged). RcsManaged only works with the RCS SIMULATOR (no real create-task adapter exists): do NOT set it in operation.
       Rcs__Dispatch__Mode: ${RCS_DISPATCH_MODE:-Legacy}
       # CR-030: the REAL RCS dispatch adapter (genAgvSchedulingTask, queryTaskStatus, continueTask, cancelTask, agvCallback). OFF by default. It also needs the RCS connection saved in the UI, a location/process
-      # mapping (a JSON file, see .env.example: RCS_REAL_DISPATCH_CONFIG_FILE) and, for the RCS -> WCS callback, a shared secret and/or allowed source addresses. Nothing is sent while anything is missing.
+      # mapping (a JSON file, see .env.example: RCS_REAL_DISPATCH_CONFIG_FILE). The RCS -> WCS callback needs no setting (CR-084). Nothing is sent while anything is missing.
       Rcs__RealDispatch__ConfigFile: ${RCS_REAL_DISPATCH_CONFIG_FILE:-}
-      Rcs__RealDispatch__Callback__Enabled: ${RCS_CALLBACK_ENABLED:-false}
-      Rcs__RealDispatch__Callback__SharedSecret: ${RCS_CALLBACK_SHARED_SECRET:-}
-      Rcs__RealDispatch__Callback__AllowedSources__0: ${RCS_CALLBACK_ALLOWED_SOURCE:-}
       Serilog__MinimumLevel__Default: ${WCS_LOG_LEVEL:-Information}
       # CR-007: deployment events written by deployment/scripts/*.ps1 are imported (read-only) into Logging & Diagnostics; build label shown in the start-up summary
       DeploymentLogs__Directory: /deploy-logs

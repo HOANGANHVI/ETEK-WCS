@@ -67,24 +67,15 @@ public sealed class ProcessMapping
 }
 
 /// <summary>
-/// The RCS -> WCS callback (agvCallback, 5.3.1). The API document defines NO authentication for it, so none is invented: with neither a shared secret nor an allowed-source list the callback
-/// is refused. These settings are WCS-side checks only (a header that the RCS side / a reverse proxy must be configured to send, and/or the source address).
+/// The RCS -> WCS callback (agvCallback, 5.3.1). CR-084 (project owner): accepted without authentication and always on; who can reach the web port is limited by the network.
 /// </summary>
 public sealed class CallbackOptions
 {
-    public bool Enabled { get; set; }
     /// <summary>Path WCS listens on (the API document shows "/xxx/agv/agvCallbackService/agvCallback": the prefix is chosen by the integrator). Must not be under /api (that prefix needs the browser client header).</summary>
     public string Path { get; set; } = "/rcs/agv/agvCallbackService/agvCallback";
-    public string HeaderName { get; set; } = "X-Rcs-Callback-Token";
-    /// <summary>Shared secret expected in <see cref="HeaderName"/>. EMPTY by default. Never put a real value in Git: use the environment (Rcs__RealDispatch__Callback__SharedSecret).</summary>
-    public string SharedSecret { get; set; } = "";
-    /// <summary>IP addresses or CIDR ranges the callback may come from. EMPTY by default.</summary>
-    public List<string> AllowedSources { get; set; } = [];
+    /// <summary>Further paths that receive the same callback (CR-084: the path an RCS application is already registered with).</summary>
+    public string[] AliasPaths { get; set; } = ["/agvcallteam"];
     public int MaxBodyBytes { get; set; } = 65536;
-
-    /// <summary>The allowed sources without blank entries (a deployment that leaves the setting empty passes one blank entry).</summary>
-    public IReadOnlyList<string> EffectiveSources => AllowedSources.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
-    public bool AuthenticationConfigured => !string.IsNullOrEmpty(SharedSecret) || EffectiveSources.Count > 0;
 }
 
 /// <summary>Whether the real adapter has everything it needs. Pure function of the options: used at start (log) and before every call (fail closed).</summary>
@@ -162,7 +153,6 @@ public static class RealDispatchReadiness
         if (o.Locations.Count == 0) p.Add("Rcs:RealDispatch:Locations is empty: no location can be sent.");
         foreach (var (code, m) in o.Locations)
             if (LocationProblem(code, m) is { } lp) p.Add(lp);
-        if (o.Callback.Enabled && !o.Callback.AuthenticationConfigured) p.Add("Rcs:RealDispatch:Callback is enabled but has neither SharedSecret nor AllowedSources: every callback will be refused.");
         return p;
     }
 }

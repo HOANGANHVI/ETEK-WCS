@@ -106,9 +106,6 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
                 var legProblems = RealDispatchReadiness.LegLocationProblems(o, stepCodes.Concat(candCodes).Concat(trigger.SelectMany(t => (t ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))));
                 c.Add(new("PROCESS_LEG_LOCATIONS", legProblems.Count == 0, legProblems.Count == 0 ? "Every location of the published configurable processes has a positionCode." : string.Join(" ", legProblems.Take(5))));
             }
-            var cb = o.Callback;
-            var cbOk = cb.Enabled && cb.AuthenticationConfigured;
-            c.Add(new("CALLBACK_CONFIG", cbOk, cbOk ? "The RCS callback is enabled and authenticated." : "The RCS callback is not enabled with a shared secret and/or allowed source addresses: WCS will receive no report from the RCS.", Warning: true));
 
             var fleetOk = fleetView is { Source: "Real", SimulatedData: false, Connection: "Connected" };
             c.Add(new("FLEET_REAL_FRESH", fleetOk, fleetOk ? "The real fleet data is fresh." : fleetView is null ? "The fleet could not be read." : $"The fleet is not real and fresh (source {fleetView.Source}, simulated {fleetView.SimulatedData}, connection {fleetView.Connection}). It is read from the real RCS once the mode is Real; the fleet source can be set to Real beforehand to check it.", Warning: true));

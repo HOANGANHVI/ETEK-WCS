@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -12,43 +11,31 @@ using WCS.Domain.RcsDiagnostics;
 
 namespace WCS.Application.RealDispatch;
 
-public enum RcsCallbackStatus { Disabled, Unauthorized, Invalid, Applied, Duplicate, Ignored, Unclassified, Unmatched, Conflict, NeedsReview, Deferred, Failed, NotSaved }
+public enum RcsCallbackStatus { Invalid, Applied, Duplicate, Ignored, Unclassified, Unmatched, Conflict, NeedsReview, Deferred, Failed, NotSaved }
 
-/// <param name="Code">The RCS-2000 status code returned in the answer ("0" succeeded, "1" failed; Appendix A).</param>
+/// <param name="Code">The code of the answer: "0" = the callback was received and saved, "1" = it could not be saved (the RCS sends it again).</param>
 public sealed record RcsCallbackResult(RcsCallbackStatus Status, string Code, string Message, string? ReqCode);
 
+/// <summary>CR-084 (project owner): the answer the RCS gets. Fixed: <c>{"code":"0","message":"Done","reqCode":""}</c>; only a callback that could not be saved is answered with code "1".</summary>
+public sealed record RcsCallbackAnswer(string Code, string Message, string ReqCode)
+{
+    public static RcsCallbackAnswer For(RcsCallbackResult r) => r.Status == RcsCallbackStatus.NotSaved ? new("1", r.Message, "") : new("0", "Done", "");
+}
+
 /// <summary>
-/// CR-030: the RCS -> WCS callback <c>agvCallback</c> (RCS-2000 API V3.3, 5.3.1). Authentication is NOT defined by the API document, so none is invented: a callback is accepted only when the
-/// WCS-side checks that ARE configured all pass, and it is refused outright when none is configured. A callback never confirms a pick or a drop and never completes a task: it can only
+/// CR-030: the RCS -> WCS callback <c>agvCallback</c> (RCS-2000 API V3.3, 5.3.1). CR-084: it is accepted WITHOUT authentication - whoever reaches the path is received; limiting who can
+/// reach it is the job of the network (firewall). A callback never confirms a pick or a drop and never completes a task: it can only
 /// tell WCS which AMR the RCS chose (recorded by the existing CR-028 rules), that the AMR started, that the RCS ended the task (does NOT complete it without a confirmed drop) or that the task was cancelled.
 /// A repeated reqCode is a duplicate (the RCS repeats a request with the same reqCode); an out-of-order event is noted and ignored by the existing state machine.
 /// </summary>
 public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, RcsIntegrationService integration, RcsTrips.IRcsTripRepository trips, Routing.RcsPlanHandshake plans, ILogger<RcsCallbackService> logger)
 {
     public string Path => options.Value.Callback.Path;
-    public string HeaderName => options.Value.Callback.HeaderName;
     public int MaxBodyBytes => Math.Max(1024, options.Value.Callback.MaxBodyBytes);
 
-    /// <summary>True when the caller is authenticated by EVERY configured mechanism; false when none is configured.</summary>
-    public RcsCallbackStatus Authenticate(string? headerValue, IPAddress? remote)
-    {
-        var o = options.Value.Callback;
-        if (!o.Enabled) return RcsCallbackStatus.Disabled;
-        if (!o.AuthenticationConfigured) return RcsCallbackStatus.Unauthorized;   // fail closed
-        if (!string.IsNullOrEmpty(o.SharedSecret))
-        {
-            if (string.IsNullOrEmpty(headerValue)) return RcsCallbackStatus.Unauthorized;
-            var a = SHA256.HashData(Encoding.UTF8.GetBytes(o.SharedSecret));
-            var b = SHA256.HashData(Encoding.UTF8.GetBytes(headerValue));
-            if (!CryptographicOperations.FixedTimeEquals(a, b)) return RcsCallbackStatus.Unauthorized;
-        }
-        if (o.EffectiveSources.Count > 0 && (remote is null || !o.EffectiveSources.Any(s => InRange(remote, s)))) return RcsCallbackStatus.Unauthorized;
-        return RcsCallbackStatus.Applied;   // "authenticated"
-    }
-
     /// <summary>
-    /// CR-080: an AUTHENTICATED callback is SAVED (masked, one row per distinct content) before the RCS is answered. A stored callback is acknowledged with code "0" whatever its method and whether or
-    /// not it matches a task; what WCS could not handle waits in the inbox for reconciliation. Code "1" = required fields are missing, or the callback could not be saved. The caller authenticates first; a refused call is never stored.
+    /// CR-080: a callback is SAVED (masked, one row per distinct content) before the RCS is answered. A stored callback is acknowledged with code "0" whatever its content, its method and whether or
+    /// not it matches a task; what WCS could not handle (also missing fields) waits in the inbox for reconciliation. Code "1" = the callback could not be saved.
     /// CR-038: it is also recorded in the communication monitor, linked to the task by its code.
     /// </summary>
     public async Task<RcsCallbackResult> HandleAsync(string? body, CancellationToken ct = default, string? source = null)
@@ -64,7 +51,7 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
         }
 
         RcsCallbackResult result; var requestCode = fields.TaskCode;
-        if (!valid) result = new(RcsCallbackStatus.Invalid, "1", why!, fields.ReqCode);
+        if (!valid) result = new(RcsCallbackStatus.Invalid, "0", why!, fields.ReqCode);
         else if (stored.State == RcsCallbackState.Conflict) result = new(RcsCallbackStatus.Conflict, "0", "successful", fields.ReqCode);
         else if (!stored.IsNew && stored.State is not (RcsCallbackState.Received or RcsCallbackState.Failed)) result = new(RcsCallbackStatus.Duplicate, "0", "successful", fields.ReqCode);
         else (result, requestCode) = await ProcessAsync(stored.Id, fields, null, ct);
@@ -74,7 +61,7 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
             try { requestCode = (await integration.CorrelateAsync(fields.TaskCode!.Trim(), ct))?.RequestCode ?? requestCode; }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "RCS callback {ReqCode} could not be linked for the monitor. {EventCode}", fields.ReqCode, "RCS_CALLBACK_NOT_LINKED"); }
 
-        try { await integration.RecordCallbackResponseAsync(stored.Id, JsonSerializer.Serialize(new { code = result.Code, message = result.Message, reqCode = result.ReqCode ?? "" }), CancellationToken.None); }
+        try { await integration.RecordCallbackResponseAsync(stored.Id, JsonSerializer.Serialize(RcsCallbackAnswer.For(result), JsonSerializerOptions.Web), CancellationToken.None); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The answer to RCS callback {ReqCode} could not be recorded. {EventCode}", fields.ReqCode, "RCS_CALLBACK_ANSWER_NOT_RECORDED"); }
 
         await recorder.RecordAsync(new RcsMessageEntry(WCS.Domain.Rcs.ExecutionMode.Real, WCS.Domain.Rcs.RcsMessageDirection.In, "AGV Callback" + (fields.Method is null ? "" : $": {fields.Method}"), "RCS callback (HTTP)", requestCode, Options.Callback.Path, "POST", 200, body,
@@ -174,23 +161,4 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
 
     /// <summary>The methods of the API document (5.3.1). Any other method is accepted and recorded, without a meaning.</summary>
     public static bool IsKnownMethod(string? method) => method?.Trim().ToLowerInvariant() is "start" or "outbin" or "end" or "cancel" or "ctu";
-
-    private static bool InRange(IPAddress ip, string rule)
-    {
-        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
-        var parts = rule.Trim().Split('/');
-        if (!IPAddress.TryParse(parts[0], out var net)) return false;
-        if (net.IsIPv4MappedToIPv6) net = net.MapToIPv4();
-        if (parts.Length == 1) return net.Equals(ip);
-        if (!int.TryParse(parts[1], out var bits) || ip.AddressFamily != net.AddressFamily) return false;
-        var a = ip.GetAddressBytes(); var b = net.GetAddressBytes();
-        if (bits < 0 || bits > a.Length * 8) return false;
-        for (var i = 0; i < a.Length && bits > 0; i++, bits -= 8)
-        {
-            var mask = bits >= 8 ? 0xFF : (0xFF << (8 - bits)) & 0xFF;
-            if ((a[i] & mask) != (b[i] & mask)) return false;
-        }
-        return true;
-    }
-
 }

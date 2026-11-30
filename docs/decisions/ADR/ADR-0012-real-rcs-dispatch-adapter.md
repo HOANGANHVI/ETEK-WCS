@@ -15,3 +15,5 @@
 
 ## Consequences
 A deployment can be prepared (mapping file, secrets from the environment) without sending anything; commissioning with the RCS engineer is required before Real Dispatch is enabled (CR-030 section 10). Vendor questions 16–21 list what the document does not settle.
+
+> **CR-084 (chủ dự án, 2026-11-30) thay quyết định 6:** callback được nhận **không xác thực** và luôn bật trên đường dẫn đã cấu hình và `/agvcallteam`; phản hồi cố định `{"code":"0","message":"Done","reqCode":""}` sau khi đã lưu, `code "1"` chỉ khi không lưu được. Bảo vệ đường callback là việc của mạng / firewall. Các quyết định khác giữ nguyên (callback không xác nhận lấy / thả, không hoàn thành task).

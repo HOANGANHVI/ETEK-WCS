@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,8 +19,7 @@ namespace WCS.Application.RuntimeSettings;
 // ------------------------------------------------------------------------------------------------ what an Admin may change
 
 public sealed record RealRcsSettings(string ServicePath, string ClientCode, int TimeoutSeconds, int Port, string CancelMode, int StatusCheckSeconds,
-    Dictionary<string, LocationMapping> Locations, Dictionary<string, ProcessMapping> Processes, ProcessMapping? LegTemplate,
-    bool CallbackEnabled, string CallbackHeaderName, List<string> CallbackAllowedSources);
+    Dictionary<string, LocationMapping> Locations, Dictionary<string, ProcessMapping> Processes, ProcessMapping? LegTemplate);
 
 public sealed record NetworkSettings(bool AllowNetworkProbe, string FleetSource);
 
@@ -33,7 +31,7 @@ public sealed record SettingsGroup<T>(T Values, bool Saved, DateTimeOffset? Upda
 /// <param name="CallbackPath">Fixed by the deployment (the route is registered at start).</param>
 /// <param name="Problems">What is still missing before a task or leg can be sent to the real RCS.</param>
 /// <param name="FlowLocations">Every location the task flows name: each needs a position code before the mode can be switched to Real.</param>
-public sealed record RuntimeSettingsView(SettingsGroup<RealRcsSettings> RealRcs, bool CallbackSecretSet, string CallbackPath, IReadOnlyList<string> Problems,
+public sealed record RuntimeSettingsView(SettingsGroup<RealRcsSettings> RealRcs, string CallbackPath, IReadOnlyList<string> Problems,
     SettingsGroup<NetworkSettings> Network, SettingsGroup<PlcSwitchSettings> Plc, int PlcWriteDeclarations, IReadOnlyList<string> PlcReservedAddresses, IReadOnlyList<string> FlowLocations);
 
 public interface IRuntimeSettingsRepository
@@ -103,21 +101,7 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         o.Locations = new Dictionary<string, LocationMapping>(s.Locations, StringComparer.OrdinalIgnoreCase);
         o.Processes = new Dictionary<string, ProcessMapping>(s.Processes, StringComparer.OrdinalIgnoreCase);
         o.LegTemplate = s.LegTemplate;
-        o.Callback.Enabled = s.CallbackEnabled; o.Callback.HeaderName = s.CallbackHeaderName; o.Callback.AllowedSources = s.CallbackAllowedSources;
-        o.Callback.SharedSecret = Unprotect(row.ProtectedSecret);
         return o;
-    }
-
-    private string Unprotect(string? value)
-    {
-        if (string.IsNullOrEmpty(value)) return "";
-        using var scope = scopes.CreateScope();
-        try { return scope.ServiceProvider.GetRequiredService<ISecretProtector>().Unprotect(value); }
-        catch (Exception ex)
-        {   // fail closed: an unreadable secret authenticates nobody
-            logger.LogError(ex, "The stored RCS callback secret cannot be read; enter it again. Callbacks that need it are refused. {EventCode}", "RUNTIME_SECRET_UNREADABLE");
-            return Guid.NewGuid().ToString("N");
-        }
     }
 
     private RcsFleetOptions BuildFleet(bool realMode)
@@ -161,7 +145,7 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         var real = RealDispatch; var plc = Plc;
         var fleetSource = Stored<NetworkSettings>(NetworkKind)?.FleetSource ?? fleetFactory.Create(Options.DefaultName).Source;
         return new RuntimeSettingsView(
-            Group(RealRcsKind, ToSettings(real)), real.Callback.SharedSecret.Length > 0, real.Callback.Path, RealDispatchReadiness.Report(real),
+            Group(RealRcsKind, ToSettings(real)), real.Callback.Path, RealDispatchReadiness.Report(real),
             Group(NetworkKind, new NetworkSettings(AllowNetworkProbe, fleetSource)),
             Group(PlcKind, new PlcSwitchSettings(plc.Mode, plc.AllowLiveConnection, plc.Write.Enabled)),
             PlcWriteGuard.Declarations(plc).Count, plc.Write.ReservedAddresses,
@@ -176,26 +160,22 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
     }
 
     private static RealRcsSettings ToSettings(RealDispatchOptions o) => new(o.ServicePath, o.ClientCode, o.TimeoutSeconds, o.Port, o.CancelMode, o.StatusCheckSeconds,
-        new(o.Locations), new(o.Processes), o.LegTemplate, o.Callback.Enabled, o.Callback.HeaderName, o.Callback.EffectiveSources.ToList());
+        new(o.Locations), new(o.Processes), o.LegTemplate);
 
     // ------------------------------------------------------------------ save
-    /// <param name="callbackSecret">null = keep the current secret; "" = remove it; otherwise the new one.</param>
-    public async Task SaveRealRcsAsync(RealRcsSettings input, string? callbackSecret, string reason, string actor, CancellationToken ct = default)
+    public async Task SaveRealRcsAsync(RealRcsSettings input, string reason, string actor, CancellationToken ct = default)
     {
         await ReloadAsync(ct);
-        var current = RealDispatch;
-        var secret = callbackSecret ?? current.Callback.SharedSecret;
-        var s = Validate(input, secret);
-        await SaveAsync(RealRcsKind, s, secret.Length == 0 ? null : secret, reason, actor,
-            $"locations {s.Locations.Count}, processes {s.Processes.Count}, leg template {(s.LegTemplate?.TaskTyp is { Length: > 0 } t ? t : "none")}, " +
-            $"callback {(s.CallbackEnabled ? "on" : "off")}, secret {(secret.Length == 0 ? "none" : callbackSecret is null ? "kept" : "replaced")}, allowed sources {s.CallbackAllowedSources.Count}", ct);
+        var s = Validate(input);
+        await SaveAsync(RealRcsKind, s, reason, actor,
+            $"locations {s.Locations.Count}, processes {s.Processes.Count}, leg template {(s.LegTemplate?.TaskTyp is { Length: > 0 } t ? t : "none")}", ct);
     }
 
     public Task SaveNetworkAsync(NetworkSettings input, string reason, string actor, CancellationToken ct = default)
     {
         var source = new[] { "Simulator", "Real" }.FirstOrDefault(x => x.Equals(input.FleetSource?.Trim(), StringComparison.OrdinalIgnoreCase))
             ?? throw AppException.Validation("SETTINGS_INVALID", "The fleet source is Simulator or Real.");
-        return SaveAsync(NetworkKind, input with { FleetSource = source }, null, reason, actor, $"network probe {input.AllowNetworkProbe}, fleet source {source}", ct);
+        return SaveAsync(NetworkKind, input with { FleetSource = source }, reason, actor, $"network probe {input.AllowNetworkProbe}, fleet source {source}", ct);
     }
 
     public Task SavePlcAsync(PlcSwitchSettings input, bool confirmRealPlc, bool production, string reason, string actor, CancellationToken ct = default)
@@ -206,10 +186,10 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         var current = plcFactory.Create(Options.DefaultName);
         if (production && input.Mode == PlcRuntimeMode.Simulator && current.Integration.Enabled)
             throw AppException.Rejected("PLC_SIMULATOR_WITH_INTEGRATION", "In Production the PLC simulator cannot be combined with Plc:Integration:Enabled (no automatic handshake on simulated data).");
-        return SaveAsync(PlcKind, input, null, reason, actor, $"mode {input.Mode}, live connection {input.AllowLiveConnection}, write {input.WriteEnabled}", ct);
+        return SaveAsync(PlcKind, input, reason, actor, $"mode {input.Mode}, live connection {input.AllowLiveConnection}, write {input.WriteEnabled}", ct);
     }
 
-    private static RealRcsSettings Validate(RealRcsSettings s, string secret)
+    private static RealRcsSettings Validate(RealRcsSettings s)
     {
         static Exception Bad(string message) => AppException.Validation("SETTINGS_INVALID", message);
         var o = new RealDispatchOptions { ServicePath = s.ServicePath?.Trim() ?? "", ClientCode = s.ClientCode?.Trim() ?? "", TimeoutSeconds = s.TimeoutSeconds, CancelMode = s.CancelMode?.Trim() ?? "" };
@@ -238,15 +218,9 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         var leg = s.LegTemplate is { } t && !string.IsNullOrWhiteSpace(t.TaskTyp) ? Clean(t) : null;
         if (leg is not null && RealDispatchReadiness.LegTemplateProblem(new RealDispatchOptions { LegTemplate = leg }) is { } lp) problems.Add(lp);
 
-        var sources = (s.CallbackAllowedSources ?? []).Select(x => x?.Trim() ?? "").Where(x => x.Length > 0).ToList();
-        foreach (var source in sources)
-            if (!(source.Contains('/') ? IPNetwork.TryParse(source, out _) : IPAddress.TryParse(source, out _))) problems.Add($"'{source}' is not an IP address or CIDR range.");
-        var header = s.CallbackHeaderName?.Trim() ?? "";
-        if (secret.Length > 0 && header.Length == 0) problems.Add("A shared secret needs a header name.");
-        if (s.CallbackEnabled && secret.Length == 0 && sources.Count == 0) problems.Add("The callback needs a shared secret and/or allowed source addresses before it can be switched on.");
         if (problems.Count > 0) throw Bad(string.Join(" ", problems.Take(5)));
 
-        return new RealRcsSettings(o.ServicePath, o.ClientCode, s.TimeoutSeconds, s.Port, o.CancelMode, s.StatusCheckSeconds, locations, processes, leg, s.CallbackEnabled, header, sources);
+        return new RealRcsSettings(o.ServicePath, o.ClientCode, s.TimeoutSeconds, s.Port, o.CancelMode, s.StatusCheckSeconds, locations, processes, leg);
 
         static ProcessMapping Clean(ProcessMapping m) => new()
         {
@@ -257,7 +231,7 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         static string? Blank(string? x) => string.IsNullOrWhiteSpace(x) ? null : x.Trim();
     }
 
-    private async Task SaveAsync<T>(string kind, T values, string? secret, string reason, string actor, string summary, CancellationToken ct)
+    private async Task SaveAsync<T>(string kind, T values, string reason, string actor, string summary, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500) throw AppException.Validation("REASON_REQUIRED", "A reason is required (at most 500 characters).");
         await _write.WaitAsync(ct);
@@ -265,7 +239,6 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         {
             await using var scope = scopes.CreateAsyncScope();
             var sp = scope.ServiceProvider;
-            var protectedSecret = secret is null ? null : sp.GetRequiredService<ISecretProtector>().Protect(secret);
             var uow = sp.GetRequiredService<IUnitOfWork>();
             var repository = sp.GetRequiredService<IRuntimeSettingsRepository>();
             var audit = sp.GetRequiredService<Auth.IAuditLog>();
@@ -276,7 +249,7 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
                 var row = await repository.GetAsync(kind, t);
                 var before = row?.SettingsJson;
                 if (row is null) { row = new RuntimeSetting(kind); repository.Add(row); }
-                row.Save(json, protectedSecret, actor, now);
+                row.Save(json, null, actor, now);   // CR-084: the callback secret is gone; no setting holds a secret
                 audit.Enlist(new Auth.AuditRecord("RUNTIME_SETTINGS_SAVE", actor, "Admin", "RuntimeSetting", kind, AuditResult.Success, $"{summary}. Reason: {reason.Trim()}",
                     before is null ? null : JsonSerializer.Deserialize<JsonElement>(before), JsonSerializer.Deserialize<JsonElement>(json)));
                 return 0;

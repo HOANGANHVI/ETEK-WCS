@@ -64,7 +64,7 @@ public sealed class RcsTripLogExport(WcsDbContext db, IClock clock, IConfigurati
             configuration = new
             {
                 rcsConnection = connection is null ? null : new { connection.Enabled, settings = Body(connection.SettingsJson), connection.hasStoredSecret, connection.UpdatedAt, connection.UpdatedBy },
-                callback = new { o.Callback.Enabled, o.Callback.Path, o.Callback.HeaderName, secretSet = o.Callback.SharedSecret.Length > 0, allowedSources = o.Callback.EffectiveSources, o.Callback.MaxBodyBytes },
+                callback = new { o.Callback.Path, o.Callback.AliasPaths, authentication = "none (CR-084)", o.Callback.MaxBodyBytes },
                 remoteCallbackOnly = configuration.GetValue("Deployment:RemoteCallbackOnly", false),
                 trustForwardedHeaders = configuration["Deployment:TrustForwardedHeaders"], trustedProxies = configuration.GetSection("Deployment:TrustedProxyNetworks").Get<string[]>(),
             },

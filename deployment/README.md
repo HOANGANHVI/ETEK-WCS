@@ -102,7 +102,7 @@ Bản này có các migration chỉ-tiến (gồm CR-041 và CR-042); `deploy.ps
 
 ## 4. Cấu hình `.env`
 
-**CR-081:** `PLC_MODE`, `PLC_ALLOW_LIVE_CONNECTION`, `PLC_WRITE_ENABLED`, `RCS_FLEET_SOURCE`, `RCS_CALLBACK_*`, `RCS_REAL_DISPATCH_CONFIG_FILE` và `WCS_ALLOW_NETWORK_PROBE` chỉ là **giá trị ban đầu**. Khi Admin lưu mục tương ứng tại trang **Cấu hình chạy thật**, giá trị đã lưu được dùng ngay, không cần khởi động lại. Chọn chế độ Simulator / AGV thật tại trang Vận hành. `PLC_WRITE_ALLOWLIST` vẫn chỉ đặt trong `.env`.
+**CR-081:** `PLC_MODE`, `PLC_ALLOW_LIVE_CONNECTION`, `PLC_WRITE_ENABLED`, `RCS_FLEET_SOURCE`, `RCS_REAL_DISPATCH_CONFIG_FILE` và `WCS_ALLOW_NETWORK_PROBE` chỉ là **giá trị ban đầu**. Khi Admin lưu mục tương ứng tại trang **Cấu hình chạy thật**, giá trị đã lưu được dùng ngay, không cần khởi động lại. Chọn chế độ Simulator / AGV thật tại trang Vận hành. `PLC_WRITE_ALLOWLIST` vẫn chỉ đặt trong `.env`.
 
 | Biến | Ý nghĩa | Mặc định |
 |---|---|---|
@@ -291,16 +291,16 @@ Chỉ máy deploy nối được tới RCS. **Chưa được kiểm chứng vớ
 1. Cập nhật: `deployment\scripts\deploy.ps1` (tự sao lưu và áp migration).
 2. *Cấu hình hệ thống → Kết nối RCS*: đúng địa chỉ và **cổng API của RCS** (các lần thử API trước dùng `8182`). Công cụ chạy thử không gửi `tokenCode`.
 3. Kiểm tra: *Nhật ký & chẩn đoán → Chẩn đoán RCS* → kiểm tra TCP và `queryAgvStatus`.
-4. Callback: *Cấu hình chạy thật → Callback từ RCS*: bật, khai báo địa chỉ nguồn của RCS, lưu.
-5. Trên RCS: đăng ký ứng dụng trỏ tới địa chỉ máy deploy, cổng web (`WCS_HTTP_PORT`), đường dẫn `/rcs/agv/agvCallbackService/agvCallback`; từng bước của template bật *Notify Third-Party* tới ứng dụng đó. Mở firewall cổng web cho địa chỉ của RCS.
-6. **Địa chỉ nguồn qua Docker:** Docker Desktop có thể làm backend thấy địa chỉ cổng NAT thay vì địa chỉ RCS. Nếu callback bị từ chối, log có dòng `RCS callback refused (not authenticated) from <địa chỉ>`. Nếu địa chỉ đó là của Docker, khai báo nó sẽ **chấp nhận mọi máy đi qua cùng đường**: khi đó chỉ dựa vào firewall của máy deploy để giới hạn, và phải được người phụ trách chấp nhận.
+4. Callback (CR-084): không cần cấu hình trong WCS – luôn nhận, **không xác thực**, trả `{"code":"0","message":"Done","reqCode":""}`.
+5. Trên RCS: đăng ký ứng dụng trỏ tới địa chỉ máy deploy, cổng web (`WCS_HTTP_PORT`), đường dẫn `/rcs/agv/agvCallbackService/agvCallback` (hoặc `/agvcallteam`); từng bước của template bật *Notify Third-Party* tới ứng dụng đó. Mở firewall cổng web cho địa chỉ của RCS.
+6. **Bắt buộc giới hạn bằng mạng:** vì không có xác thực, firewall của máy deploy chỉ cho địa chỉ của RCS (và máy người dùng) vào cổng web. Máy khác gửi được callback giả, ví dụ `cancel` làm WCS hủy task Phase 1.
 7. Trang **Chạy thử RCS**: tạo mẫu chuyến, chạy theo `docs/reports/TEST_E1_E2_CONTINUETASK.md`.
 
 **Khi có lỗi, gửi lại hai tệp** (có địa chỉ nội bộ: chỉ gửi cho nhóm dự án, không đưa vào repository):
 
 | Tệp | Cách lấy | Có gì |
 |---|---|---|
-| `wcs-rcs-trip-log-*.json` | Trang *Chạy thử RCS* → **Xuất log** (chọn đủ số giờ) | Chuyến, lệnh và phản hồi RCS, callback (cả bị từ chối), cảnh báo / lỗi, audit, cấu hình đã che mật khẩu |
+| `wcs-rcs-trip-log-*.json` | Trang *Chạy thử RCS* → **Xuất log** (chọn đủ số giờ) | Chuyến, lệnh và phản hồi RCS, callback (cả callback lỗi), cảnh báo / lỗi, audit, cấu hình đã che mật khẩu |
 | `trip-log-*.zip` | `powershell -ExecutionPolicy Bypass -File deployment\scripts\collect-trip-log.ps1 -Hours 4` | Log container backend và nginx (thấy cả lời gọi sai đường dẫn, địa chỉ nguồn) |
 
 Nếu không vào được giao diện, gửi tệp `.zip`.

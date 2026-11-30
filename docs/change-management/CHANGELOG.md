@@ -1,5 +1,10 @@
 # Change Log
 
+## CR-084 RCS callback without authentication, fixed answer (2026-11-30) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- The callback is received from any caller, always on, on the configured path and on /agvcallteam; answered {"code":"0","message":"Done","reqCode":""} once saved, code "1" only when it cannot be saved.
+- Callback settings, .env variables and the CALLBACK_CONFIG mode condition removed. Processing of callbacks unchanged. No migration. Network access must now be limited by a firewall.
+
 ## CR-083 Process PH2-15 E1 to E2, continueTask driven by the PLC permission – stage G1 (2026-11-30) – MERGED INTO MAIN (cd34fcd, merge 17bdac2) AND APPLIED LOCALLY 2026-11-30
 
 - New delivered process PH2-15 (E1 full rack to E2). Admin page "RCS processes (PLC)": per process task type, positions, arrive / left callbacks and taskSeq.

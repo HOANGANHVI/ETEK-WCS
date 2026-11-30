@@ -76,7 +76,6 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
     return [f, found ? found[1] : emptyMapping(FLOW_PATHS[0])]
   })))
   const [leg, setLeg] = useState<ProcessMapping>(v.legTemplate ?? emptyMapping(LEG_PATHS[0]))
-  const [callback, setCallback] = useState({ enabled: v.callbackEnabled, header: v.callbackHeaderName, secret: '', remove: false, sources: v.callbackAllowedSources.join(', ') })
   const set = (key: keyof typeof general) => (value: string) => setGeneral({ ...general, [key]: value })
   const row = (i: number, patch: Partial<Row>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)))
   // the locations of the task flows must all be mapped, whether or not they exist as WCS locations here
@@ -90,10 +89,8 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
       locations: Object.fromEntries(rows.filter((r) => r.code.trim() && r.positionCode.trim()).map((r) => [r.code.trim(), { positionCode: r.positionCode, type: r.type }])),
       processes: Object.fromEntries(Object.entries(flows).filter(([, m]) => m.taskTyp.trim())),
       legTemplate: leg.taskTyp.trim() ? leg : null,
-      callbackEnabled: callback.enabled, callbackHeaderName: callback.header, callbackAllowedSources: callback.sources.split(',').map((s) => s.trim()).filter(Boolean),
     }
-    await api.saveRealRcsSettings({ settings, callbackSecret: callback.remove ? '' : callback.secret ? callback.secret : null, reason })
-    setCallback((c) => ({ ...c, secret: '', remove: false }))
+    await api.saveRealRcsSettings({ settings, reason })
     onSaved()
   }
 
@@ -148,13 +145,7 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
 
       <h3>{t('runtime.callbackTitle')}</h3>
       <p className="small">{t('runtime.callbackPath')} <code className="mono">{view.callbackPath}</code></p>
-      <label className="inline-check"><input type="checkbox" checked={callback.enabled} onChange={(e) => setCallback({ ...callback, enabled: e.target.checked })} /> {t('runtime.callbackEnabled')}</label>
-      <div className="rs-grid">
-        <Text label={t('runtime.header')} value={callback.header} onChange={(header) => setCallback({ ...callback, header })} />
-        <Text label={t('runtime.secret')} type="password" value={callback.secret} placeholder={t(view.callbackSecretSet ? 'runtime.secretKeep' : 'runtime.secretNone')} onChange={(secret) => setCallback({ ...callback, secret })} />
-        <Text label={t('runtime.sources')} value={callback.sources} onChange={(sources) => setCallback({ ...callback, sources })} />
-      </div>
-      {view.callbackSecretSet && <label className="inline-check"><input type="checkbox" checked={callback.remove} onChange={(e) => setCallback({ ...callback, remove: e.target.checked })} /> {t('runtime.secretRemove')}</label>}
+      <p className="muted small">{t('runtime.callbackOpen')}</p>
       <SaveBar onSave={save} />
     </Panel>
   )

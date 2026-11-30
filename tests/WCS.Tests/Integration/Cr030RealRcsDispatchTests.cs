@@ -28,7 +28,7 @@ namespace WCS.Tests.Integration;
 [Collection("Database")]
 public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
 {
-    private const string Token = "tok-123", CbSecret = "cb-secret", CbPath = "/rcs/agv/agvCallbackService/agvCallback";
+    private const string Token = "tok-123", CbPath = "/rcs/agv/agvCallbackService/agvCallback";
 
     private static Dictionary<string, string?> Cfg(bool managed = true, int timeout = 1)
     {
@@ -40,7 +40,6 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
             ["Rcs:RealDispatch:Locations:F5:PositionCode"] = "P-F5", ["Rcs:RealDispatch:Locations:F5:Type"] = "00",
             ["Rcs:RealDispatch:Processes:Bp05:TaskTyp"] = "F01", ["Rcs:RealDispatch:Processes:Bp05:PositionPath:0"] = "Source", ["Rcs:RealDispatch:Processes:Bp05:PositionPath:1"] = "Request",
             ["Rcs:RealDispatch:Processes:Bp05:PodDir"] = "0", ["Rcs:RealDispatch:Processes:Bp05:Priority"] = "5",
-            ["Rcs:RealDispatch:Callback:Enabled"] = "true", ["Rcs:RealDispatch:Callback:SharedSecret"] = CbSecret,
         };
         if (managed) d["Rcs:Dispatch:Mode"] = "RcsManaged";
         return d;
@@ -212,7 +211,6 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
         Assert.NotNull(RealDispatchReadiness.LocationProblem("F1", new LocationMapping { PositionCode = "p", Type = "99" }));
         Assert.NotNull(RealDispatchReadiness.ProcessProblem(ProcessFlow.Bp01, new ProcessMapping { TaskTyp = "F01", PositionPath = ["Destination"] }));
         Assert.Null(RealDispatchReadiness.ProcessProblem(ProcessFlow.Bp01, new ProcessMapping { TaskTyp = "F01", PositionPath = ["Source"] }));
-        Assert.Contains(RealDispatchReadiness.Report(new RealDispatchOptions { Callback = new CallbackOptions { Enabled = true } }), x => x.Contains("every callback will be refused"));
     }
 
     // ================================================================================================ timeout, retry, duplicates, outage
@@ -304,32 +302,6 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
     }
 
     // ================================================================================================ agvCallback
-    [Fact]
-    public async Task Callback_authentication_fails_closed_and_every_configured_check_must_pass()
-    {
-        var (h, rcs) = await SetupAsync(); await using var _h = h; await using var _r = rcs;
-        var ip = IPAddress.Parse("10.1.2.3");
-        Assert.Equal(RcsCallbackStatus.Unauthorized, Auth(h, null, ip));
-        Assert.Equal(RcsCallbackStatus.Unauthorized, Auth(h, "wrong", ip));
-        Assert.Equal(RcsCallbackStatus.Applied, Auth(h, CbSecret, ip));                              // "Applied" = authenticated
-
-        var (h2, rcs2) = await SetupAsync(tweak: c => { c.Remove("Rcs:RealDispatch:Callback:SharedSecret"); c["Rcs:RealDispatch:Callback:AllowedSources:0"] = "10.1.0.0/16"; });
-        await using var _h2 = h2; await using var _r2 = rcs2;
-        Assert.Equal(RcsCallbackStatus.Applied, Auth(h2, null, ip));
-        Assert.Equal(RcsCallbackStatus.Applied, Auth(h2, null, IPAddress.Parse("::ffff:10.1.9.9")));
-        Assert.Equal(RcsCallbackStatus.Unauthorized, Auth(h2, null, IPAddress.Parse("10.2.0.1")));
-        Assert.Equal(RcsCallbackStatus.Unauthorized, Auth(h2, null, null));
-
-        var (h3, rcs3) = await SetupAsync(tweak: c => c.Remove("Rcs:RealDispatch:Callback:SharedSecret"));   // enabled with NO authentication configured
-        await using var _h3 = h3; await using var _r3 = rcs3;
-        Assert.Equal(RcsCallbackStatus.Unauthorized, Auth(h3, "anything", ip));                      // refused: no mechanism is invented
-
-        var (h4, rcs4) = await SetupAsync(tweak: c => c["Rcs:RealDispatch:Callback:Enabled"] = "false");
-        await using var _h4 = h4; await using var _r4 = rcs4;
-        Assert.Equal(RcsCallbackStatus.Disabled, Auth(h4, CbSecret, ip));
-    }
-
-    private static RcsCallbackStatus Auth(Harness h, string? header, IPAddress? ip) => h.Scoped(sp => Task.FromResult(sp.GetRequiredService<RcsCallbackService>().Authenticate(header, ip))).GetAwaiter().GetResult();
     private static Task<RcsCallbackResult> Handle(Harness h, string body) => h.Scoped(sp => sp.GetRequiredService<RcsCallbackService>().HandleAsync(body));
 
     [Fact]
@@ -389,37 +361,43 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
         }
     }
 
-    [Fact]
-    public async Task The_callback_endpoint_refuses_unauthenticated_calls_accepts_authenticated_ones_and_is_not_mapped_when_disabled()
+    /// <summary>CR-084: no authentication and no switch; the fixed answer; the path an existing RCS application uses is received too.</summary>
+    [Theory]
+    [InlineData(CbPath)]
+    [InlineData("/agvcallteam")]
+    [InlineData("/agvcallteam/")]
+    [InlineData(CbPath + "/")]
+    public async Task The_callback_endpoint_receives_any_caller_and_answers_the_fixed_message(string path)
     {
         var (h, rcs) = await SetupAsync(); await using var _h = h; await using var _r = rcs;
         var t = (await h.CreateTaskAsync("BP05", "F5", "http1")).Task;
-        var cfg = Cfg(); cfg["Rcs:RealDispatch:Callback:HeaderName"] = "X-Rcs-Callback-Token";
 
-        using (var f = new CallbackFactory(fixture, cfg))
+        using var f = new CallbackFactory(fixture, Cfg());
+        using var c = f.CreateClient();
+        Task<HttpResponseMessage> Post(string body) => c.PostAsync(path, new StringContent(body, Encoding.UTF8, "application/json"));   // no header, no cookie, outside /api
+        async Task Done(HttpResponseMessage r)
         {
-            using var c = f.CreateClient();
-            HttpRequestMessage Post(string body, string? secret) { var m = new HttpRequestMessage(HttpMethod.Post, CbPath) { Content = new StringContent(body, Encoding.UTF8, "application/json") }; if (secret is not null) m.Headers.Add("X-Rcs-Callback-Token", secret); return m; }
-
-            Assert.Equal(HttpStatusCode.Unauthorized, (await c.SendAsync(Post(Cb("h-1", "start", "R002", t.RcsRequestCode), null))).StatusCode);       // no credential
-            Assert.Equal(HttpStatusCode.Unauthorized, (await c.SendAsync(Post(Cb("h-1", "start", "R002", t.RcsRequestCode), "wrong"))).StatusCode);
-            Assert.Equal(TaskState.Accepted, (await h.GetTaskAsync(t.Id)).State);                    // nothing happened
-
-            var ok = await c.SendAsync(Post(Cb("h-1", "start", "R002", t.RcsRequestCode), CbSecret));
-            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);                                          // no browser client header and no cookie are needed: it is outside /api
-            using var json = JsonDocument.Parse(await ok.Content.ReadAsStringAsync());
-            Assert.Equal("0", S(json.RootElement, "code")); Assert.Equal("h-1", S(json.RootElement, "reqCode"));
-            Assert.Equal(TaskState.Executing, (await h.GetTaskAsync(t.Id)).State);
-            Assert.Equal("R002", (await h.GetTaskAsync(t.Id)).RobotCode);
-            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await c.SendAsync(Post(new string('x', 70000), CbSecret))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            Assert.Equal("{\"code\":\"0\",\"message\":\"Done\",\"reqCode\":\"\"}", await r.Content.ReadAsStringAsync());
         }
 
-        var off = Cfg(); off["Rcs:RealDispatch:Callback:Enabled"] = "false";
-        using var f2 = new CallbackFactory(fixture, off);
-        using var c2 = f2.CreateClient();
-        var r = await c2.PostAsync(CbPath, new StringContent("{}", Encoding.UTF8, "application/json"));
-        Assert.True(r.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);   // the route is not served
-        Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
+        await Done(await Post(Cb("h-1", "start", "R002", t.RcsRequestCode)));
+        Assert.Equal(TaskState.Executing, (await h.GetTaskAsync(t.Id)).State);
+        Assert.Equal("R002", (await h.GetTaskAsync(t.Id)).RobotCode);
+        await Done(await Post(Cb("h-1", "start", "R002", t.RcsRequestCode)));                        // a repeat
+        await Done(await Post("{}"));                                                                // required fields missing: saved, not processed
+        await Done(await Post("not json"));
+        await Done(await Post(Cb("h-2", "Move", "R002", "NOBODY")));                                 // no task has this code
+        Assert.Equal(4, await h.Db(db => db.RcsCallbackLog.CountAsync()));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Post(new string('x', 70000))).StatusCode);
+    }
+
+    [Fact]
+    public void A_callback_that_could_not_be_saved_is_the_only_one_answered_with_code_1()
+    {
+        var lost = RcsCallbackAnswer.For(new RcsCallbackResult(RcsCallbackStatus.NotSaved, "1", "The callback could not be saved.", "r1"));
+        Assert.Equal(("1", ""), (lost.Code, lost.ReqCode));
+        Assert.Equal(new RcsCallbackAnswer("0", "Done", ""), RcsCallbackAnswer.For(new RcsCallbackResult(RcsCallbackStatus.Invalid, "0", "missing fields", "r2")));
     }
 
     // ================================================================================================ Legacy
