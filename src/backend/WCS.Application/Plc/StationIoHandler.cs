@@ -46,8 +46,10 @@ public sealed class StationIoHandler
     public IReadOnlyList<IoPointRef> Points { get { lock (_gate) return _order.Select(id => _entries[id].Info.Ref).ToList(); } }
 
     /// <summary>Applies one read cycle. Returns the ids of the points whose value, quality or error changed.</summary>
-    public IReadOnlyList<Guid> Apply(IReadOnlyList<PointReading> readings, DateTimeOffset now, bool simulated)
+    /// <param name="onValueChange">CR-080: told when a value that was already known reads differently (point, before, after, quality). Called after the data is applied.</param>
+    public IReadOnlyList<Guid> Apply(IReadOnlyList<PointReading> readings, DateTimeOffset now, bool simulated, Action<IoPointRef, object, object, PointQuality>? onValueChange = null)
     {
+        var values = new List<(IoPointRef, object, object, PointQuality)>();
         var changed = new List<Guid>();
         lock (_gate)
         {
@@ -57,11 +59,14 @@ public sealed class StationIoHandler
                 var quality = r.Quality == PointQuality.Good && simulated ? PointQuality.Simulated : r.Quality;
                 var value = quality is PointQuality.Good or PointQuality.Simulated ? r.Value : (quality == PointQuality.NotConfigured ? null : e.Value);   // keep last known value on errors
                 var different = !Equals(e.Value, value) || e.Quality != quality || e.Error != r.Error;
+                if (e.Value is { } old && value is { } fresh && !Equals(old.Value, fresh.Value)) values.Add((e.Info.Ref, old.Value, fresh.Value, quality));
                 e.Value = value; e.Quality = quality; e.Error = r.Error;
                 if (quality is PointQuality.Good or PointQuality.Simulated) e.Updated = now;
                 if (different) changed.Add(e.Info.Ref.Id);
             }
         }
+        if (onValueChange is not null)
+            foreach (var (point, before, after, quality) in values) onValueChange(point, before, after, quality);
         return changed;
     }
 

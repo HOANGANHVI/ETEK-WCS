@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WCS.Application.Abstractions;
+using WCS.Application.RcsIntegration;
+using WCS.Domain.Rcs;
 using WCS.Application.Common;
 using WCS.Application.Diagnostics;
 using WCS.Application.Flows;
@@ -36,6 +38,7 @@ public sealed class TaskOrchestrator(
     IOptions<SchedulerOptions> schedulerOptions,
     IOptions<WCS.Application.Fleet.DispatchOptions> dispatchOptions,   // CR-028
     WCS.Application.Fleet.RcsRobotMapper robotMapper,                   // CR-028
+    RcsIntegrationService integration,                                  // CR-080
     ILogger<TaskOrchestrator> logger) : ITaskOrchestrator
 {
     private const string Wcs = "WCS";
@@ -570,6 +573,7 @@ public sealed class TaskOrchestrator(
     public async Task SendContinueAsync(Guid taskId, CancellationToken ct = default)
     {
         using var _frame = DiagnosticContext.Begin(await CorrelationOfAsync(taskId, ct), taskId: taskId.ToString("D"));   // CR-021: every log line of this step carries the CorrelationId of the task
+        if (await Tx(async (_, _, t) => (await tasks.GetAsync(taskId, t))?.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real, ct)) { await SendRealContinueAsync(taskId, ct); return; }
         var plan = await Tx(async (_, _, t) =>
         {
             var task = await tasks.GetAsync(taskId, t);
@@ -644,6 +648,56 @@ public sealed class TaskOrchestrator(
     }
 
     private sealed record ContinuePlan(string RequestCode, string RcsTaskCode, string DestinationCode, bool IsRetry);
+
+    /// <summary>
+    /// CR-080, real RCS only. The request lives in the outbox and is sent once. A rejected or unknown result keeps the task, the AGV, the rack and the reservations: nothing is failed, retried or released,
+    /// and the status of the TASK (queryTaskStatus) is never taken as proof that this request was accepted. An Admin sends the same request again or confirms that the task continued.
+    /// </summary>
+    private async Task SendRealContinueAsync(Guid taskId, CancellationToken ct)
+    {
+        var plan = await Tx(async (_, _, t) =>
+        {
+            var task = await tasks.GetAsync(taskId, t);
+            if (task is null || task.State != TaskState.Continuing || task.RcsTaskCode is null) return null;
+            var dest = await locations.GetAsync(task.DestinationLocationId ?? Guid.Empty, t);
+            return dest is null ? null : new ContinuePlan(task.RcsRequestCode, task.RcsTaskCode, dest.Code, false);
+        }, ct);
+        if (plan is null) return;
+
+        var row = await integration.GetContinueAsync(plan.RequestCode, plan.DestinationCode, ct);
+        var blockedRecently = row is { State: RcsContinueState.Pending, BlockReason: not null } && clock.UtcNow - row.UpdatedAt < TimeSpan.FromMilliseconds(Math.Max(1000, schedulerOptions.Value.RcsRetryInitialDelayMs));
+        if (!blockedRecently && (row is null || row.State == RcsContinueState.Pending))
+        {
+            try { await rcs.ContinueTaskAsync(plan.RequestCode, plan.RcsTaskCode, plan.DestinationCode, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "RCS continue call failed for {RequestCode}", plan.RequestCode); }   // the outbox keeps what happened
+            row = await integration.GetContinueAsync(plan.RequestCode, plan.DestinationCode, ct);
+        }
+        if (row is null) return;
+
+        await Tx(async (events, _, t) =>
+        {
+            var task = await tasks.GetAsync(taskId, t);
+            if (task is null || task.State != TaskState.Continuing) return false;
+            var now = clock.UtcNow;
+            switch (row.State)
+            {
+                case RcsContinueState.Accepted or RcsContinueState.Confirmed:
+                    task.ReleaseContinueHold(now);
+                    task.TransitionTo(TaskState.Executing, row.State == RcsContinueState.Confirmed ? $"Continuation confirmed by {row.ResolvedBy}" : "RCS continued the task", "RCS", now, HistoryDetail.Of("RCS_CONTINUED"));
+                    break;
+                case RcsContinueState.Rejected or RcsContinueState.Unknown or RcsContinueState.Cancelled:
+                    if (!task.HoldForContinue($"continueTask is {row.State}: {row.ResponseMessage ?? row.ResolutionNote}. The task, the AGV, the rack and the reservations are kept; nothing is sent again", row.State.ToString(), now)) return false;
+                    logger.LogError("continueTask of task {TaskId} is {State}; the task is held for an Admin. {EventCode}", taskId, row.State, "RCS_CONTINUE_HELD");
+                    break;
+                case RcsContinueState.Pending:
+                    if (row.BlockReason is null || !task.NoteIfChanged("RCS_CONTINUE_NOT_SENT", row.BlockReason, Wcs, now, HistoryDetail.Of("RCS_CONTINUE_NOT_SENT", ("reason", row.BlockReason)))) return false;
+                    break;
+                default: return false;   // being sent
+            }
+            events.Add(new WcsEvent("TaskStateChanged", task.ToDto()));
+            return true;
+        }, ct);
+    }
 
     // ============================================================================ cancel
 
@@ -903,6 +957,7 @@ public sealed class TaskOrchestrator(
         {
             var task = await tasks.GetAsync(taskId, t);
             if (task is null || task.IsTerminal) return false;
+            if (task is { State: TaskState.Continuing, ContinueHeld: true }) return false;   // CR-080: a held continuation is never ended by a timeout
             if (!schedulerOptions.Value.StateTimeoutsSeconds.TryGetValue(task.State.ToString(), out var seconds) || seconds <= 0) return false;
             if ((clock.UtcNow - task.StateEnteredAt).TotalSeconds < seconds) return false;
 

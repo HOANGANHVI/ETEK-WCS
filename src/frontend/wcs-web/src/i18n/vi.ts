@@ -91,6 +91,9 @@ export const SOURCE_VI = localizedMap({
 })
 
 export const HISTORY_EVENT_VI = localizedMap({
+  RCS_CALLBACK_RECORDED: 'Ghi nhận callback RCS',
+  RCS_REPORTED_COMPLETED: 'RCS báo Task hoàn thành',
+  RCS_CONTINUE_NOT_SENT: 'Chưa gửi được continueTask',
   STATE_CHANGED: 'Chuyển trạng thái',
   TASK_CREATED: 'Tạo nhiệm vụ',
   SOURCE_RESERVED: 'Giữ chỗ rack nguồn',
@@ -122,6 +125,9 @@ export const HISTORY_EVENT_VI = localizedMap({
   RCS_CONTINUE_RETRY_EXHAUSTED: 'Hết số lần thử tiếp tục nhiệm vụ tại RCS',
   MODEL_GUARD: 'Kiểm tra mô hình sản phẩm',
 }, {
+  RCS_CALLBACK_RECORDED: 'RCS callback recorded',
+  RCS_REPORTED_COMPLETED: 'RCS reports the task completed',
+  RCS_CONTINUE_NOT_SENT: 'continueTask not sent yet',
   STATE_CHANGED: 'State changed',
   TASK_CREATED: 'Task created',
   SOURCE_RESERVED: 'Source rack reserved',
@@ -216,6 +222,13 @@ export function reasonVi(text: string | null | undefined): string {
 }
 
 const ERROR_VI = localizedMap({
+  RCS_CONTINUE_NOT_FOUND: 'Không tìm thấy yêu cầu continueTask.',
+  RCS_CONTINUE_NOT_HELD: 'Chỉ quyết định được yêu cầu bị từ chối hoặc chưa rõ kết quả.',
+  RCS_TASK_ENDED: 'Task trên RCS đã kết thúc; không gửi thêm được.',
+  RCS_SESSION_NOT_FOUND: 'Không tìm thấy phiên RCS.',
+  TRACE_EVENT_NOT_FOUND: 'Không tìm thấy sự kiện truy vết.',
+  RCS_TASK_NOT_ENDED: 'Chưa biết Task trên RCS đã kết thúc.',
+  RCS_OWNER_NOT_ENDED: 'Nhiệm vụ / chặng WCS của phiên này chưa kết thúc.',
   VALIDATION_FAILED: 'Dữ liệu gửi lên không hợp lệ.',
   HOLD_RELEASE_CONFIRMATION_REQUIRED: 'Cần xác nhận cả hai: đã đối soát rack/vị trí VÀ đã kiểm tra thực tế AGV.',
   AGV_NOT_ON_HOLD: 'AGV này không ở trạng thái giữ điều phối.',
@@ -405,6 +418,13 @@ const ERROR_VI = localizedMap({
   LOCATION_DISABLED: 'Vị trí đang bị tắt.',
   PROCESS_NOT_READY: 'Quy trình chưa nhận được yêu cầu: kiểm tra PLC, cổng và mapping IO của các trạm (hoặc phiên bản đang bị tạm đình chỉ).',
 }, {
+  RCS_CONTINUE_NOT_FOUND: 'continueTask request not found.',
+  RCS_CONTINUE_NOT_HELD: 'Only a rejected or unknown request can be decided.',
+  RCS_TASK_ENDED: 'The RCS task has ended; nothing can be sent for it.',
+  RCS_SESSION_NOT_FOUND: 'RCS session not found.',
+  TRACE_EVENT_NOT_FOUND: 'Trace event not found.',
+  RCS_TASK_NOT_ENDED: 'The RCS task is not known to have ended.',
+  RCS_OWNER_NOT_ENDED: 'The WCS task / leg of this session has not ended.',
   RCS_DIAG_ADMIN_ONLY: 'RCS Diagnostics is for Administrators only.',
   RCS_DIAG_VALIDATION_FAILED: 'The request does not match the RCS API document, so it was NOT sent. See the error of each field.',
   RCS_DIAG_API_NOT_IN_CATALOG: 'This API is not in the RCS API catalog; only catalogued APIs can be called.',
@@ -639,6 +659,9 @@ export const AUDIT_TARGET_VI = localizedMap({
 })
 
 export const AUDIT_ACTION_VI = localizedMap({
+  RCS_CONTINUE_RESEND: 'Gửi lại continueTask (cùng reqCode)',
+  RCS_CONTINUE_CONFIRM: 'Xác nhận RCS đã chạy tiếp',
+  RCS_SESSION_CLOSE: 'Đóng phiên RCS',
   AUTH_LOGIN: 'Đăng nhập',
   EXECUTION_MODE_CHANGE: 'Đổi chế độ vận hành (Simulator / AGV thật)',
   EXECUTION_MODE_ADOPT_LEGACY: 'Gán task cũ (trước CR-038) vào Simulator',
@@ -761,6 +784,9 @@ export const AUDIT_ACTION_VI = localizedMap({
   RACK_MODEL_ASSIGN: 'Gán mô hình sản phẩm cho rack',
   PROCESS_READINESS: 'Đổi mức sẵn sàng của quy trình',
 }, {
+  RCS_CONTINUE_RESEND: 'Resend continueTask (same reqCode)',
+  RCS_CONTINUE_CONFIRM: 'Confirm the RCS continued',
+  RCS_SESSION_CLOSE: 'Close RCS session',
   AUTH_LOGIN: 'Sign in',
   EXECUTION_MODE_CHANGE: 'Operating mode change (Simulator / Real AGV)',
   EXECUTION_MODE_ADOPT_LEGACY: 'Old tasks (before CR-038) adopted as Simulator',

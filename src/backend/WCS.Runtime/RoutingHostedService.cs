@@ -19,6 +19,7 @@ public sealed class RoutingHostedService(IServiceScopeFactory scopes, IPlcRuntim
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var origin = WCS.Application.Abstractions.TraceOrigin.Begin(WCS.Application.Abstractions.TraceOrigin.Worker);   // CR-080
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(Math.Max(250, options.Value.TickIntervalMs)));
         do
         {

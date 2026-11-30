@@ -706,6 +706,7 @@ public sealed class AmrSimulationHostedService(AmrExecutionSimulator simulator, 
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var origin = WCS.Application.Abstractions.TraceOrigin.Begin(WCS.Application.Abstractions.TraceOrigin.Simulator);   // CR-080
         var tick = TimeSpan.FromMilliseconds(Math.Clamp(options.Value.TickMs, 50, 5000));
         using var timer = new PeriodicTimer(tick);
         var last = System.Diagnostics.Stopwatch.GetTimestamp();

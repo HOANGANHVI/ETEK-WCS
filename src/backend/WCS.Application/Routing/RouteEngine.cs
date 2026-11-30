@@ -41,7 +41,7 @@ public sealed partial class RouteEngine(
     IUnitOfWork uow, IRoutingRepository routing, ILocationRepository locations, IRackRepository racks, IReservationRepository reservations,
     IInventoryTransactionRepository inventoryTx, IAgvRepository agvs, ITransportTaskRepository legacyTasks, RouteConditionEvaluator eval,
     StationTransactionService stations, ILegDispatcher dispatcher, IRcsDispatchGuard guard, IMaintenanceGate maintenance, IExecutionModeGate modeGate, IClock clock, IWcsNotifier notifier,
-    IOptions<DispatchOptions> dispatchOptions, IOptions<RouteEngineOptions> routeOptions, ModelGuard modelGuard, ModelGuardThrottle guardThrottle, RackPlacement placement, RcsRobotMapper robotMapper, LegAssignmentThrottle legThrottle, IOptions<RealDispatchOptions> realOptions, ProcessValidator validator, ILogger<RouteEngine> logger) : IRouteEngine
+    IOptions<DispatchOptions> dispatchOptions, IOptions<RouteEngineOptions> routeOptions, ModelGuard modelGuard, ModelGuardThrottle guardThrottle, RackPlacement placement, RcsRobotMapper robotMapper, LegAssignmentThrottle legThrottle, IOptions<RealDispatchOptions> realOptions, ProcessValidator validator, WCS.Application.RcsIntegration.RcsIntegrationService integration, ILogger<RouteEngine> logger) : IRouteEngine
 {
     private const string Wcs = "WCS";
     private const int MaxStepsPerAdvance = 50;
@@ -183,6 +183,7 @@ public sealed partial class RouteEngine(
             var order = await routing.GetOrderAsync(orderId, t);
             if (order is null || order.IsTerminal) return 0;
             await AdvanceCoreAsync(order, continues, t);
+            await EnqueueContinuesAsync(continues, t);
             events.Add(new WcsEvent("OrderChanged", new { order.Id, State = order.State.ToString() }));
             return 0;
         }, ct);
@@ -783,10 +784,17 @@ public sealed partial class RouteEngine(
         }, ct);
     }
 
+    /// <summary>CR-080: with the real RCS the request is committed together with the destination (outbox), so it survives a restart. The Simulator has no RCS session and gets no row.</summary>
+    private async Task EnqueueContinuesAsync(List<(string RequestCode, string? TaskCode, string Destination)> continues, CancellationToken ct)
+    {
+        foreach (var c in continues) await integration.EnqueueContinueAsync(c.RequestCode, c.Destination, ct);
+    }
+
+    /// <summary>The first send. What the real RCS answered is kept in the outbox (CR-080); a request that was sent is never sent again by itself.</summary>
     private async Task TryContinueAsync(string requestCode, string? taskCode, string destination, CancellationToken ct)
     {
         try { await dispatcher.ContinueAsync(requestCode, taskCode, destination, ct); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Continue of leg {Code} failed; it is retried by the next pass", requestCode); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Continue of leg {Code} failed", requestCode); }
     }
 
     // ================================================================================ physical events
@@ -830,6 +838,7 @@ public sealed partial class RouteEngine(
                     Event(order, leg, null, "RECONCILIATION_REQUIRED", "Rack is on the AMR and no destination exists");
                 }
             }
+            await EnqueueContinuesAsync(continues, t);
             return new EventResult(EventOutcome.Applied, "Pick confirmed.", null);
         }, ct);
         foreach (var c in continues) await TryContinueAsync(c.Item1, c.Item2, c.Item3, ct);
@@ -880,6 +889,7 @@ public sealed partial class RouteEngine(
                 await ServeReceiveRequestAsync(order, leg, t);   // CR-079
             if (order.State == OrderState.Waiting) order.TransitionTo(OrderState.InProgress, "Drop confirmed", WaitKind.None, now);
             await AdvanceCoreAsync(order, continues, t);   // next step in the same unit of work (completion, waiting at a buffer, next leg)
+            await EnqueueContinuesAsync(continues, t);
             return new EventResult(EventOutcome.Applied, "Drop confirmed.", null);
         }, ct);
         foreach (var c in continues) await TryContinueAsync(c.Item1, c.Item2, c.Item3, ct);

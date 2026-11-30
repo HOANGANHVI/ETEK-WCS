@@ -13,6 +13,7 @@ public sealed class TaskScheduler(
     ITransportTaskRepository tasks,
     IAgvRepository agvs,
     ITaskOrchestrator orchestrator,
+    WCS.Application.RcsIntegration.RcsIntegrationPump rcsIntegration,   // CR-080
     ISchedulerStatus status,
     IClock clock,
     ILogger<TaskScheduler> logger) : ITaskScheduler
@@ -51,6 +52,8 @@ public sealed class TaskScheduler(
 
         foreach (var t in await tasks.ListByStatesAsync([TaskState.CancelPending], 100, ct))
             await Safe($"cancel-reconcile {t.Id}", () => orchestrator.ReconcileCancelPendingAsync(t.Id, ct));
+
+        await Safe("rcs integration", () => rcsIntegration.RunOnceAsync(ct));   // CR-080: real RCS only
 
         var open = await tasks.ListByStatesAsync(Enum.GetValues<TaskState>().Where(s => !TaskStateMachine.IsTerminal(s)).ToList(), 500, ct);
         foreach (var t in open)

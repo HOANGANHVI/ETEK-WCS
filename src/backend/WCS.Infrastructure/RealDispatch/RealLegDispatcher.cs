@@ -32,7 +32,7 @@ internal sealed class RealLegDispatcher(HikRcsClient rcs, IOptions<RealDispatchO
         {
             case RcsTaskStatus.NotFound: break;                                                           // the RCS does not know the task: safe to send
             case RcsTaskStatus.Unknown: return new LegDispatchResult(LegDispatchOutcome.Blocked, null, StateUnknown);
-            default: return new LegDispatchResult(LegDispatchOutcome.Accepted, request.RequestCode, null);   // already created by an earlier send whose answer was lost
+            default: return new LegDispatchResult(LegDispatchOutcome.Accepted, known.RcsTaskCode ?? request.RequestCode, null);   // already created by an earlier send whose answer was lost
         }
         return Map(await rcs.CreateLegTaskAsync(request.RequestCode, request.RobotCode, request.SourceLocationCode, request.DestinationLocationCode, ct));
     }

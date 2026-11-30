@@ -364,6 +364,58 @@ internal sealed class RcsCallbackLogConfiguration : IEntityTypeConfiguration<WCS
         b.HasKey(x => x.Id);
         b.Property(x => x.Callback).HasMaxLength(40); b.Property(x => x.Path).HasMaxLength(200); b.Property(x => x.SourceAddress).HasMaxLength(60); b.Property(x => x.ErrorMessage).HasMaxLength(500);
         b.HasIndex(x => x.ReceivedAt);
+        // CR-080
+        b.Property(x => x.ReqCode).HasMaxLength(64); b.Property(x => x.Method).HasMaxLength(64); b.Property(x => x.TaskCode).HasMaxLength(64); b.Property(x => x.RobotCode).HasMaxLength(64); b.Property(x => x.PositionCode).HasMaxLength(64); b.Property(x => x.BodyHash).HasMaxLength(64);
+        b.HasIndex(x => new { x.ReqCode, x.TaskCode, x.BodyHash }).IsUnique();   // rows without these values (older rows, unreadable bodies) do not collide: NULLs are distinct
+        b.HasIndex(x => new { x.State, x.ReceivedAt });
+        b.HasIndex(x => x.SessionId); b.HasIndex(x => x.TaskCode);
+    }
+}
+
+internal sealed class DataChangeConfiguration : IEntityTypeConfiguration<WCS.Domain.Logging.DataChange>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Logging.DataChange> b)
+    {
+        b.ToTable("data_changes");   // CR-080: before / after of business records, append-only
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Seq).UseIdentityAlwaysColumn();
+        b.Property(x => x.EntityType).HasMaxLength(60).IsRequired(); b.Property(x => x.ChangeType).HasMaxLength(20).IsRequired(); b.Property(x => x.ChangesJson).IsRequired();
+        b.Property(x => x.Source).HasMaxLength(40).IsRequired(); b.Property(x => x.Actor).HasMaxLength(100); b.Property(x => x.Reason).HasMaxLength(500); b.Property(x => x.CorrelationId).HasMaxLength(100);
+        b.HasIndex(x => new { x.OwnerId, x.Seq }); b.HasIndex(x => x.EntityId); b.HasIndex(x => x.OccurredAt);
+    }
+}
+
+internal sealed class RcsTaskSessionConfiguration : IEntityTypeConfiguration<WCS.Domain.Rcs.RcsTaskSession>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Rcs.RcsTaskSession> b)
+    {
+        b.ToTable("rcs_task_sessions");   // CR-080
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.RequestCode).HasMaxLength(64).IsRequired(); b.Property(x => x.CreateReqCode).HasMaxLength(32).IsRequired(); b.Property(x => x.RcsTaskId).HasMaxLength(64);
+        b.Property(x => x.TaskTyp).HasMaxLength(16); b.Property(x => x.AgvCode).HasMaxLength(16); b.Property(x => x.LastRcsStatus).HasMaxLength(30); b.Property(x => x.Note).HasMaxLength(500); b.Property(x => x.ClosedBy).HasMaxLength(100);
+        b.Property(x => x.Version).IsRowVersion();
+        b.HasIndex(x => x.RequestCode).IsUnique();
+        b.HasIndex(x => x.RcsTaskId).IsUnique();
+        b.HasIndex(x => x.State);
+    }
+}
+
+internal sealed class RcsContinueRequestConfiguration : IEntityTypeConfiguration<WCS.Domain.Rcs.RcsContinueRequest>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Rcs.RcsContinueRequest> b)
+    {
+        b.ToTable("rcs_continue_requests");   // CR-080
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.RequestCode).HasMaxLength(64).IsRequired(); b.Property(x => x.TriggerKey).HasMaxLength(100).IsRequired(); b.Property(x => x.DestinationCode).HasMaxLength(64).IsRequired();
+        b.Property(x => x.ReqCode).HasMaxLength(32); b.Property(x => x.RcsTaskId).HasMaxLength(64); b.Property(x => x.BlockReason).HasMaxLength(500); b.Property(x => x.ResponseCode).HasMaxLength(20); b.Property(x => x.ResponseMessage).HasMaxLength(500);
+        b.Property(x => x.ResolvedBy).HasMaxLength(100); b.Property(x => x.ResolutionNote).HasMaxLength(500);
+        b.Property(x => x.Version).IsRowVersion();
+        b.HasIndex(x => new { x.RequestCode, x.TriggerKey }).IsUnique();
+        b.HasIndex(x => x.ReqCode).IsUnique();
+        b.HasIndex(x => x.State);
     }
 }
 

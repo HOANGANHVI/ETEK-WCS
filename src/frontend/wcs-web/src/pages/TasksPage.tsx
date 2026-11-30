@@ -1,3 +1,4 @@
+import { TimelineSection } from './trace/ExecutionTimeline'
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
@@ -262,6 +263,8 @@ function TaskDetail({ id, codes, askCancel, isAdmin, onCancelDone, onEdit, onDel
                   <dt>{tr('tasks.rowRcsTask')}</dt><dd className="mono">{t.rcsTaskCode ?? tr('tasks.rcsNotAccepted')}</dd>
                 </dl>
               </section>
+
+              {!DEMO_MODE && <TimelineSection key={t.id} kind="tasks" id={t.id} isAdmin={isAdmin} />}
 
               <section className="detail-sec">
                 <h3>{tr('tasks.secFlow')}</h3>

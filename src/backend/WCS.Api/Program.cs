@@ -98,11 +98,19 @@ try
     app.UsePlcWriteDenialAudit();   // CR-044: a PLC write refused by authentication / role is audited
     app.UseWcsRequestGuards();
     app.UseAuthorization();
+    // CR-080: changes made while handling a signed-in request are attributed to that person
+    app.Use(async (context, next) =>
+    {
+        using var origin = context.User.Identity?.IsAuthenticated == true ? WCS.Application.Abstractions.TraceOrigin.Begin(WCS.Application.Abstractions.TraceOrigin.Operator, context.User.Identity.Name) : null;
+        await next();
+    });
     if (app.Environment.IsDevelopment()) app.MapOpenApi().AllowAnonymous();
 
     app.MapWcsApi();
     app.MapLogApi();   // CR-007 (Admin only)
     app.MapRcsDiagnosticsApi();   // CR-032 RCS Diagnostics & Manual API Tester (Admin only)
+    app.MapRcsIntegrationApi();   // CR-080 (Admin only)
+    app.MapTraceApi();   // CR-080: execution timeline (raw data: Admin only)
     app.MapRcsCallback();   // CR-030: only when the real RCS dispatch AND its callback are enabled; authenticated by WCS-side checks, otherwise refused
     // CR-030: with the REAL RCS dispatch the simulator API (it can inject RCS/PLC events into tasks) is never exposed
     if (!app.Configuration.GetValue<bool>("Rcs:RealDispatch:Enabled") && app.Configuration["Integration:Mode"] is null or "Simulator" && app.Configuration.GetValue("Simulator:ExposeApi", app.Environment.IsDevelopment()))

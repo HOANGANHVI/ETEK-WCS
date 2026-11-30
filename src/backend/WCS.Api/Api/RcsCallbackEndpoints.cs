@@ -43,7 +43,7 @@ internal static class RcsCallbackEndpoints
                 ms.Write(buf, 0, n);
             }
             var body = Encoding.UTF8.GetString(ms.ToArray());
-            var r = await svc.HandleAsync(body, ct);
+            var r = await svc.HandleAsync(body, ct, c.Connection.RemoteIpAddress?.ToString());
             // CR-038: the service records the authenticated callback (linked to its task, secrets masked)
             return Results.Json(new { code = r.Code, message = r.Message, reqCode = r.ReqCode ?? "" }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         }).AllowAnonymous().WithTags("RcsCallback");

@@ -65,7 +65,43 @@ public class RcsCallbackLogEntry
     public int? HttpStatus { get; private set; }
     public bool Processed { get; private set; }
     public string? ErrorMessage { get; private set; }
+
+    // CR-080: the callback inbox. The row is saved BEFORE the RCS is answered; one row per distinct content (reqCode + taskCode + body hash).
+    public string? ReqCode { get; private set; }
+    public string? Method { get; private set; }
+    public string? TaskCode { get; private set; }
+    public string? RobotCode { get; private set; }
+    public string? PositionCode { get; private set; }
+    public string? BodyHash { get; private set; }
+    public Guid? SessionId { get; private set; }
+    public RcsCallbackState State { get; private set; }
+    public int DuplicateCount { get; private set; }
+    public DateTimeOffset? ProcessedAt { get; private set; }
+
+    public void Describe(string? reqCode, string? method, string? taskCode, string? robotCode, string? position, string? bodyHash, string? maskedBody, RcsCallbackState state)
+    {
+        ReqCode = Cut(reqCode, 64); Method = Cut(method, 64); TaskCode = Cut(taskCode, 64); RobotCode = Cut(robotCode, 64); PositionCode = Cut(position, 64); BodyHash = bodyHash; RequestJson = maskedBody; State = state; HttpStatus = 200;
+    }
+
+    public void Finish(RcsCallbackState state, Guid? sessionId, string? message, DateTimeOffset now)
+    {
+        State = state; SessionId = sessionId ?? SessionId; ErrorMessage = Cut(message, 500); ProcessedAt = now;
+        Processed = state is RcsCallbackState.Applied or RcsCallbackState.Ignored;
+    }
+
+    public void Repeated() => DuplicateCount++;
+
+    /// <summary>The body WCS answered with.</summary>
+    public void Answered(string responseJson) => ResponseJson = responseJson;
+
+    private static string? Cut(string? s, int max) => s is null || s.Length <= max ? s : s[..max];
 }
+
+/// <summary>
+/// CR-080: what WCS did with a stored callback. Received = stored, not processed yet; Applied / Ignored = handled; Unclassified = the method has no agreed meaning; Unmatched = no session or task for the taskCode;
+/// Conflict = the same reqCode and taskCode with another content; NeedsReview = refused by the task rules; Failed = processing error (retried); Invalid = required fields missing.
+/// </summary>
+public enum RcsCallbackState { Received = 0, Applied = 1, Ignored = 2, Unclassified = 3, Unmatched = 4, Conflict = 5, NeedsReview = 6, Failed = 7, Invalid = 8 }
 
 /// <summary>
 /// CR-032: a deployment-wide value the Admin saved for a diagnostics parameter (for example the map alias, the third-party client code). It only pre-fills the Request Builder; it is never sent unless it is in the request the Admin executes.

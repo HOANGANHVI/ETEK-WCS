@@ -5,11 +5,14 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WCS.Application.Abstractions;
+using WCS.Application.RcsIntegration;
 using WCS.Domain.Common;
+using WCS.Domain.Rcs;
+using WCS.Domain.RcsDiagnostics;
 
 namespace WCS.Application.RealDispatch;
 
-public enum RcsCallbackStatus { Disabled, Unauthorized, Invalid, Applied, Duplicate, Ignored, Rejected }
+public enum RcsCallbackStatus { Disabled, Unauthorized, Invalid, Applied, Duplicate, Ignored, Unclassified, Unmatched, Conflict, NeedsReview, Deferred, Failed, NotSaved }
 
 /// <param name="Code">The RCS-2000 status code returned in the answer ("0" succeeded, "1" failed; Appendix A).</param>
 public sealed record RcsCallbackResult(RcsCallbackStatus Status, string Code, string Message, string? ReqCode);
@@ -20,7 +23,7 @@ public sealed record RcsCallbackResult(RcsCallbackStatus Status, string Code, st
 /// tell WCS which AMR the RCS chose (recorded by the existing CR-028 rules), that the AMR started, that the RCS ended the task (does NOT complete it without a confirmed drop) or that the task was cancelled.
 /// A repeated reqCode is a duplicate (the RCS repeats a request with the same reqCode); an out-of-order event is noted and ignored by the existing state machine.
 /// </summary>
-public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, ILogger<RcsCallbackService> logger)
+public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, ITaskOrchestrator orchestrator, IRcsMessageRecorder recorder, RcsIntegrationService integration, ILogger<RcsCallbackService> logger)
 {
     public bool Enabled => options.Value.Callback.Enabled;
     public string Path => options.Value.Callback.Path;
@@ -45,31 +48,81 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
     }
 
     /// <summary>
-    /// CR-038: an AUTHENTICATED callback is kept exactly as received (secrets masked by the recorder) together with what WCS did with it, linked to the task by its taskCode
-    /// (the WCS request code). A taskCode that matches no task leaves the message unlinked. The caller authenticates first; a refused call is never stored.
+    /// CR-080: an AUTHENTICATED callback is SAVED (masked, one row per distinct content) before the RCS is answered. A stored callback is acknowledged with code "0" whatever its method and whether or
+    /// not it matches a task; what WCS could not handle waits in the inbox for reconciliation. Code "1" = required fields are missing, or the callback could not be saved. The caller authenticates first; a refused call is never stored.
+    /// CR-038: it is also recorded in the communication monitor, linked to the task by its code.
     /// </summary>
-    public async Task<RcsCallbackResult> HandleAsync(string? body, CancellationToken ct = default)
+    public async Task<RcsCallbackResult> HandleAsync(string? body, CancellationToken ct = default, string? source = null)
     {
-        var result = await HandleCoreAsync(body, ct);
-        string? taskCode = null, method = null;
-        try { using var doc = JsonDocument.Parse(body ?? ""); taskCode = doc.RootElement.TryGetProperty("taskCode", out var tc) && tc.ValueKind == JsonValueKind.String ? tc.GetString() : null; method = doc.RootElement.TryGetProperty("method", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null; }
-        catch (JsonException) { /* an unreadable body is recorded as it is */ }
-        await recorder.RecordAsync(new RcsMessageEntry(WCS.Domain.Rcs.ExecutionMode.Real, WCS.Domain.Rcs.RcsMessageDirection.In, "AGV Callback" + (method is null ? "" : $": {method}"), "RCS callback (HTTP)", taskCode, Options.Callback.Path, "POST", 200, body,
-            result.Status.ToString(), result.Status is RcsCallbackStatus.Applied or RcsCallbackStatus.Duplicate or RcsCallbackStatus.Ignored ? null : "RCS_CALLBACK_" + result.Status.ToString().ToUpperInvariant(), result.Status == RcsCallbackStatus.Applied ? null : result.Message), CancellationToken.None);
+        using var _origin = TraceOrigin.Begin(TraceOrigin.RcsCallback);
+        var (fields, valid, why) = Parse(body);
+        StoredCallback stored;
+        try { stored = await integration.StoreCallbackAsync(fields, body ?? "", Options.Callback.Path, source, valid, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "RCS callback {ReqCode} could not be saved; it is answered as failed. {EventCode}", fields.ReqCode, "RCS_CALLBACK_NOT_SAVED");
+            return new(RcsCallbackStatus.NotSaved, "1", "The callback could not be saved.", fields.ReqCode);
+        }
+
+        RcsCallbackResult result; var requestCode = fields.TaskCode;
+        if (!valid) result = new(RcsCallbackStatus.Invalid, "1", why!, fields.ReqCode);
+        else if (stored.State == RcsCallbackState.Conflict) result = new(RcsCallbackStatus.Conflict, "0", "successful", fields.ReqCode);
+        else if (!stored.IsNew && stored.State is not (RcsCallbackState.Received or RcsCallbackState.Failed)) result = new(RcsCallbackStatus.Duplicate, "0", "successful", fields.ReqCode);
+        else (result, requestCode) = await ProcessAsync(stored.Id, fields, null, ct);
+
+        // a repeat or a conflict is not processed, but its receipt is still recorded on the task it names
+        if (valid && requestCode == fields.TaskCode)
+            try { requestCode = (await integration.CorrelateAsync(fields.TaskCode!.Trim(), ct))?.RequestCode ?? requestCode; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "RCS callback {ReqCode} could not be linked for the monitor. {EventCode}", fields.ReqCode, "RCS_CALLBACK_NOT_LINKED"); }
+
+        try { await integration.RecordCallbackResponseAsync(stored.Id, JsonSerializer.Serialize(new { code = result.Code, message = result.Message, reqCode = result.ReqCode ?? "" }), CancellationToken.None); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The answer to RCS callback {ReqCode} could not be recorded. {EventCode}", fields.ReqCode, "RCS_CALLBACK_ANSWER_NOT_RECORDED"); }
+
+        await recorder.RecordAsync(new RcsMessageEntry(WCS.Domain.Rcs.ExecutionMode.Real, WCS.Domain.Rcs.RcsMessageDirection.In, "AGV Callback" + (fields.Method is null ? "" : $": {fields.Method}"), "RCS callback (HTTP)", requestCode, Options.Callback.Path, "POST", 200, body,
+            result.Status.ToString(), result.Status is RcsCallbackStatus.Applied or RcsCallbackStatus.Duplicate or RcsCallbackStatus.Ignored or RcsCallbackStatus.Unclassified ? null : "RCS_CALLBACK_" + result.Status.ToString().ToUpperInvariant(), result.Status == RcsCallbackStatus.Applied ? null : result.Message), CancellationToken.None);
         return result;
     }
 
+    /// <summary>CR-080: another look at a stored callback that was not processed, did not match yet or failed. Writes only when its state changes.</summary>
+    public async Task ReplayAsync(RcsCallbackLogEntry row, CancellationToken ct = default) =>
+        await ProcessAsync(row.Id, new RcsCallbackFields(row.ReqCode, row.Method, row.TaskCode, row.RobotCode, row.PositionCode, row.BodyHash), row.State, ct);
+
     private RealDispatchOptions Options => options.Value;
 
-    private async Task<RcsCallbackResult> HandleCoreAsync(string? body, CancellationToken ct)
+    private async Task<(RcsCallbackResult Result, string? RequestCode)> ProcessAsync(Guid id, RcsCallbackFields cb, RcsCallbackState? replayOf, CancellationToken ct)
     {
-        RcsCallback? cb = Parse(body);
-        if (cb is null || string.IsNullOrWhiteSpace(cb.ReqCode) || string.IsNullOrWhiteSpace(cb.Method) || string.IsNullOrWhiteSpace(cb.RobotCode) || string.IsNullOrWhiteSpace(cb.TaskCode))
-            return new(RcsCallbackStatus.Invalid, "1", "reqCode, method, robotCode and taskCode are required.", cb?.ReqCode);
-        if (cb.ReqCode.Length > 64 || cb.TaskCode.Length > 64 || cb.RobotCode.Length > 64) return new(RcsCallbackStatus.Invalid, "1", "A field is too long.", cb.ReqCode);
+        RcsCorrelation? c = null;
+        try
+        {
+            c = await integration.CorrelateAsync(cb.TaskCode!.Trim(), ct);
+            var (status, state, message) = await ApplyAsync(c, cb, ct);
+            if (replayOf != state || state == RcsCallbackState.Failed) await integration.FinishCallbackAsync(id, state, c?.SessionId, message, ct);
+            // a stored callback is acknowledged; the message says what WCS did with it
+            return (new(status, "0", status == RcsCallbackStatus.NeedsReview ? "successful (kept for review)" : "successful", cb.ReqCode), c?.RequestCode ?? cb.TaskCode);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // the callback IS saved: it is acknowledged and tried again by the integration pass
+            logger.LogError(ex, "RCS callback {ReqCode} was saved but could not be processed. {EventCode}", cb.ReqCode, "RCS_CALLBACK_PROCESSING_FAILED");
+            await integration.FinishCallbackAsync(id, RcsCallbackState.Failed, c?.SessionId, "Processing failed: " + ex.GetType().Name, CancellationToken.None);
+            return (new(RcsCallbackStatus.Failed, "0", "successful", cb.ReqCode), c?.RequestCode ?? cb.TaskCode);
+        }
+    }
 
-        if (!IsKnownMethod(cb.Method)) return new(RcsCallbackStatus.Invalid, "1", "Unknown method.", cb.ReqCode);
-        SignalKind? kind = cb.Method!.Trim().ToLowerInvariant() switch
+    private async Task<(RcsCallbackStatus, RcsCallbackState, string?)> ApplyAsync(RcsCorrelation? c, RcsCallbackFields cb, CancellationToken ct)
+    {
+        if (c is null) return (RcsCallbackStatus.Unmatched, RcsCallbackState.Unmatched, "No RCS session and no task has this taskCode");
+        // the create request is not answered yet: the task cannot take an event now, it is handled on a later pass
+        if (c.SessionState == RcsSessionState.CreatePending) return (RcsCallbackStatus.Deferred, RcsCallbackState.Received, "Waiting for the answer of the create request");
+
+        var method = cb.Method!.Trim();
+        if (!IsKnownMethod(method))
+        {
+            await integration.NoteCallbackAsync(c, method, cb.PositionCode, ct);
+            logger.LogInformation("RCS callback {ReqCode} method {Method} for task {TaskCode} has no agreed meaning; recorded without any change. {EventCode}", cb.ReqCode, method, cb.TaskCode, "RCS_CALLBACK_NOT_USED");
+            return (RcsCallbackStatus.Unclassified, RcsCallbackState.Unclassified, "The method has no agreed meaning; recorded only");
+        }
+        SignalKind? kind = method.ToLowerInvariant() switch
         {
             "start" => SignalKind.AgvStarted,
             "outbin" => SignalKind.AgvStarted,            // "executing" (5.3.1): the AMR is carrying out the task
@@ -77,43 +130,45 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
             "cancel" => SignalKind.RcsCancelConfirmed,
             _ => null,                                    // "ctu": cancel of a container pick/place request (CTU only): not used by WCS
         };
-        return await ApplyAsync(cb, kind, ct);
-    }
-
-    /// <summary>Reads the fields WCS needs; a value may arrive as a JSON string or number. Anything unreadable gives null.</summary>
-    private static RcsCallback? Parse(string? body)
-    {
-        if (string.IsNullOrWhiteSpace(body)) return null;
-        try
+        if (kind is null) return (RcsCallbackStatus.Ignored, RcsCallbackState.Ignored, "Not used by WCS");
+        if (c.Owner == RcsSessionOwner.Leg)
         {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
-            string? Str(string name) => doc.RootElement.EnumerateObject().FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) is { Value: { } v } && v.ValueKind is JsonValueKind.String or JsonValueKind.Number
-                ? v.ToString() : null;
-            return new RcsCallback(Str("reqCode"), Str("method"), Str("robotCode"), Str("taskCode"));
+            await integration.NoteCallbackAsync(c, method, cb.PositionCode, ct);
+            return (RcsCallbackStatus.Ignored, RcsCallbackState.Ignored, "Recorded on the leg; no leg action is defined for it");
         }
-        catch (JsonException) { return null; }
-    }
-
-    private async Task<RcsCallbackResult> ApplyAsync(RcsCallback cb, SignalKind? kind, CancellationToken ct)
-    {
-        if (kind is null)
-        {
-            logger.LogInformation("RCS callback {ReqCode} method {Method} for task {TaskCode} is not used by WCS; acknowledged without any change. {EventCode}", cb.ReqCode, cb.Method, cb.TaskCode, "RCS_CALLBACK_NOT_USED");
-            return new(RcsCallbackStatus.Ignored, "0", "successful", cb.ReqCode);
-        }
-        var r = await orchestrator.HandleSignalAsync(new TaskSignal(kind.Value, null, cb.TaskCode.Trim(), cb.RobotCode.Trim(), $"rcs-cb:{cb.ReqCode.Trim()}", ConfirmationSource.Rcs), ct);
-        logger.LogInformation("RCS callback {ReqCode} {Method} task {TaskCode} robot {RobotCode} -> {Outcome}. {EventCode}", cb.ReqCode, cb.Method, cb.TaskCode, cb.RobotCode, r.Outcome, "RCS_CALLBACK");
+        var r = await orchestrator.HandleSignalAsync(new TaskSignal(kind.Value, c.OwnerId, null, cb.RobotCode!.Trim(), $"rcs-cb:{cb.ReqCode!.Trim()}", ConfirmationSource.Rcs), ct);
+        logger.LogInformation("RCS callback {ReqCode} {Method} task {TaskCode} robot {RobotCode} -> {Outcome}. {EventCode}", cb.ReqCode, method, cb.TaskCode, cb.RobotCode, r.Outcome, "RCS_CALLBACK");
         return r.Outcome switch
         {
-            SignalOutcome.Applied => new(RcsCallbackStatus.Applied, "0", "successful", cb.ReqCode),
-            SignalOutcome.Duplicate => new(RcsCallbackStatus.Duplicate, "0", "successful", cb.ReqCode),   // the same reqCode again: acknowledged, nothing applied twice
-            SignalOutcome.Ignored => new(RcsCallbackStatus.Ignored, "0", "successful", cb.ReqCode),       // late / out of order: noted in the task history
-            _ => new(RcsCallbackStatus.Rejected, "1", r.Message, cb.ReqCode),                             // unknown task, robot mismatch
+            SignalOutcome.Applied => (RcsCallbackStatus.Applied, RcsCallbackState.Applied, null),
+            SignalOutcome.Duplicate => (RcsCallbackStatus.Duplicate, RcsCallbackState.Applied, r.Message),
+            SignalOutcome.Ignored => (RcsCallbackStatus.Ignored, RcsCallbackState.Ignored, r.Message),     // late / out of order: noted in the task history
+            _ => (RcsCallbackStatus.NeedsReview, RcsCallbackState.NeedsReview, r.Message),                  // for example another robot than the task's AGV
         };
     }
 
-    /// <summary>Unknown methods are refused before anything else (kept out of the switch expression above for clarity).</summary>
+    /// <summary>Reads the fields WCS uses; a value may arrive as a JSON string or number. The hash ignores reqTime and tokenCode, so a repeated request is recognised.</summary>
+    private static (RcsCallbackFields Fields, bool Valid, string? Why) Parse(string? body)
+    {
+        var none = new RcsCallbackFields(null, null, null, null, null, null);
+        if (string.IsNullOrWhiteSpace(body)) return (none, false, "The body is empty.");
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return (none, false, "The body is not a JSON object.");
+            string? Str(string name) => doc.RootElement.EnumerateObject().FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) is { Value: { } v } && v.ValueKind is JsonValueKind.String or JsonValueKind.Number
+                ? v.ToString() : null;
+            var canonical = string.Join("|", doc.RootElement.EnumerateObject().Where(p => !p.Name.Equals("reqTime", StringComparison.OrdinalIgnoreCase) && !p.Name.Equals("tokenCode", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => p.Name + "=" + p.Value.GetRawText()));
+            var f = new RcsCallbackFields(Str("reqCode"), Str("method"), Str("taskCode"), Str("robotCode"), Str("currentPositionCode"), Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant());
+            if (string.IsNullOrWhiteSpace(f.ReqCode) || string.IsNullOrWhiteSpace(f.Method) || string.IsNullOrWhiteSpace(f.RobotCode) || string.IsNullOrWhiteSpace(f.TaskCode)) return (f, false, "reqCode, method, robotCode and taskCode are required.");
+            if (f.ReqCode.Length > 64 || f.TaskCode.Length > 64 || f.RobotCode.Length > 64 || f.Method.Length > 64) return (f, false, "A field is too long.");
+            return (f, true, null);
+        }
+        catch (JsonException) { return (none, false, "The body is not JSON."); }
+    }
+
+    /// <summary>The methods of the API document (5.3.1). Any other method is accepted and recorded, without a meaning.</summary>
     public static bool IsKnownMethod(string? method) => method?.Trim().ToLowerInvariant() is "start" or "outbin" or "end" or "cancel" or "ctu";
 
     private static bool InRange(IPAddress ip, string rule)
@@ -134,5 +189,4 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
         return true;
     }
 
-    private sealed record RcsCallback(string? ReqCode, string? Method, string? RobotCode, string? TaskCode);
 }
