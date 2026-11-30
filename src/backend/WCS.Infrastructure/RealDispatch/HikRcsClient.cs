@@ -25,7 +25,7 @@ namespace WCS.Infrastructure.RealDispatch;
 ///  - The token is read from the encrypted RCS connection and sent only as \"tokenCode\"; it is never logged and never part of an error message.
 /// Verified only against a mock server that answers like the API document; NOT verified against a real RCS-2000.
 /// </summary>
-public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispatchOptions> options, IClock clock, ILogger<HikRcsClient> logger, IRcsMessageRecorder recorder) : IRcsClient
+public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispatchOptions> options, IClock clock, ILogger<HikRcsClient> logger, IRcsMessageRecorder recorder) : IRcsClient, WCS.Application.Routing.IRcsSequenceContinue
 {
     private static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
@@ -98,6 +98,24 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
         return await CreateAndTrackAsync(body, requestCode, template.TaskTyp, robotCode, ct);
     }
 
+    // ------------------------------------------------------------------------------------------------ CR-083: a leg of a process with an RCS plan
+    public Task<RcsCallResult> CreatePlanTaskAsync(string requestCode, string? robotCode, WCS.Application.Routing.RcsPlanDefinition plan, CancellationToken ct = default) =>
+        Guarded("genAgvSchedulingTask", requestCode, async () =>
+        {
+            if (GlobalCheck() is { } notReady) return notReady;
+            if (requestCode.Length is 0 or > 64) return Reject(MappingMissing, "The request code is empty or longer than 64 characters (taskCode); nothing was sent.");
+            if (plan.SendAgvCode && robotCode is { Length: > 5 }) return Reject(MappingMissing, "The AMR code is longer than 5 characters (agvCode); nothing was sent.");
+            var body = Base(ReqCodeOf(requestCode));
+            body["taskTyp"] = plan.TaskTyp;
+            body["positionCodePath"] = new object[] { new { positionCode = plan.Pick.PositionCode, type = plan.Pick.PositionType }, new { positionCode = plan.Drop.PositionCode, type = plan.Drop.PositionType } };
+            body["taskCode"] = requestCode;
+            if (plan.SendAgvCode && !string.IsNullOrEmpty(robotCode)) body["agvCode"] = robotCode;
+            return await CreateAndTrackAsync(body, requestCode, plan.TaskTyp, plan.SendAgvCode ? robotCode : null, ct);
+        });
+
+    /// <summary>Whether WCS ever saved a session for this request code, that is whether a create request may have left.</summary>
+    public async Task<bool> HasSessionAsync(string requestCode, CancellationToken ct = default) => await IntegrationAsync(s => s.FindSessionAsync(requestCode, ct)) is not null;
+
     // ------------------------------------------------------------------------------------------------ CR-080: the session of a task
     private async Task<T> IntegrationAsync<T>(Func<RcsIntegrationService, Task<T>> use)
     {
@@ -133,19 +151,33 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
     /// CR-080: ONE logical request per task and destination, kept in the outbox. It is sent at most once by WCS itself: a repeated call returns the stored result and sends nothing.
     /// A rejected or unknown result is never retried automatically; an Admin may send the same request (same reqCode) again. The taskCode is the confirmed RCS task id of the session.
     /// </summary>
-    public async Task<RcsCallResult> ContinueTaskAsync(string requestCode, string? rcsTaskCode, string destinationLocationCode, CancellationToken ct = default)
+    public Task<RcsCallResult> ContinueTaskAsync(string requestCode, string? rcsTaskCode, string destinationLocationCode, CancellationToken ct = default)
     {
         var destination = destinationLocationCode ?? "";
         var map = O.Locations.TryGetValue(destination, out var lm) ? lm : null;
-        var problem = GlobalCheck() ?? (RealDispatchReadiness.LocationProblem(destination, map) is { } lp ? Reject(MappingMissing, lp) : null)
-                      ?? (await EndpointProblemAsync(ct) is { } ep ? new RcsCallResult(RcsCallOutcome.Rejected, null, ep) : null);
+        return ContinueCoreAsync(requestCode, destination, null, ReqCodeOf($"{requestCode}|continue|{destination}"),
+            RealDispatchReadiness.LocationProblem(destination, map) is { } lp ? Reject(MappingMissing, lp) : null,
+            body => body["nextPositionCode"] = new { positionCode = map!.PositionCode, type = map.Type }, ct);
+    }
+
+    /// <summary>CR-083: continueTask of one sub task: taskCode and taskSeq, no nextPositionCode. Sent at most once per sub task, like every continueTask.</summary>
+    public Task<RcsCallResult> ContinueSequenceAsync(string requestCode, string taskSeq, string stationCode, CancellationToken ct = default)
+    {
+        var key = WCS.Application.Routing.RcsPlanHandshake.TriggerPrefix + taskSeq;
+        return ContinueCoreAsync(requestCode, stationCode, key, ReqCodeOf($"{requestCode}|{key}"), null, body => body["taskSeq"] = taskSeq, ct);
+    }
+
+    private async Task<RcsCallResult> ContinueCoreAsync(string requestCode, string destination, string? triggerKey, string newReqCode, RcsCallResult? mappingProblem,
+        Action<Dictionary<string, object?>> fill, CancellationToken ct)
+    {
+        var problem = GlobalCheck() ?? mappingProblem ?? (await EndpointProblemAsync(ct) is { } ep ? new RcsCallResult(RcsCallOutcome.Rejected, null, ep) : null);
         if (problem is not null)
         {   // nothing was sent: the request stays Pending with the reason
-            var isNew = await IntegrationAsync(s => s.BlockContinueAsync(requestCode, destination, problem.Message!, ct));
+            var isNew = await IntegrationAsync(s => s.BlockContinueAsync(requestCode, destination, problem.Message!, ct, triggerKey));
             if (isNew || await IntegrationAsync(s => s.FindSessionAsync(requestCode, ct)) is null) await NotSentAsync("continueTask", requestCode, problem.Message!);
             return problem;
         }
-        var claim = await IntegrationAsync(s => s.ClaimContinueAsync(requestCode, destination, ReqCodeOf($"{requestCode}|continue|{destination}"), ct));
+        var claim = await IntegrationAsync(s => s.ClaimContinueAsync(requestCode, destination, newReqCode, ct, triggerKey));
         if (claim.Request is not { } row)
         {
             const string why = "RCS_SESSION_MISSING: WCS holds no RCS session for this task; nothing was sent.";
@@ -164,7 +196,7 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
         }
         var body = Base(row.ReqCode!);
         body["taskCode"] = row.RcsTaskId;                                             // only ONE identifier (taskCode is the recommended one, 5.2.2)
-        body["nextPositionCode"] = new { positionCode = map!.PositionCode, type = map.Type };
+        fill(body);
         var answer = await SendAsync("continueTask", body, requestCode, ct);
         var outcome = answer.Outcome; var message = answer.Message;
         if (answer.Doc is { } doc)

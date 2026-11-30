@@ -1212,5 +1212,50 @@
       "note": "Default catalog CR-039. The order inside one priority group follows the document order (NEEDS_CONFIRMATION)."
     },
     "defaultSinceVersion": 1
-  }
+  },
+ {
+  "code": "PH2-15",
+  "name": "E1 có rack đầy → E2",
+  "description": "Chuyển rack đầy từ E1 sang E2; E2 bận thì chờ. Chạy thật theo kế hoạch RCS của quy trình: continueTask khi PLC cho lấy / cho thả.",
+  "requestType": "PickupRequest",
+  "rackKind": "Full",
+  "triggerLocationCodes": [
+   "E1"
+  ],
+  "reviewBlocked": false,
+  "reviewReason": null,
+  "sourceReference": "CR-083: project owner (2026-11-30)",
+  "definition": {
+   "firstStepKey": "s1",
+   "steps": [
+    {
+     "stepKey": "s1",
+     "order": 1,
+     "type": "Pickup",
+     "sourceMode": "Request",
+     "destinationMode": "Candidates",
+     "resolution": "BeforePick",
+     "nextStepKey": "done",
+     "waitBehavior": "Wait",
+     "errorBehavior": "Fail",
+     "candidates": [
+      {
+       "role": "Destination",
+       "priority": 1,
+       "order": 1,
+       "locationCode": "E2"
+      }
+     ]
+    },
+    {
+     "stepKey": "done",
+     "order": 2,
+     "type": "ProcessCompletion",
+     "candidates": []
+    }
+   ],
+   "note": "CR-083."
+  },
+  "defaultSinceVersion": 3
+ }
 ]

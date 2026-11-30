@@ -108,7 +108,7 @@ public sealed class PlcHandshakeState
 public interface IAmrSimulationStatus { bool Enabled { get; } }
 
 public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow, IRoutingRepository routing, ILocationRepository locations, IRackRepository racks, IRouteEngine engine,
-    IStationEngineRouter engines, IExecutionModeGate modeGate, IAmrSimulationStatus amr, IClock clock, IPlcEvents plcEvents)
+    IStationEngineRouter engines, IExecutionModeGate modeGate, IAmrSimulationStatus amr, IClock clock, IPlcEvents plcEvents, RcsPlanHandshake planned, RcsPlanService plans, PlcSimulationState simulation)
 {
     public static bool Applies(string requestKey) => requestKey.StartsWith(PlcSignalNames.RequestKeyPrefix, StringComparison.Ordinal);
     private static string Op(bool drop) => drop ? "Drop" : "Pick";
@@ -183,9 +183,9 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
         var expectedText = string.Join(" / ", allowed);
         if (!int.TryParse(value, out var v) || !allowed.Contains(v))
             return Log(station, signal, value, true, "Rejected", "INVALID_VALUE", $"{value} is not a value of {signal} in the IO map; nothing is done", expectedText);
-        return signal == PlcSignalNames.MissionRequest
-            ? await RequestAsync(station, plcId, location, previous, v, ct)
-            : await AnswerAsync(station, signal, v, ct);
+        if (signal == PlcSignalNames.MissionRequest) return await RequestAsync(station, plcId, location, previous, v, ct);
+        // CR-083: a station where a planned Real leg waits is answered by the plan
+        return await planned.OnSignalAsync(station, location, signal, v, ct) ?? await AnswerAsync(station, signal, v, ct);
     }
 
     private const string ReceiveRecorded = "RECEIVE_REQUEST_RECORDED";
@@ -209,7 +209,7 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
         var type = value == 1 ? RequestType.PickupRequest : RequestType.DeliveryRequest;
         var check = await uow.ExecuteAsync<(string? Code, string Detail, BusinessProcess? Process)>(async t =>
         {
-            if (await modeGate.ModeForNewWorkAsync(t) == Domain.Rcs.ExecutionMode.Real) return (SimulationCodes.RealMode, SimulationCodes.RealModeMessage, null);
+            var real = await modeGate.ModeForNewWorkAsync(t) == Domain.Rcs.ExecutionMode.Real;
             if (engines.EngineFor(station) is StationEngine.Task or StationEngine.Invalid) return (StationEngineCodes.IsTask, $"Station {station} is not assigned to the transport order engine", null);
             if (state.Request(station) is { } open && await routing.GetOrderAsync(open, t) is { IsTerminal: false } running)
                 return ("STATION_REQUEST_OPEN", $"The request {running.RequestKey} of this station is not finished", null);
@@ -224,8 +224,14 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 routing.Add(new StationReceiveRequest(location, PlcSignalNames.Actor, clock.UtcNow));
                 return (ReceiveRecorded, $"{location} asks to receive a rack: recorded; a transport order may bring one. No rack is fetched for it", null);
             }
-            if (found.Count == 0) return ("PROCESS_NOT_FOUND", $"No published process answers a {type} at {location}", null);
+            if (found.Count == 0) return real ? (SimulationCodes.RealMode, SimulationCodes.RealModeMessage, null) : ("PROCESS_NOT_FOUND", $"No published process answers a {type} at {location}", null);
             if (found.Count > 1) return ("PROCESS_AMBIGUOUS", $"More than one published process answers a {type} at {location}: {string.Join(", ", found.Select(x => x.Process.Code))}", null);
+            if (real)
+            {   // CR-083: a simulated signal reaches the real RCS only for a process whose plan allows it, with the confirmation given when the simulation was switched on
+                if (await plans.EnabledAsync(found[0].Process.Code, t) is not { AllowSimulatedPlcInReal: true }) return (SimulationCodes.RealMode, SimulationCodes.RealModeMessage, null);
+                if (!simulation.RealAmrConfirmed) return ("SIMULATION_NOT_CONFIRMED_FOR_REAL", "Switch the PLC simulation on again and confirm that its signals may move real AMRs", null);
+                return (null, "", found[0].Process);
+            }
             if (!amr.Enabled) return ("AMR_SIMULATION_OFF", "Start the AMR simulation first: without it no AMR drives to the station", null);   // a recorded receive request (above) needs none
             var process = found[0].Process;
             var at = await locations.GetByCodeAsync(location, t);

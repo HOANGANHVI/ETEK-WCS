@@ -21,7 +21,7 @@ namespace WCS.Infrastructure.ModeControl;
 /// mode row that task creation shares), idempotent by RequestId, audited, and never cancels or alters a task to make itself possible.
 /// </summary>
 internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvider provider, IClock clock, IOptions<RealDispatchOptions> realOptions, IFlowCatalog flows, IFleetStatusReader fleet,
-    HikRcsClient hik, WCS.Application.RuntimeSettings.RuntimeSettingsService settings, ILogger<ExecutionModeService> logger) : IExecutionModeService
+    HikRcsClient hik, WCS.Application.RuntimeSettings.RuntimeSettingsService settings, WCS.Application.Routing.RcsPlanService plans, ILogger<ExecutionModeService> logger) : IExecutionModeService
 {
     private const long TransitionLockKey = 7370032;
     private static readonly TaskState[] FinalTask = [TaskState.Completed, TaskState.Failed, TaskState.Cancelled];
@@ -113,6 +113,12 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
             var fleetOk = fleetView is { Source: "Real", SimulatedData: false, Connection: "Connected" };
             c.Add(new("FLEET_REAL_FRESH", fleetOk, fleetOk ? "The real fleet data is fresh." : fleetView is null ? "The fleet could not be read." : $"The fleet is not real and fresh (source {fleetView.Source}, simulated {fleetView.SimulatedData}, connection {fleetView.Connection}). It is read from the real RCS once the mode is Real; the fleet source can be set to Real beforehand to check it.", Warning: true));
         }
+
+        // CR-083: with at least one process that carries its own RCS plan, the mappings of the OTHER flows and processes are a warning (each of them still refuses its own order or call without them)
+        if (target == ExecutionMode.Real && await plans.AnyEnabledAsync(ct))
+            for (var i = 0; i < c.Count; i++)
+                if (!c[i].Ok && c[i].Code is "PROCESS_MAPPING" or "LOCATION_MAPPING" or "LEG_TEMPLATE" or "PROCESS_LEG_LOCATIONS")
+                    c[i] = c[i] with { Warning = true, Message = c[i].Message + " (A process with its own RCS plan can run; the flows and processes named here cannot.)" };
 
         var work = await ActiveWorkAsync(current == ExecutionMode.Real ? ExecutionMode.Real : ExecutionMode.Simulator, current == ExecutionMode.Real, ct);
         blocking.AddRange(work);

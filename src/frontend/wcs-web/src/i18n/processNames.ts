@@ -33,6 +33,7 @@ const REFERENCE: Record<string, readonly Pair[]> = {
   'PH2-12': [['Y1/Y2 cần rack đầy từ buffer', 'Y1/Y2 needs a full rack from the buffer']],
   'PH2-13': [['X3/X4 có rack đầy → Z1/Z2', 'X3/X4 has a full rack → Z1/Z2']],
   'PH2-14': [['Z1/Z2 có rack rỗng → X3/X4', 'Z1/Z2 has an empty rack → X3/X4']],
+  'PH2-15': [['E1 có rack đầy → E2', 'E1 has a full rack → E2']],
 }
 
 export function processName(code: string, name: string): string {

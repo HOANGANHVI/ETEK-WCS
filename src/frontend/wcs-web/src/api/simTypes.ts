@@ -4,6 +4,8 @@ export interface SimStatus {
   activatedBy: string | null
   activatedAt: string | null
   executionMode: 'Simulator' | 'Real'
+  /** CR-083: the simulated signals may move real AMRs (processes whose RCS plan allows it) */
+  realAmrConfirmed?: boolean
   realRcsDispatchEnabled: boolean
   enforceReadiness: boolean
   banner: string

@@ -45,6 +45,7 @@ const NAV_PERSONAL: NavItem[] = [
 
 const NAV_SYSTEM: NavItem[] = [
   { to: '/config', label: 'nav.config', icon: <IconSettings /> },
+  { to: '/rcs-plans', label: 'nav.rcsPlans', icon: <IconSettings /> },   // CR-083
   { to: '/rcs-trips', label: 'nav.rcsTrips', icon: <IconSettings /> },   // CR-082
   { to: '/runtime-settings', label: 'nav.runtimeSettings', icon: <IconSettings /> },   // CR-081
   { to: '/config-transfer', label: 'nav.configTransfer', icon: <IconSettings /> },   // CR-026
@@ -169,6 +170,19 @@ function MaintenanceBanner() {
   )
 }
 
+/** CR-083: a permanent warning (Admin) while simulated PLC signals may move real AMRs. */
+function SimulatedRealBanner() {
+  const t = useT()
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const load = () => { api.simStatus().then((s) => setOn(s.active && s.executionMode === 'Real' && !!s.realAmrConfirmed)).catch(() => { /* a banner only */ }) }
+    load()
+    const timer = window.setInterval(load, 10000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return on ? <div className="notice notice-bad" role="alert" data-sim-real-banner>{t('rcsPlan.simBanner')}</div> : null
+}
+
 export function Layout() {
   const t = useT()
   const { user } = useAuth()
@@ -185,6 +199,7 @@ export function Layout() {
       <SideBar />
       <main className="main">
         <MaintenanceBanner />
+        {!DEMO_MODE && hasRole(user, 'Admin') && <SimulatedRealBanner />}
         {denied && <div className="notice notice-warn" role="alert">{denied}</div>}
         <Outlet />
       </main>

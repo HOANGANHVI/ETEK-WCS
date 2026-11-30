@@ -243,6 +243,47 @@ Chức năng **bật sẵn** sau khi triển khai, **không cần** sửa `appse
 - Áp dụng cần **chế độ bảo trì bật** và **không còn Task/Order/giao dịch trạm đang chạy**; sau khi áp dụng chế độ bảo trì vẫn bật cho tới khi quản trị viên tắt.
 - Khuyến nghị: thử trên môi trường kiểm thử trước; kiểm tra bản xem trước; sau khi áp dụng, kỹ sư PLC kiểm tra lại mapping IO (nếu có thay đổi) trước khi Publish quy trình.
 
+## Chạy quy trình PH2-15 (E1 → E2) với RCS thật (CR-083)
+
+Tín hiệu PLC ở bản này là **mô phỏng** (người bấm trên WCS) còn **AMR chạy thật**: phải có người giám sát cạnh E1, E2 và giữ nút dừng khẩn. Trước mỗi tín hiệu "cho lấy / cho thả", kiểm tra thực tế cửa và kẹp. **Chưa được kiểm chứng với RCS thật.** Ứng dụng khác đang tự gửi `continueTask` cho cùng template phải được tắt.
+
+### Chuẩn bị (một lần)
+
+1. `deployment\scripts\deploy.ps1`.
+2. Kết nối RCS (đúng cổng API) và callback: các bước 2–6 của mục *Chạy thử RCS trên máy deploy* bên dưới. WCS dùng `tokenCode` nếu kết nối RCS được khai báo dùng token.
+3. Trang **Quy trình**: `PH2-15` đã *Published* (nếu còn Draft: kiểm tra vị trí E1, E2 rồi Publish), không bị tạm ngưng, và **khai báo phạm vi hàng đợi** (ví dụ `E1-E2`). Nếu một quy trình khác cũng lấy rack tại E1, tín hiệu yêu cầu bị từ chối `PROCESS_AMBIGUOUS`: tắt trigger E1 của quy trình đó hoặc tạo lệnh bằng cách chọn `PH2-15`.
+4. Trang **Quy trình RCS theo PLC** → chọn `PH2-15`, điền rồi **Lưu**:
+
+| Trường | Lấy (E1) | Thả (E2) |
+|---|---|---|
+| Mã vị trí RCS / loại | `E1` / `00` | `E2` / `00` |
+| Callback "AMR tới" | `applyToAgv` tại `E1_1` | `applyFromAgv` tại `E2_1` |
+| `taskSeq` | `2` | `4` |
+| Callback "AMR đã ra" | `release` tại `E1_1` | `release` tại `E2_1` |
+
+`taskTyp` = `Q1PICKcopy`. Bật kế hoạch; **bật** "không cần E2 yêu cầu nhận" và "cho PLC mô phỏng điều khiển AMR thật"; **tắt** "gửi mã AMR".
+
+### Mỗi lần chạy
+
+1. Tồn kho: một rack đầy tại E1, E2 trống.
+2. Chế độ PLC **Simulator**. Chuyển chế độ vận hành sang **Real** (đọc và chấp nhận các cảnh báo).
+3. Trang **Mô phỏng PLC**: bật mô phỏng, tích ô cho phép điều khiển AMR thật. Phải làm lại sau mỗi lần khởi động lại backend.
+4. Tạo lệnh: chọn quy trình `PH2-15`, hoặc đặt `PLC_MissionRequest = 1` tại E1.
+5. Theo dõi các bước trên **chi tiết lệnh**; đặt tín hiệu đúng lúc:
+
+| Khi chi tiết lệnh báo | Tại | Tín hiệu |
+|---|---|---|
+| Chờ PLC cho lấy (sau callback tới `E1_1`) | E1 | `PLC_ReaddyTranfer = 1` → WCS gửi `continueTask` 2 |
+| AMR đã ra E1, chờ hoàn tất | E1 | `PLC_MissionCompleted = 2` |
+| Chờ PLC cho thả (sau callback tới `E2_1`) | E2 | `PLC_ReaddyTranfer = 2` → WCS gửi `continueTask` 4 |
+| AMR đã ra E2, chờ hoàn tất | E2 | `PLC_MissionCompleted = 2` → lệnh hoàn tất |
+
+### Khi không chạy đúng
+
+- Không thấy callback: chỉ khi đã nhìn thấy AMR đứng đúng chỗ, Admin ghi tay "AMR đã tới" / "AMR đã ra" kèm lý do trên chi tiết lệnh.
+- `continueTask` bị từ chối / chưa rõ: WCS không tự gửi lại. Kiểm tra trên RCS rồi chọn gửi lại hoặc xác nhận đã gửi.
+- Gửi lại hai tệp log như mục dưới (trang *Chạy thử RCS* → **Xuất log** đã gồm cả quy trình này).
+
 ## Chạy thử RCS trên máy deploy (CR-082)
 
 Chỉ máy deploy nối được tới RCS. **Chưa được kiểm chứng với RCS thật.**

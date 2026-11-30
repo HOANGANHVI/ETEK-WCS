@@ -10,6 +10,8 @@
 
 Trong tài liệu, `<...>` là giá trị tại hiện trường. Không ghi địa chỉ IP, token vào tệp này.
 
+> **Chạy bằng quy trình thật của WCS:** từ CR-083, chuyến E1 → E2 là quy trình `PH2-15` (continueTask theo tín hiệu PLC) – xem `deployment/README.md`, mục *Chạy quy trình PH2-15*. Phần dưới đây dùng cho việc thử thủ công, không qua điều phối.
+
 ## Cách nhanh: trang *Chạy thử RCS* (CR-082)
 
 Trang này (menu *Hệ thống*, quyền Admin) làm thay các bước gửi tay ở mục 4 và nhận callback ngay trong WCS, nên **không cần máy ghi callback** (mục 3.3). Cấu hình callback theo `deployment/README.md`, mục *Chạy thử RCS trên máy deploy*. Mục 2, 5, 6, 7 vẫn áp dụng.

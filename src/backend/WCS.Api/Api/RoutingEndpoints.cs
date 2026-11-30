@@ -21,7 +21,7 @@ public sealed record PlcRequestInput([property: Required] string PlcId, string? 
 public sealed record ProcessHeaderRequest([property: Required, StringLength(60)] string Code, [property: Required, StringLength(200)] string Name, string? Description,
     [property: Required] string RequestType, [property: Required] string RackKind, string[]? TriggerLocationCodes, bool? Enabled, Guid? ProductModelId = null);
 public sealed record SimStartRequest([property: Required, StringLength(60)] string FlowCode, [property: Required, StringLength(50)] string LocationCode, bool SafetyAcknowledged);
-public sealed record SimActivateRequest(bool Confirmed);
+public sealed record SimActivateRequest(bool Confirmed, bool ConfirmRealAmr = false);
 public sealed record SimSignalRequest([property: StringLength(100)] string? Value);
 public sealed record SimEvaluateRequest(bool SafetyAcknowledged);
 public sealed record NewVersionRequest(Guid? FromVersionId);
@@ -124,7 +124,7 @@ public static class RoutingEndpoints
         var sim = api.MapGroup("/plc-simulation").WithTags("PlcSimulation").RequireAuthorization(admin);
         sim.MapGet("status", (HttpContext c, PlcSimulationService s) => ApiResults.Ok(c, s.Status()));
         sim.MapPost("activate", async (HttpContext c, SimActivateRequest r, PlcSimulationService s) =>
-            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_ACTIVATE", "PlcSimulation", null, null, () => Task.FromResult(s.Activate(c.Actor().Username, r.Confirmed)), x => new { x.Active })));
+            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_ACTIVATE", "PlcSimulation", null, null, () => Task.FromResult(s.Activate(c.Actor().Username, r.Confirmed, r.ConfirmRealAmr)), x => new { x.Active, x.RealAmrConfirmed })));
         sim.MapGet("stations", async (HttpContext c, PlcSimulationService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListStationsAsync(ct)));
         sim.MapGet("monitor", async (HttpContext c, PlcSimulationService s, CancellationToken ct) => ApiResults.Ok(c, await s.MonitorAsync(ct)));   // CR-077
         sim.MapPut("stations/{stationId}/signals/{signal}", async (HttpContext c, string stationId, string signal, SimSignalRequest r, PlcSimulationService s, CancellationToken ct) =>
@@ -135,8 +135,8 @@ public static class RoutingEndpoints
             ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_RESET", "PlcSimulation", stationId, null, () => s.ResetStationAsync(stationId, ct), x => new { x.StationId })));
         sim.MapGet("history", async (HttpContext c, IAuditLog log, int? take, CancellationToken ct) =>
             ApiResults.Ok(c, await log.QueryAsync(new AuditQuery(null, null, null, null, null, 0, Math.Clamp(take ?? 100, 1, 500), "PLC_SIM_"), ct)));
-        sim.MapPost("deactivate", async (HttpContext c, PlcSimulationService s) =>
-            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_DEACTIVATE", "PlcSimulation", null, null, () => Task.FromResult(s.Deactivate()), x => new { x.Active })));
+        sim.MapPost("deactivate", async (HttpContext c, PlcSimulationService s, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_DEACTIVATE", "PlcSimulation", null, null, () => s.DeactivateAsync(ct), x => new { x.Active })));
         sim.MapGet("flows", async (HttpContext c, PlcSimulationService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListFlowsAsync(ct)));
         sim.MapPost("requests", async (HttpContext c, SimStartRequest r, PlcSimulationService s, CancellationToken ct) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_REQUEST", "PlcSimulation", $"{r.FlowCode}@{r.LocationCode}", null,

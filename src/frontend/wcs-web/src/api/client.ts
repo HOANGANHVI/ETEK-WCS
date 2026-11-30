@@ -20,6 +20,7 @@ import type {
 } from './configTransferTypes'
 import type { NetworkSettings, PlcSwitchSettings, RealRcsSettings, RuntimeSettingsView } from './runtimeSettingsTypes'
 import type { Trip, TripSummary, TripTemplate, TripTemplateInput } from './rcsTripTypes'
+import type { LegPlan, RcsPlan, RcsPlanDefinition } from './rcsPlanTypes'
 import type { RackBlocker } from '../lib/rackBlock'
 import type { FleetView } from './fleetTypes'
 import type { RcsParameter, RcsParameters, RcsCallbacks, RcsCatalog, RcsCheckState, RcsExecution, RcsHistoryFilter, RcsHistoryItem, RcsHistoryPage, RcsOverview, RcsPreview } from './rcsDiagTypes'
@@ -159,6 +160,12 @@ const realApi = {
   taskRcsMessages: (taskId: string) => request<RcsMessageSummary[]>(`/api/tasks/${taskId}/rcs-messages`),
   rcsMessage: (id: string) => request<RcsMessageDetail>(`/api/rcs-messages/${id}`),
   downloadTripLog,
+  // CR-083: RCS plans of processes and the progress of a planned leg (Admin)
+  rcsPlans: () => request<RcsPlan[]>('/api/rcs-plans'),
+  saveRcsPlan: (processCode: string, enabled: boolean, plan: RcsPlanDefinition) => request<RcsPlan>(`/api/rcs-plans/${encodeURIComponent(processCode)}`, { method: 'PUT', body: JSON.stringify({ enabled, plan }) }),
+  legPlan: (legId: string) => request<LegPlan | null>(`/api/rcs-plans/legs/${legId}`),
+  legPlanManual: (legId: string, phase: string, action: string, reason: string) => request<LegPlan>(`/api/rcs-plans/legs/${legId}/${phase}/${action}`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  rcsContinueDecision: (id: string, decision: 'resend' | 'confirm', reason: string) => request<unknown>(`/api/rcs-integration/continue/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ reason }) }),
   // CR-082: hand-driven RCS test trips (Admin)
   tripTemplates: () => request<TripTemplate[]>('/api/rcs-trips/templates'),
   saveTripTemplate: (body: TripTemplateInput) => request<TripTemplate>('/api/rcs-trips/templates', { method: 'PUT', body: JSON.stringify(body) }),
@@ -385,7 +392,7 @@ const realApi = {
   amrConnection: (connected: boolean) => request<AmrSimulation>('/api/simulator/amr/connection', { method: 'POST', body: JSON.stringify({ connected }) }),
   amrRecover: (requestCode: string) => request<AmrSimulation>(`/api/simulator/amr/runs/${encodeURIComponent(requestCode)}/recover`, { method: 'POST' }),
   simStatus: () => request<SimStatus>('/api/plc-simulation/status'),
-  simActivate: (confirmed: boolean) => request<SimStatus>('/api/plc-simulation/activate', { method: 'POST', body: JSON.stringify({ confirmed }) }),
+  simActivate: (confirmed: boolean, confirmRealAmr = false) => request<SimStatus>('/api/plc-simulation/activate', { method: 'POST', body: JSON.stringify({ confirmed, confirmRealAmr }) }),
   simMonitor: () => request<SimMonitor>('/api/plc-simulation/monitor'),
   simStations: () => request<SimStation[]>('/api/plc-simulation/stations'),
   simSetSignal: (stationId: string, signal: string, value: string) =>

@@ -1,0 +1,24 @@
+using WCS.Application.Routing;
+using WCS.Domain.Routing;
+
+namespace WCS.Api.Api;
+
+public sealed record SaveRcsPlanRequest(bool Enabled, RcsPlanDefinition Plan);
+public sealed record RcsPlanManualRequest(string Reason);
+
+/// <summary>CR-083 (Admin only): the RCS plan of a process, the progress of a planned leg and the manual records of an arrival / departure that no callback reported. Nothing here sends a continueTask.</summary>
+internal static class RcsPlanEndpoints
+{
+    public static void MapRcsPlanApi(this WebApplication app)
+    {
+        var g = app.MapGroup("/api/rcs-plans").WithTags("RcsPlans").RequireAuthorization(AuthSetup.AdminPolicy);
+        g.MapGet("", async (HttpContext c, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListAsync(ct)));
+        g.MapPut("{processCode}", async (HttpContext c, string processCode, SaveRcsPlanRequest r, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.SaveAsync(c.Actor(), processCode, r.Enabled, r.Plan, ct)));
+        g.MapGet("legs/{legId:guid}", async (HttpContext c, Guid legId, RcsPlanHandshake s, CancellationToken ct) => ApiResults.Ok(c, await s.ViewAsync(legId, ct)));
+        g.MapPost("legs/{legId:guid}/{phase}/{action}", async (HttpContext c, Guid legId, string phase, string action, RcsPlanManualRequest r, RcsPlanHandshake s, CancellationToken ct) =>
+        {
+            if (!Enum.TryParse<LegPhase>(phase, true, out var p) || !Enum.IsDefined(p)) throw WCS.Application.Common.AppException.Validation("RCS_PLAN_ACTION_INVALID", "The phase is Pick or Drop.");
+            return ApiResults.Ok(c, await s.ManualAsync(c.Actor(), legId, p, action.ToLowerInvariant(), r.Reason, ct));
+        });
+    }
+}

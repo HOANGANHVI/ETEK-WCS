@@ -25,6 +25,7 @@ import { PlcPage } from './pages/PlcPage'
 import { PlcSimulationPage } from './pages/PlcSimulationPage'
 import { ProcessesPage } from './pages/ProcessesPage'
 import { RoutingPage } from './pages/RoutingPage'
+import { RcsPlansPage } from './pages/RcsPlansPage'
 import { RcsTripPage } from './pages/RcsTripPage'
 import { RuntimeSettingsPage } from './pages/RuntimeSettingsPage'
 import { TasksPage } from './pages/TasksPage'
@@ -68,6 +69,7 @@ function App() {
         <Route path="account" element={<AccountPage />} />
         <Route path="account/password" element={<Navigate to="/account" replace />} />
         <Route path="config" element={<RequireRole roles={['Admin']}><ConfigPage /></RequireRole>} />
+        <Route path="rcs-plans" element={<RequireRole roles={['Admin']}><RcsPlansPage /></RequireRole>} />
         <Route path="rcs-trips" element={<RequireRole roles={['Admin']}><RcsTripPage /></RequireRole>} />
         <Route path="runtime-settings" element={<RequireRole roles={['Admin']}><RuntimeSettingsPage /></RequireRole>} />
         <Route path="config-transfer" element={<RequireRole roles={['Admin']}><ConfigTransferPage /></RequireRole>} />

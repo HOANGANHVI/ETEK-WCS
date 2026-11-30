@@ -402,6 +402,37 @@ internal sealed class RcsTaskSessionConfiguration : IEntityTypeConfiguration<WCS
     }
 }
 
+internal sealed class ProcessRcsPlanConfiguration : IEntityTypeConfiguration<WCS.Domain.Routing.ProcessRcsPlan>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Routing.ProcessRcsPlan> b)
+    {
+        b.ToTable("process_rcs_plans");
+        b.HasKey(x => x.ProcessCode);
+        b.Property(x => x.ProcessCode).HasMaxLength(40);
+        b.Property(x => x.PlanJson).HasColumnType("jsonb");
+        b.Property(x => x.UpdatedBy).HasMaxLength(100);
+    }
+}
+
+internal sealed class LegTriggerStateConfiguration : IEntityTypeConfiguration<WCS.Domain.Routing.LegTriggerState>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Routing.LegTriggerState> b)
+    {
+        b.ToTable("leg_trigger_states");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Phase).HasConversion<string>().HasMaxLength(10);
+        b.Property(x => x.Stage).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.ArrivedBy).HasMaxLength(120);
+        b.Property(x => x.PermittedBy).HasMaxLength(120);
+        b.Property(x => x.LeftBy).HasMaxLength(120);
+        b.Property(x => x.Note).HasMaxLength(600);
+        b.Property(x => x.Version).IsRowVersion();
+        b.HasIndex(x => new { x.LegId, x.Phase }).IsUnique();
+        b.HasIndex(x => x.Stage);
+    }
+}
+
 internal sealed class RcsTripTemplateConfiguration : IEntityTypeConfiguration<WCS.Domain.Rcs.RcsTripTemplate>
 {
     public void Configure(EntityTypeBuilder<WCS.Domain.Rcs.RcsTripTemplate> b)

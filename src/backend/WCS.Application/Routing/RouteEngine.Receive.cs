@@ -12,6 +12,9 @@ public sealed partial class RouteEngine
 {
     private bool RequireReceive => routeOptions.Value.RequireReceiveRequest;
 
+    /// <summary>CR-083: the RCS plan of a process may say that its destination only has to be free.</summary>
+    private async Task<bool> SkipsReceiveAsync(TransportOrder order, CancellationToken ct) => await plans.EnabledAsync(order.ProcessCode, ct) is { SkipReceiveRequest: true };
+
     private async Task<bool> IsPlcStationAsync(string code, CancellationToken ct) =>
         await routing.FindPortByLocationAsync(code, ct) is not null || await locations.GetByCodeAsync(code, ct) is { RequiresPlcPermission: true };
 
