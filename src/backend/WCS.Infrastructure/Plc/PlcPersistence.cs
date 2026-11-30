@@ -106,6 +106,7 @@ internal sealed class PlcCommLogConfiguration : IEntityTypeConfiguration<PlcComm
         b.Property(x => x.Stage).HasMaxLength(20);
         b.HasIndex(x => x.OccurredAt);
         b.HasIndex(x => new { x.PlcId, x.OccurredAt });
+        b.HasIndex(x => new { x.StationId, x.OccurredAt });   // CR-080: the timeline of an order reads one station over a time window
         b.HasIndex(x => new { x.PlcId, x.Stage, x.OccurredAt });   // diagnostics: "PLC-01, stage TCP, last hour"
     }
 }

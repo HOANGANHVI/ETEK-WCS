@@ -17,6 +17,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ConfigTransferPage } from './pages/ConfigTransferPage'
 import { DiagnosticsPage } from './pages/DiagnosticsPage'
 import { RcsDiagnosticsPage } from './pages/RcsDiagnosticsPage'
+import { TracePage } from './pages/trace/TracePage'
 import { LegacyHubRedirect, LogsHubIndex, LogsHubPage } from './pages/LogsHubPage'
 import { PlcConnectionsPage } from './pages/PlcConnectionsPage'
 import { PlcIoMappingPage } from './pages/PlcIoMappingPage'
@@ -74,6 +75,7 @@ function App() {
           <Route path="system" element={<RequireRole roles={['Admin']}><LogsPage /></RequireRole>} />
           <Route path="plc" element={<RequireRole roles={['Admin']}><DiagnosticsPage /></RequireRole>} />
           <Route path="rcs" element={<RequireRole roles={['Admin']}><RcsDiagnosticsPage /></RequireRole>} />
+          <Route path="trace" element={<RequireRole roles={['Admin']}><TracePage /></RequireRole>} />
         </Route>
         <Route path="audit" element={<LegacyHubRedirect tab="audit" />} />
         <Route path="logs" element={<LegacyHubRedirect tab="system" />} />

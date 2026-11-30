@@ -23,6 +23,10 @@ public sealed class RealDispatchOptions
     public int TimeoutSeconds { get; set; } = 10;
     /// <summary>"forceCancel" of cancelTask. Empty = not sent (the RCS default "0": the AMR puts the rack down at its current location - the rack position becomes uncertain for WCS).</summary>
     public string CancelMode { get; set; } = "";
+    /// <summary>CR-080: seconds between two queryTaskStatus reads of one open RCS session (and between two looks at a continueTask that cannot be sent yet).</summary>
+    public int StatusCheckSeconds { get; set; } = 15;
+    /// <summary>CR-080: how long a stored callback that matches no task yet is tried again.</summary>
+    public int CallbackReplayHours { get; set; } = 24;
 
     /// <summary>WCS Location code -> RCS position. EMPTY by default; never generated.</summary>
     public Dictionary<string, LocationMapping> Locations { get; set; } = new(StringComparer.OrdinalIgnoreCase);

@@ -367,9 +367,11 @@ public class Cr030RealRcsDispatchTests(DatabaseFixture fixture)
         Assert.Equal(RcsCallbackStatus.Applied, (await Handle(h, Cb("cb-s", "start", "R001", t.RcsRequestCode))).Status);   // and the normal order still works afterwards
 
         Assert.Equal(RcsCallbackStatus.Invalid, (await Handle(h, """{"reqCode":"x","method":"start","taskCode":"t"}""")).Status);          // robotCode missing
-        Assert.Equal(RcsCallbackStatus.Invalid, (await Handle(h, Cb("cb-m", "explode", "R001", t.RcsRequestCode))).Status);                  // unknown method
+        var odd = await Handle(h, Cb("cb-m", "explode", "R001", t.RcsRequestCode));                  // CR-080 (D-1): a method without an agreed meaning is stored and acknowledged
+        Assert.Equal(RcsCallbackStatus.Unclassified, odd.Status); Assert.Equal("0", odd.Code);
         Assert.Equal(RcsCallbackStatus.Invalid, (await Handle(h, "not json")).Status);
-        Assert.Equal("1", (await Handle(h, Cb("cb-u", "start", "R001", "WCS-unknown-task"))).Code);                                         // unknown task
+        var lost = await Handle(h, Cb("cb-u", "start", "R001", "WCS-unknown-task"));                                                         // CR-080 (D-1): stored for reconciliation
+        Assert.Equal(RcsCallbackStatus.Unmatched, lost.Status); Assert.Equal("0", lost.Code);
         var ctu = await Handle(h, Cb("cb-c", "ctu", "R001", t.RcsRequestCode));                      // CTU-only method: acknowledged, not used
         Assert.Equal(RcsCallbackStatus.Ignored, ctu.Status); Assert.Equal("0", ctu.Code);
         var numeric = await Handle(h, $$"""{"reqCode":"cb-n","method":"outbin","robotCode":6001,"taskCode":"{{t.RcsRequestCode}}"}""");   // numbers are accepted as text

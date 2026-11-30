@@ -1,5 +1,11 @@
 # Change Log
 
+## CR-080 RCS integration layer (S1, S2) and execution timeline (2026-11-30) – NOT COMMITTED
+
+- RCS sessions with the task id the RCS returns; callbacks saved before they are answered (any method, matched or not); continueTask sent once from an outbox, held for an Admin when rejected or unknown; task status read for open sessions. Real adapter only.
+- Execution timeline per transport order / task, before / after of business records, PLC signal lines, search by identifiers.
+- Migrations AddRcsIntegration, AddExecutionTrace. Verified against a mock RCS and the Simulator only.
+
 ## CR-079 Destinations only by receive request (2026-11-29) – MERGED into main (e36f771)
 
 - A PLC station is a destination only while it asks to receive; otherwise buffer/manual QC, else the order waits without taking the rack. Migration AddStationReceiveRequests.

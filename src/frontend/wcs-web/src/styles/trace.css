@@ -1,0 +1,14 @@
+/* CR-080: execution timeline */
+.trace { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; min-width: 0; }
+.trace-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.trace-filters label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; max-width: 100%; }
+.trace-filters select, .trace-filters input { max-width: 220px; }
+.trace-table td { vertical-align: top; }
+.trace-row { cursor: pointer; }
+.trace-row:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.trace-row.trace-warning td:first-child { box-shadow: inset 3px 0 0 #d59a00; }
+.trace-row.trace-error td:first-child { box-shadow: inset 3px 0 0 #c62828; }
+.trace-wrap { overflow-wrap: anywhere; white-space: normal; min-width: 180px; }
+.trace-detail { display: flex; flex-direction: column; gap: 8px; }
+.trace-block-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.trace-pre { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

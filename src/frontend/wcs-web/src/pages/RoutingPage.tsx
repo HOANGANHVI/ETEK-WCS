@@ -8,6 +8,8 @@ import { api } from '../api/client'
 import type { Leg, OrderState, StationTransaction, WaitKind } from '../api/routingTypes'
 import { ORDER_STATES } from '../api/routingTypes'
 import { hasRole, useAuth } from '../auth/AuthContext'
+import { DEMO_MODE } from '../config'
+import { TimelineSection } from './trace/ExecutionTimeline'
 import { orderInMotion, orderIsOpen } from '../lib/rackBlock'
 import { waitCause } from '../lib/waitReason'
 import { Modal } from '../components/Modal'
@@ -228,6 +230,8 @@ export function OrderDetailPanel({ id }: { id: string }) {
                 </div>
               )}
             </section>
+
+            {!DEMO_MODE && <TimelineSection key={order.id} kind="orders" id={order.id} isAdmin={isAdmin} />}
 
             <section className="detail-sec">
               <h3>{t('routing.secEvents')}</h3>

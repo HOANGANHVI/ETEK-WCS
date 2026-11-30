@@ -41,6 +41,8 @@ public static class DependencyInjection
         // CR-030: the REAL RCS dispatch adapter. OFF and EMPTY by default (Rcs:RealDispatch:Enabled=false, no mapping, no callback secret); the callback service is inert until enabled and authenticated.
         services.Configure<RealDispatch.RealDispatchOptions>(configuration.GetSection(RealDispatch.RealDispatchOptions.SectionName));
         services.AddScoped<RealDispatch.RcsCallbackService>();
+        services.AddScoped<RcsIntegration.RcsIntegrationService>();   // CR-080
+        services.AddScoped<RcsIntegration.RcsIntegrationPump>();
         services.AddScoped<Fleet.DispatchModeGuard>();
         services.AddSingleton<Routing.LegAssignmentThrottle>();   // CR-028
         services.AddSingleton<Fleet.DispatchModeState>();   // CR-028: effective mode vs the mode configured now

@@ -268,6 +268,29 @@ public class TransportTask
         _history.Add(new TaskHistoryEntry(Id, State, State, "RECONCILIATION_REQUIRED", detail, "WCS", now, code ?? HistoryDetail.FromCodedReason(detail)));
     }
 
+    /// <summary>CR-080: true while a continueTask request without an accepted result holds the task for an Admin.</summary>
+    public bool ContinueHeld { get; private set; }
+
+    public bool HoldForContinue(string detail, string state, DateTimeOffset now)
+    {
+        if (ContinueHeld) return false;
+        ContinueHeld = true;
+        ContinueRaisedReconciliation = !RequiresReconciliation;
+        RequireReconciliation(detail, now, HistoryDetail.Of("RCS_CONTINUE_HELD", ("state", state)));
+        return true;
+    }
+
+    /// <summary>CR-080: the continuation is accepted or confirmed; the reconciliation flag is cleared only when this hold raised it.</summary>
+    public void ReleaseContinueHold(DateTimeOffset now)
+    {
+        if (!ContinueHeld) return;
+        ContinueHeld = false; UpdatedAt = now;
+        if (ContinueRaisedReconciliation) RequiresReconciliation = false;
+        ContinueRaisedReconciliation = false;
+    }
+
+    public bool ContinueRaisedReconciliation { get; private set; }
+
     public void MarkReconciled(DateTimeOffset now)
     {
         ReconciliationCompleted = true; RequiresReconciliation = false; UpdatedAt = now;

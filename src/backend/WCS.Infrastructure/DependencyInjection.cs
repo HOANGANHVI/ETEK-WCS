@@ -61,7 +61,8 @@ public static class DependencyInjection
         var slowQueryMs = configuration.GetValue("Diagnostics:SlowQueryMs", 1000);
         services.AddDbContext<WcsDbContext>((sp, o) => o.UseNpgsql(BuildConnectionString(configuration),
             npgsql => npgsql.MigrationsAssembly(typeof(WcsDbContext).Assembly.FullName))
-            .AddInterceptors(new DbDiagnosticsInterceptor(sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DbDiagnosticsInterceptor>>(), slowQueryMs)));
+            .AddInterceptors(new DbDiagnosticsInterceptor(sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DbDiagnosticsInterceptor>>(), slowQueryMs),
+                new DataChangeInterceptor(sp.GetRequiredService<WCS.Application.Abstractions.IClock>())));   // CR-080
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<WCS.Application.Abstractions.IMaintenanceStore, WCS.Infrastructure.Maintenance.MaintenanceStore>();   // CR-026
@@ -167,6 +168,8 @@ public static class DependencyInjection
         services.AddScoped<IFleetStatusReader, WCS.Infrastructure.ModeControl.FleetStatusReader>();
         services.AddScoped<IRcsMessageQuery, WCS.Infrastructure.ModeControl.RcsMessageQuery>();
         services.AddScoped<IRcsWorkQuery, WCS.Infrastructure.Persistence.Repositories.RcsWorkQuery>();   // CR-051
+        services.AddScoped<WCS.Application.Abstractions.ITraceQuery, WCS.Infrastructure.Persistence.Repositories.TraceQuery>();   // CR-080
+        services.AddScoped<WCS.Application.RcsIntegration.IRcsIntegrationRepository, WCS.Infrastructure.Persistence.Repositories.RcsIntegrationRepository>();   // CR-080
         services.AddSingleton<WCS.Infrastructure.ModeControl.RoutedRcsClient>();
         services.AddSingleton<IRcsClient>(sp => new LoggingRcsClient(sp.GetRequiredService<WCS.Infrastructure.ModeControl.RoutedRcsClient>(), sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<LoggingRcsClient>>()));
         // CR-008A: Production must not dispatch to the simulator (explicit opt-in only).

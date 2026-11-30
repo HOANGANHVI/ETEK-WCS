@@ -1,3 +1,4 @@
+using WCS.Domain.Plc;
 using WCS.Application.Abstractions;
 using WCS.Application.Common;
 using WCS.Application.Plc;
@@ -107,14 +108,19 @@ public sealed class PlcHandshakeState
 public interface IAmrSimulationStatus { bool Enabled { get; } }
 
 public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow, IRoutingRepository routing, ILocationRepository locations, IRackRepository racks, IRouteEngine engine,
-    IStationEngineRouter engines, IExecutionModeGate modeGate, IAmrSimulationStatus amr, IClock clock)
+    IStationEngineRouter engines, IExecutionModeGate modeGate, IAmrSimulationStatus amr, IClock clock, IPlcEvents plcEvents)
 {
     public static bool Applies(string requestKey) => requestKey.StartsWith(PlcSignalNames.RequestKeyPrefix, StringComparison.Ordinal);
     private static string Op(bool drop) => drop ? "Drop" : "Pick";
     private static int ReadyValue(bool drop) => drop ? 2 : 1;
 
-    private SignalEntry Log(string station, string signal, string value, bool fromPlc, string result, string code, string detail, string? expected = null, Guid? order = null, string? requestId = null, string? step = null) =>
-        state.Add(new SignalEntry(0, clock.UtcNow, station, signal, value, fromPlc ? "PlcToWcs" : "WcsToPlc", result, code, detail, expected, order, requestId, step));
+    private SignalEntry Log(string station, string signal, string value, bool fromPlc, string result, string code, string detail, string? expected = null, Guid? order = null, string? requestId = null, string? step = null)
+    {
+        // CR-080: the signal is also kept in the PLC log (SIMULATED), with the order it belongs to when that is known
+        plcEvents.Log(result == "Rejected" ? PlcLogLevel.Warning : PlcLogLevel.Info, null, station, "SIM_SIGNAL", $"{(fromPlc ? "PLC -> WCS" : "WCS -> PLC")} {signal} = {value} ({result} {code}) [simulated]",
+            WCS.Application.Logging.LogArgs.Of(("signal", signal), ("value", value), ("direction", fromPlc ? "PlcToWcs" : "WcsToPlc"), ("result", result), ("resultCode", code), ("orderId", order?.ToString()), ("requestId", requestId), ("step", step), ("simulated", true)));
+        return state.Add(new SignalEntry(0, clock.UtcNow, station, signal, value, fromPlc ? "PlcToWcs" : "WcsToPlc", result, code, detail, expected, order, requestId, step));
+    }
 
     private static string RequestIdOf(string requestKey) => requestKey[(requestKey.LastIndexOf(':') + 1)..];
 

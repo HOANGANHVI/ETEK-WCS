@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WCS.Application.Abstractions;
 using WCS.Application.Config;
+using WCS.Application.RcsIntegration;
 using WCS.Application.RealDispatch;
 using WCS.Domain.Common;
 using WCS.Domain.Rcs;
@@ -64,7 +65,7 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
         body["taskCode"] = request.RequestCode;                                       // the RCS task id is the WCS request code (queryTaskStatus / callbacks use it)
         if (!string.IsNullOrEmpty(request.RobotCode)) body["agvCode"] = request.RobotCode;   // only a Legacy task names an AMR; RcsManaged sends none
         Opt(body, "podDir", process.PodDir); Opt(body, "podTyp", process.PodTyp); Opt(body, "priority", process.Priority); Opt(body, "taskMode", process.TaskMode);
-        return await PostAsync("genAgvSchedulingTask", body, request.RequestCode, ct);
+        return await CreateAndTrackAsync(body, request.RequestCode, process.TaskTyp, request.RobotCode, ct);
     }
 
     // ------------------------------------------------------------------------------------------------ create (CR-035: configurable routing leg)
@@ -94,23 +95,87 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
         body["taskCode"] = requestCode;
         if (!string.IsNullOrEmpty(robotCode)) body["agvCode"] = robotCode;
         Opt(body, "podDir", template.PodDir); Opt(body, "podTyp", template.PodTyp); Opt(body, "priority", template.Priority); Opt(body, "taskMode", template.TaskMode);
-        return await PostAsync("genAgvSchedulingTask", body, requestCode, ct);
+        return await CreateAndTrackAsync(body, requestCode, template.TaskTyp, robotCode, ct);
+    }
+
+    // ------------------------------------------------------------------------------------------------ CR-080: the session of a task
+    private async Task<T> IntegrationAsync<T>(Func<RcsIntegrationService, Task<T>> use)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await use(scope.ServiceProvider.GetRequiredService<RcsIntegrationService>());
+    }
+
+    private Task IntegrationAsync(Func<RcsIntegrationService, Task> use) => IntegrationAsync(async s => { await use(s); return 0; });
+
+    /// <summary>The session is saved before the request leaves; the task id of the answer ("data") is kept as the official RCS task id. Without an id in the answer the supplied taskCode is returned, unconfirmed.</summary>
+    private async Task<RcsCallResult> CreateAndTrackAsync(Dictionary<string, object?> body, string requestCode, string taskTyp, string? agvCode, CancellationToken ct)
+    {
+        try { await IntegrationAsync(s => s.BeginCreateAsync(requestCode, (string)body["reqCode"]!, taskTyp, agvCode, ct)); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "The RCS session of {RequestCode} could not be saved; genAgvSchedulingTask was not sent. {EventCode}", requestCode, "RCS_SESSION_NOT_SAVED");
+            return new RcsCallResult(RcsCallOutcome.Unknown, null, "RCS_SESSION_NOT_SAVED: nothing was sent");
+        }
+        var answer = await SendAsync("genAgvSchedulingTask", body, requestCode, ct);
+        string? returned = null;
+        if (answer.Doc is { } doc)
+        {
+            using (doc) returned = Str(doc.RootElement, "data")?.Trim();
+            if (returned is { Length: 0 or > 64 }) returned = null;
+        }
+        try { await IntegrationAsync(s => s.RecordCreateAsync(requestCode, answer.Outcome, returned, CancellationToken.None)); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "The create answer of {RequestCode} could not be saved. {EventCode}", requestCode, "RCS_SESSION_NOT_SAVED"); }
+        return answer.Outcome == RcsCallOutcome.Accepted ? new RcsCallResult(RcsCallOutcome.Accepted, returned ?? requestCode, null) : new RcsCallResult(answer.Outcome, null, answer.Message);
     }
 
     // ------------------------------------------------------------------------------------------------ continue
-    public Task<RcsCallResult> ContinueTaskAsync(string requestCode, string? rcsTaskCode, string destinationLocationCode, CancellationToken ct = default) =>
-        Guarded("continueTask", requestCode, () => ContinueTaskCoreAsync(requestCode, rcsTaskCode, destinationLocationCode, ct));
-
-    private async Task<RcsCallResult> ContinueTaskCoreAsync(string requestCode, string? rcsTaskCode, string destinationLocationCode, CancellationToken ct)
+    /// <summary>
+    /// CR-080: ONE logical request per task and destination, kept in the outbox. It is sent at most once by WCS itself: a repeated call returns the stored result and sends nothing.
+    /// A rejected or unknown result is never retried automatically; an Admin may send the same request (same reqCode) again. The taskCode is the confirmed RCS task id of the session.
+    /// </summary>
+    public async Task<RcsCallResult> ContinueTaskAsync(string requestCode, string? rcsTaskCode, string destinationLocationCode, CancellationToken ct = default)
     {
-        if (GlobalCheck() is { } notReady) return notReady;
-        var map = O.Locations.TryGetValue(destinationLocationCode ?? "", out var lm) ? lm : null;
-        if (RealDispatchReadiness.LocationProblem(destinationLocationCode ?? "", map) is { } lp) return Reject(MappingMissing, lp);
-        var taskCode = string.IsNullOrWhiteSpace(rcsTaskCode) ? requestCode : rcsTaskCode;
-        var body = Base(ReqCodeOf($"{requestCode}|continue|{destinationLocationCode}"));
-        body["taskCode"] = taskCode;                                                  // only ONE identifier (taskCode is the recommended one, 5.2.2)
+        var destination = destinationLocationCode ?? "";
+        var map = O.Locations.TryGetValue(destination, out var lm) ? lm : null;
+        var problem = GlobalCheck() ?? (RealDispatchReadiness.LocationProblem(destination, map) is { } lp ? Reject(MappingMissing, lp) : null)
+                      ?? (await EndpointProblemAsync(ct) is { } ep ? new RcsCallResult(RcsCallOutcome.Rejected, null, ep) : null);
+        if (problem is not null)
+        {   // nothing was sent: the request stays Pending with the reason
+            var isNew = await IntegrationAsync(s => s.BlockContinueAsync(requestCode, destination, problem.Message!, ct));
+            if (isNew || await IntegrationAsync(s => s.FindSessionAsync(requestCode, ct)) is null) await NotSentAsync("continueTask", requestCode, problem.Message!);
+            return problem;
+        }
+        var claim = await IntegrationAsync(s => s.ClaimContinueAsync(requestCode, destination, ReqCodeOf($"{requestCode}|continue|{destination}"), ct));
+        if (claim.Request is not { } row)
+        {
+            const string why = "RCS_SESSION_MISSING: WCS holds no RCS session for this task; nothing was sent.";
+            await NotSentAsync("continueTask", requestCode, why);
+            return new RcsCallResult(RcsCallOutcome.Rejected, null, why);
+        }
+        if (!claim.Send)
+        {
+            if (claim.BlockChanged) await NotSentAsync("continueTask", requestCode, row.BlockReason!);
+            return row.State switch
+            {
+                RcsContinueState.Accepted or RcsContinueState.Confirmed => new RcsCallResult(RcsCallOutcome.Accepted, row.RcsTaskId, null),
+                RcsContinueState.Rejected => new RcsCallResult(RcsCallOutcome.Rejected, null, row.ResponseMessage),
+                _ => new RcsCallResult(RcsCallOutcome.Unknown, null, row.BlockReason ?? row.ResponseMessage ?? $"continueTask is {row.State}; it is not sent again"),
+            };
+        }
+        var body = Base(row.ReqCode!);
+        body["taskCode"] = row.RcsTaskId;                                             // only ONE identifier (taskCode is the recommended one, 5.2.2)
         body["nextPositionCode"] = new { positionCode = map!.PositionCode, type = map.Type };
-        return await PostAsync("continueTask", body, requestCode, ct);
+        var answer = await SendAsync("continueTask", body, requestCode, ct);
+        var outcome = answer.Outcome; var message = answer.Message;
+        if (answer.Doc is { } doc)
+        {
+            using (doc)
+                if (Str(doc.RootElement, "reqCode") is { Length: > 0 } echoed && echoed != row.ReqCode)
+                { outcome = RcsCallOutcome.Unknown; message = "continueTask: the answer carries another reqCode"; }
+        }
+        var state = outcome switch { RcsCallOutcome.Accepted => RcsContinueState.Accepted, RcsCallOutcome.Rejected => RcsContinueState.Rejected, _ => RcsContinueState.Unknown };
+        await IntegrationAsync(s => s.RecordContinueAsync(row.Id, state, answer.Code, message, answer.HttpStatus, CancellationToken.None));
+        return outcome == RcsCallOutcome.Accepted ? new RcsCallResult(outcome, row.RcsTaskId, null) : new RcsCallResult(outcome, null, message);
     }
 
     // ------------------------------------------------------------------------------------------------ cancel
@@ -136,18 +201,23 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
     {
         var unknown = new RcsTaskInfo(RcsTaskStatus.Unknown, null, null);
         if (GlobalCheck() is not null) return unknown;                               // a read that cannot be made is inconclusive, never "not found"
+        var session = await IntegrationAsync(s => s.FindSessionAsync(requestCode, ct));
+        var known = session?.RcsTaskId ?? requestCode;                                // CR-080: ask by the official RCS task id when there is one
         var body = Base(Guid.NewGuid().ToString("N"));                               // a polling query is a new request each time
-        body["taskCodes"] = new[] { requestCode };
-        var (outcome, doc, _) = await SendAsync("queryTaskStatus", body, requestCode, ct);
-        if (outcome != RcsCallOutcome.Accepted || doc is null) return unknown;
+        body["taskCodes"] = new[] { known };
+        var answer = await SendAsync("queryTaskStatus", body, requestCode, ct, aliasCode: known);
+        var doc = answer.Doc;
+        if (answer.Outcome != RcsCallOutcome.Accepted || doc is null) { doc?.Dispose(); return unknown; }
         using (doc)
         {
             if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) return unknown;
             foreach (var item in data.EnumerateArray())
             {
-                if (!string.Equals(Str(item, "taskCode"), requestCode, StringComparison.Ordinal)) continue;
+                var code = Str(item, "taskCode");
+                if (code is null || (code != known && code != requestCode)) continue;
                 var agv = Str(item, "agvCode");
-                return new RcsTaskInfo(MapStatus(Str(item, "taskStatus")), requestCode, string.IsNullOrWhiteSpace(agv) ? null : agv.Trim());
+                if (session is not null && session.RcsTaskId is null) await IntegrationAsync(s => s.ConfirmByQueryAsync(requestCode, code, CancellationToken.None));
+                return new RcsTaskInfo(MapStatus(Str(item, "taskStatus")), code, string.IsNullOrWhiteSpace(agv) ? null : agv.Trim());
             }
             return new RcsTaskInfo(RcsTaskStatus.NotFound, null, null);              // the RCS answered and does not know the task
         }
@@ -182,20 +252,25 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
 
     private async Task<RcsCallResult> PostAsync(string api, Dictionary<string, object?> body, string requestCode, CancellationToken ct)
     {
-        var (outcome, doc, message) = await SendAsync(api, body, requestCode, ct);
-        doc?.Dispose();
-        return outcome == RcsCallOutcome.Accepted ? new RcsCallResult(RcsCallOutcome.Accepted, requestCode, null) : new RcsCallResult(outcome, null, message);
+        var answer = await SendAsync(api, body, requestCode, ct);
+        answer.Doc?.Dispose();
+        return answer.Outcome == RcsCallOutcome.Accepted ? new RcsCallResult(RcsCallOutcome.Accepted, requestCode, null) : new RcsCallResult(answer.Outcome, null, answer.Message);
     }
+
+    private sealed record Answer(RcsCallOutcome Outcome, JsonDocument? Doc, string? Message, string? Code = null, int? HttpStatus = null);
+
+    private Task NotSentAsync(string api, string requestCode, string message) => recorder.RecordAsync(new RcsMessageEntry(WCS.Domain.Rcs.ExecutionMode.Real, RcsMessageDirection.Out, TypeOf(api), RealProtocol, requestCode, HttpMethod: "POST", Result: "NotSent",
+        ErrorCode: message.Contains(':') ? message[..message.IndexOf(':')] : "NOT_SENT", ErrorMessage: message), CancellationToken.None);
 
     private const string RealProtocol = "HIK RCS-2000 HTTP";
     /// <summary>queryTaskStatus is polled continuously: its OUT / IN pair is recorded only when the answer differs from the last recorded one for that request code (first answer, status change, new AMR, or a failure that differs from the previous one).</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _lastQuery = new();
 
-    private static string QueryKey(JsonDocument doc, string requestCode)
+    private static string QueryKey(JsonDocument doc, string requestCode, string? aliasCode)
     {
         if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
             foreach (var item in data.EnumerateArray())
-                if (string.Equals(Str(item, "taskCode"), requestCode, StringComparison.Ordinal)) return $"Accepted|{Str(item, "taskStatus")}|{Str(item, "agvCode")}";
+                if (Str(item, "taskCode") is { } c && (c == requestCode || c == aliasCode)) return $"Accepted|{Str(item, "taskStatus")}|{Str(item, "agvCode")}";
         return "Accepted|none";
     }
     private static string TypeOf(string api) => api switch { "genAgvSchedulingTask" => "Create Task", "continueTask" => "Continue Task", "cancelTask" => "Cancel Task", "queryTaskStatus" => "Query Task Status", _ => api };
@@ -212,14 +287,14 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
 
     /// <summary>One POST. Accepted = code "0" or "6"; Rejected = code "1" (or a configuration problem); Unknown = timeout, connection error, HTTP error, "99", an unreadable or unexpected answer.
     /// CR-038: the request (WITHOUT the token) and the answer are recorded exactly as exchanged; a failure is recorded as what it was (timeout, connection error, HTTP error, RCS code).</summary>
-    private async Task<(RcsCallOutcome Outcome, JsonDocument? Doc, string? Message)> SendAsync(string api, Dictionary<string, object?> body, string requestCode, CancellationToken ct, bool record = true)
+    private async Task<Answer> SendAsync(string api, Dictionary<string, object?> body, string requestCode, CancellationToken ct, bool record = true, string? aliasCode = null)
     {
         var ep = await ResolveAsync(ct);
         if (ep.Error is not null)
         {
             if (record) await recorder.RecordAsync(new RcsMessageEntry(WCS.Domain.Rcs.ExecutionMode.Real, RcsMessageDirection.Out, TypeOf(api), RealProtocol, requestCode, HttpMethod: "POST", Result: "NotSent",
                 ErrorCode: NotConfigured, ErrorMessage: ep.Error), CancellationToken.None);
-            return (RcsCallOutcome.Rejected, null, ep.Error);
+            return new(RcsCallOutcome.Rejected, null, ep.Error);
         }
         var requestJson = JsonSerializer.Serialize(body, Json);   // the body as built: the token is added below and is never part of the record
         if (!string.IsNullOrEmpty(ep.Value!.Token)) body["tokenCode"] = ep.Value.Token;
@@ -251,26 +326,26 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
             if (!res.IsSuccessStatusCode)
             {
                 await In((int)res.StatusCode, text, "HttpError", "HTTP_" + (int)res.StatusCode, $"{api}: HTTP {(int)res.StatusCode}");
-                return (RcsCallOutcome.Unknown, null, $"{api}: HTTP {(int)res.StatusCode}");
+                return new(RcsCallOutcome.Unknown, null, $"{api}: HTTP {(int)res.StatusCode}", HttpStatus: (int)res.StatusCode);
             }
             JsonDocument doc;
             try { doc = JsonDocument.Parse(text); }
             catch (JsonException)
             {
                 await In((int)res.StatusCode, text, "Unknown", "RCS_NOT_JSON", $"{api}: the answer is not JSON");
-                return (RcsCallOutcome.Unknown, null, $"{api}: the answer is not JSON");
+                return new(RcsCallOutcome.Unknown, null, $"{api}: the answer is not JSON", HttpStatus: (int)res.StatusCode);
             }
             var code = Str(doc.RootElement, "code");
             var message = Str(doc.RootElement, "message");
             switch (code)
             {
-                case "0": case "6": await In((int)res.StatusCode, text, "Accepted", "RCS_CODE_" + code, message, isQuery ? QueryKey(doc, requestCode) : null); return (RcsCallOutcome.Accepted, doc, null);      // "6": no need to resend - the task of the same reqCode is not completed (Appendix A)
-                case "1": doc.Dispose(); await In((int)res.StatusCode, text, "Rejected", "RCS_CODE_1", message); return (RcsCallOutcome.Rejected, null, $"{api}: the RCS refused (code 1): {Trim(message)}");
-                default: doc.Dispose(); await In((int)res.StatusCode, text, "Unknown", "RCS_CODE_" + Trim(code), message); return (RcsCallOutcome.Unknown, null, $"{api}: the RCS answered code {Trim(code)}: {Trim(message)}");   // "99" unknown error, try again, or an undefined code
+                case "0": case "6": await In((int)res.StatusCode, text, "Accepted", "RCS_CODE_" + code, message, isQuery ? QueryKey(doc, requestCode, aliasCode) : null); return new(RcsCallOutcome.Accepted, doc, null, code, (int)res.StatusCode);      // "6": no need to resend - the task of the same reqCode is not completed (Appendix A)
+                case "1": doc.Dispose(); await In((int)res.StatusCode, text, "Rejected", "RCS_CODE_1", message); return new(RcsCallOutcome.Rejected, null, $"{api}: the RCS refused (code 1): {Trim(message)}", code, (int)res.StatusCode);
+                default: doc.Dispose(); await In((int)res.StatusCode, text, "Unknown", "RCS_CODE_" + Trim(code), message); return new(RcsCallOutcome.Unknown, null, $"{api}: the RCS answered code {Trim(code)}: {Trim(message)}", Trim(code), (int)res.StatusCode);   // "99" unknown error, try again, or an undefined code
             }
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { await In(null, null, "Timeout", "RCS_TIMEOUT", $"The RCS did not answer within {O.TimeoutSeconds} s"); return (RcsCallOutcome.Unknown, null, $"{api}: the RCS did not answer within {O.TimeoutSeconds} s"); }
-        catch (HttpRequestException ex) { await In(null, null, "ConnectionError", "RCS_CONNECTION_ERROR", ex.GetType().Name); return (RcsCallOutcome.Unknown, null, $"{api}: connection error ({ex.GetType().Name})"); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { await In(null, null, "Timeout", "RCS_TIMEOUT", $"The RCS did not answer within {O.TimeoutSeconds} s"); return new(RcsCallOutcome.Unknown, null, $"{api}: the RCS did not answer within {O.TimeoutSeconds} s"); }
+        catch (HttpRequestException ex) { await In(null, null, "ConnectionError", "RCS_CONNECTION_ERROR", ex.GetType().Name); return new(RcsCallOutcome.Unknown, null, $"{api}: connection error ({ex.GetType().Name})"); }
     }
 
     /// <summary>CR-038: null when the RCS connection (host, port, token) is usable; otherwise why not. Reads the saved connection only: nothing is sent.</summary>

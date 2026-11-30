@@ -1,3 +1,4 @@
+import type { Timeline, TraceDetail, TraceHit } from './traceTypes'
 import type { MapPointNote, RcsMapFiles, RcsMapPreview, RcsMapImportResult, RcsMapInfo, RcsMapSettings, RcsMapView } from './rcsMapTypes'
 import type { LocationRemoval } from './types'
 import type { ProcessRemoval } from './routingTypes'
@@ -140,6 +141,13 @@ const realApi = {
   unlinkedRcsMessages: () => request<RcsMessageSummary[]>('/api/execution-mode/unlinked-messages?take=50'),
   taskRcsMessages: (taskId: string) => request<RcsMessageSummary[]>(`/api/tasks/${taskId}/rcs-messages`),
   rcsMessage: (id: string) => request<RcsMessageDetail>(`/api/rcs-messages/${id}`),
+  // CR-080: execution timeline
+  trace: (kind: 'orders' | 'tasks', id: string, from?: string, to?: string) => {
+    const q = new URLSearchParams(); if (from) q.set('from', from); if (to) q.set('to', to)
+    return request<Timeline>(`/api/trace/${kind}/${id}${q.size ? `?${q}` : ''}`)
+  },
+  traceDetail: (id: string) => request<TraceDetail>(`/api/trace/detail?id=${encodeURIComponent(id)}`),
+  traceSearch: (text: string) => request<TraceHit[]>(`/api/trace/search?q=${encodeURIComponent(text)}`),
   /** Server resources, container and host kept apart (Admin only). */
   resources: (signal?: AbortSignal) => request<ResourceSnapshot>('/api/system/resources', { signal }),
   agvs: () => request<Agv[]>('/api/agvs'),

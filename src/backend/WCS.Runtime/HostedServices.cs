@@ -15,6 +15,7 @@ public sealed class SchedulerHostedService(IServiceScopeFactory scopes, IOptions
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var origin = WCS.Application.Abstractions.TraceOrigin.Begin(WCS.Application.Abstractions.TraceOrigin.Worker);   // CR-080
         var interval = TimeSpan.FromMilliseconds(Math.Max(100, options.Value.TickIntervalMs));
         using var timer = new PeriodicTimer(interval);
         do

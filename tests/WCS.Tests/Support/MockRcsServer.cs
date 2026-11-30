@@ -41,6 +41,12 @@ public sealed class MockRcsServer : IAsyncDisposable
     /// <summary>The next answer carries this code instead of the real result (for example "99").</summary>
     public string? ForceNextCode { get; set; }
     public bool AnswerNotJson { get; set; }
+    /// <summary>CR-080: when set the mock generates its own task id (as the observed RCS did) and returns it in "data"; it differs from the taskCode WCS supplied.</summary>
+    public string? GeneratedTaskIdPrefix { get; set; }
+    /// <summary>CR-080: the next continueTask answers this code (the task is not continued).</summary>
+    public string? NextContinueCode { get; set; }
+    /// <summary>CR-080: the next continueTask is applied but answered only after this delay: a timeout with an unknown result.</summary>
+    public TimeSpan DelayNextContinue { get; set; }
 
     private MockRcsServer(WebApplication app, int port) { _app = app; Port = port; }
 
@@ -91,6 +97,7 @@ public sealed class MockRcsServer : IAsyncDisposable
                 bool duplicate;
                 lock (_gate)
                 {
+                    if (GeneratedTaskIdPrefix is { } prefix) taskCode = prefix + _tasks.Count;
                     duplicate = _tasks.ContainsKey(taskCode);
                     if (!duplicate)
                     {
@@ -106,7 +113,9 @@ public sealed class MockRcsServer : IAsyncDisposable
             case "continueTask":
             {
                 var taskCode = Str(root, "taskCode");
+                if (NextContinueCode is { } no) { NextContinueCode = null; return Answer(no, "the sub task cannot be continued now", reqCode); }
                 lock (_gate) { if (!_tasks.TryGetValue(taskCode, out var t)) return Answer("1", "task not found", reqCode); t.Status = "2"; }
+                if (DelayNextContinue > TimeSpan.Zero) { var d = DelayNextContinue; DelayNextContinue = TimeSpan.Zero; await System.Threading.Tasks.Task.Delay(d); }
                 return Answer("0", "successful", reqCode);
             }
             case "cancelTask":

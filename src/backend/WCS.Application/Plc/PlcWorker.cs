@@ -178,6 +178,15 @@ public sealed class PlcWorker : IAsyncDisposable
         }
     }
 
+    /// <summary>CR-080: a value read from the PLC changed. The heart beat toggles every second and is left out.</summary>
+    private void LogValueChange(IoPointRef point, object before, object after, PointQuality quality)
+    {
+        if (point.SignalName.Contains("Heart", StringComparison.OrdinalIgnoreCase)) return;
+        _events.Log(PlcLogLevel.Info, point.PlcId, point.StationId, "IO_VALUE_CHANGED", $"{point.SignalName}: {before} -> {after}",
+            WCS.Application.Logging.LogArgs.Of(("signal", point.SignalName), ("address", point.Address), ("dataType", point.DataType.ToString()), ("before", before.ToString()), ("after", after.ToString()), ("quality", quality.ToString()),
+                ("direction", point.Direction.ToString())));
+    }
+
     private async Task DrainWritesAsync(CancellationToken ct)
     {
         while (_writes.Reader.TryRead(out var w))
@@ -290,7 +299,7 @@ public sealed class PlcWorker : IAsyncDisposable
                     try
                     {
                         var readings = await _endpoint.ReadStationAsync(station.Points, ct);
-                        var changed = station.Apply(readings, _clock.UtcNow, _mode == PlcRuntimeMode.Simulator);
+                        var changed = station.Apply(readings, _clock.UtcNow, _mode == PlcRuntimeMode.Simulator, LogValueChange);
                         if (changed.Count > 0) _events.Publish("StationIoChanged", station.Snapshot(false, changed));
                         if (readings.Any(r => r.Quality is PointQuality.Good or PointQuality.Simulated)) lock (_gate) _lastSuccess = _clock.UtcNow;
                         var bad = readings.Count(r => r.Quality == PointQuality.Bad);
