@@ -192,6 +192,8 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
 
     /// <summary>Orders created from a PHYSICAL PLC request (CR-086). The simulated AMR handshake does not apply to them.</summary>
     public const string RealRequestKeyPrefix = "PLCREAL:";
+    /// <summary>CR-101: the station already has an unfinished order; the request is dropped, never retried.</summary>
+    public const string StationRequestOpen = "STATION_REQUEST_OPEN";
 
     private async Task<bool> IsDestinationOfSomeProcessAsync(string location, CancellationToken ct)
     {
@@ -226,7 +228,9 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 return ("LOCATION_DISABLED", $"{location} is switched off: its request is not taken", null);
             if (!physical && state.Request(station) is { } open && await routing.GetOrderAsync(open, t) is { IsTerminal: false } running)
                 return ("STATION_REQUEST_OPEN", $"The request {running.RequestKey} of this station is not finished", null);
-            if (!physical && state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null) return ("PORT_BUSY", $"Station {station} is serving another task", null);
+            // CR-101: one unfinished order per physical station. It is asked first, so a station busy with its OWN order is not retried later as "port busy"
+            var own = physical ? await routing.FindOpenOrderByKeyPrefixAsync($"{RealRequestKeyPrefix}{plcId}:{station}:", t) : null;
+            if (own is null && (!physical && state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null)) return ("PORT_BUSY", $"Station {station} is serving another task", null);
             var found = (await routing.FindPublishedAsync(type, null, location, t)).Where(x => !x.Process.ReviewBlocked).ToList();
             if (physical || real)
             {   // CR-086 / CR-087: in the Real mode a signal only concerns the processes whose RCS plan listens to its source (the physical PLC, or the simulation)
@@ -253,6 +257,7 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 return (null, "", found[0].Process);
             }
             if (!physical && !amr.Enabled) return ("AMR_SIMULATION_OFF", "Start the AMR simulation first: without it no AMR drives to the station", null);   // a recorded receive request (above) needs none
+            if (own is not null) return (StationRequestOpen, $"The order {own.RequestKey} of this station is not finished: no further order is created", null);
             var process = found[0].Process;
             var at = await locations.GetByCodeAsync(location, t);
             if (at is null) return ("LOCATION_NOT_FOUND", $"Location {location} not found", null);

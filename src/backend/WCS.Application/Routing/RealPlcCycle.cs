@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using WCS.Application.Abstractions;
 using WCS.Application.Plc;
 using WCS.Domain.Common;
@@ -17,7 +18,7 @@ namespace WCS.Application.Routing;
 ///  5. the saved WCS → PLC values are sent through the guarded PLC write path. WCS never writes 0 to clear a signal (the PLC does).
 /// </summary>
 public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPlanService plans, IRoutingRepository routing, IPlcRuntime runtime, PlcSignalHandshake requests, RcsPlanHandshake handshake,
-    PlcSimulationState simulation, IExecutionModeGate mode, IClock clock, IPlcEvents events, ILegDispatcher dispatcher, LegAssignmentThrottle throttle, ILogger<RealPlcCycle> logger)
+    PlcSimulationState simulation, IExecutionModeGate mode, IClock clock, IPlcEvents events, ILegDispatcher dispatcher, LegAssignmentThrottle throttle, PlcActivationState activations, IOptions<RouteEngineOptions> options, ILogger<RealPlcCycle> logger)
 {
     private static readonly string[] Inputs = [PlcSignalNames.MissionRequest, PlcSignalNames.Ready, PlcSignalNames.MissionCompleted];
     private static readonly TimeSpan RetryFailedWrite = TimeSpan.FromSeconds(2);
@@ -66,6 +67,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             var memory = await uow.ExecuteAsync(async t =>
             {
                 var row = await repo.GetSignalAsync(port.Station, signal, t);
+                var raised = false;
                 if (row is null)
                 {   // the first value ever seen is only remembered: what stood there before WCS looked is not a new signal
                     row = new PlcSignalMemory(port.Station, signal, value, clock.UtcNow);
@@ -73,9 +75,26 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
                     repo.Add(row);
                 }
                 else if (row.Change(value, clock.UtcNow))
+                {
                     events.Log(PlcLogLevel.Info, port.PlcId, port.Station, "PLAN_SIGNAL_CHANGED", $"{signal} = {value}", WCS.Application.Logging.LogArgs.Of(("signal", signal), ("value", value)));
-                return (row.Value, row.ChangedAt, row.Handled);
+                    raised = value != 0;
+                }
+                return (row.Value, row.ChangedAt, row.Handled, Raised: raised);
             }, ct);
+            // CR-101: a request raised again right after the last counted one is a bouncing signal
+            if (memory.Raised && signal == PlcSignalNames.MissionRequest && !activations.Count(port.Station, memory.ChangedAt, TimeSpan.FromSeconds(options.Value.RequestRepeatSeconds)))
+            {
+                await uow.ExecuteAsync(async t =>
+                {
+                    if (await repo.GetSignalAsync(port.Station, signal, t) is { } row && row.ChangedAt == memory.ChangedAt)
+                    {
+                        row.Ignore($"REQUEST_BOUNCE: raised again within {options.Value.RequestRepeatSeconds} s; not counted");
+                        events.Log(PlcLogLevel.Warning, port.PlcId, port.Station, "PLAN_REQUEST_REFUSED", $"{signal} = {row.Value}: raised again too soon, not counted", WCS.Application.Logging.LogArgs.Of(("signal", signal), ("value", row.Value), ("code", "REQUEST_BOUNCE")));
+                    }
+                    return 0;
+                }, ct);
+                continue;
+            }
             if (memory.Handled || memory.Value == 0) continue;
 
             if (signal == PlcSignalNames.MissionRequest)
@@ -85,6 +104,11 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
                 {
                     if (await repo.GetSignalAsync(port.Station, signal, t) is not { } row || row.ChangedAt != memory.ChangedAt) return 0;
                     if (entry.Result == "Accepted") row.Take(entry.OrderId);
+                    else if (entry.Code == PlcSignalHandshake.StationRequestOpen)
+                    {   // CR-101: dropped for good. The order id stays: Mission_Feedback keeps following the running order
+                        row.Ignore($"{entry.Code}: {entry.Detail}");
+                        events.Log(PlcLogLevel.Warning, port.PlcId, port.Station, "PLAN_REQUEST_REFUSED", $"{signal} = {row.Value}: {entry.Code} - {entry.Detail}", WCS.Application.Logging.LogArgs.Of(("signal", signal), ("value", row.Value), ("code", entry.Code)));
+                    }
                     else if (row.Refuse($"{entry.Code}: {entry.Detail}"))
                     {
                         events.Log(PlcLogLevel.Warning, port.PlcId, port.Station, "PLAN_REQUEST_REFUSED", $"{signal} = {row.Value}: {entry.Code} - {entry.Detail}", WCS.Application.Logging.LogArgs.Of(("signal", signal), ("value", row.Value), ("code", entry.Code)));
@@ -159,16 +183,22 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
         var due = await uow.ExecuteAsync(async t =>
         {
             var now = clock.UtcNow;
-            return (await repo.OpenWritesAsync(t)).Select(w => (w.Id, w.Station, w.Signal, w.Value, w.OrderId, w.Shadow, Wait: w.State == PlcWriteState.Failed && now - w.UpdatedAt < RetryFailedWrite)).ToList();
+            return (await repo.OpenWritesAsync(t)).Select(w => (w.Id, w.Station, w.Signal, w.Value, w.OrderId, w.Shadow, w.CreatedAt, Wait: w.State == PlcWriteState.Failed && now - w.UpdatedAt < RetryFailedWrite)).ToList();
         }, ct);
+        // CR-100: only the newest value of a register is written. The two AGV_ signals of a station share one register, so they count as one
+        static string Register(string station, string signal) => station.ToUpperInvariant() + ":" + (signal is PlcSignalNames.RequestTransfer or PlcSignalNames.TransferCompleted ? "AGV" : signal);
+        var newest = due.GroupBy(w => Register(w.Station, w.Signal)).ToDictionary(g => g.Key, g => g.Last().Id);
         var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var w in due)   // oldest first: a station's values keep their order
         {
             if (!blocked.Add(w.Station)) continue;
-            if (w.Wait) continue;
+            var superseded = newest[Register(w.Station, w.Signal)] != w.Id;
+            if (w.Wait && !superseded) continue;
             PlcWriteState state; string? detail = null;
             var over = await uow.ExecuteAsync(async t => await routing.GetOrderAsync(w.OrderId, t) is { IsTerminal: true }, ct);
-            if (over && w.Signal != PlcSignalNames.Feedback) state = PlcWriteState.Cancelled;
+            if (superseded) { state = PlcWriteState.Cancelled; detail = "A newer value waits for the same register"; }
+            else if (over && w.Signal != PlcSignalNames.Feedback) state = PlcWriteState.Cancelled;
+            else if (over && clock.UtcNow - w.CreatedAt > TimeSpan.FromSeconds(options.Value.StaleWriteSeconds)) { state = PlcWriteState.Cancelled; detail = $"The order ended and the value waited longer than {options.Value.StaleWriteSeconds} s"; }
             else if (w.Shadow) { state = PlcWriteState.Shadow; detail = "Shadow run: not sent"; }
             else
             {

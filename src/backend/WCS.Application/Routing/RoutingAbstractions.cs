@@ -26,6 +26,12 @@ public sealed class RouteEngineOptions
     /// </summary>
     public bool RequireReceiveRequest { get; set; } = true;
 
+    /// <summary>CR-101 (project owner): a station that raises its request again within this time of the last counted one is not counted (a bouncing signal).</summary>
+    public int RequestRepeatSeconds { get; set; } = 5;
+
+    /// <summary>CR-100 (project owner): a Mission_Feedback of an order that has ended is not written any more once it has waited this long.</summary>
+    public int StaleWriteSeconds { get; set; } = 30;
+
     /// <summary>
     /// CR-040 (D-12): every version published from now on accepts a request only when Ready, and its requests go through the queue. Default true. Versions published before keep
     /// their behaviour (the flag is stored per process at publication).
@@ -65,6 +71,8 @@ public interface IRoutingRepository
     // ---- orders and legs
     Task<TransportOrder?> GetOrderAsync(Guid id, CancellationToken ct = default);   // includes legs
     Task<TransportOrder?> GetOrderByRequestKeyAsync(string requestKey, CancellationToken ct = default);
+    /// <summary>CR-101: an order that has not ended whose request key starts with this text (the requests of one physical PLC station).</summary>
+    Task<TransportOrder?> FindOpenOrderByKeyPrefixAsync(string prefix, CancellationToken ct = default);
     void Add(TransportOrder order);
     void Add(TransportLeg leg);
     Task<TransportLeg?> GetLegAsync(Guid id, CancellationToken ct = default);

@@ -15,13 +15,16 @@ internal static class RcsPlanEndpoints
         var g = app.MapGroup("/api/rcs-plans").WithTags("RcsPlans").RequireAuthorization(AuthSetup.AdminPolicy);
         g.MapGet("", async (HttpContext c, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListAsync(ct)));
         // CR-086: what WCS last read from the physical PLC and what it wrote (or, in shadow, would have written)
-        g.MapGet("plc", async (HttpContext c, IRcsPlanRepository repo, CancellationToken ct) => ApiResults.Ok(c, new
+        g.MapGet("plc", async (HttpContext c, IRcsPlanRepository repo, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, new
         {
+            Pending = await s.PendingRequestsAsync(ct),   // CR-101
             Signals = (await repo.ListSignalsAsync(ct)).Select(x => new { x.Station, x.Signal, x.Value, x.ChangedAt, x.Handled, x.Note, x.OrderId }),
             Writes = (await repo.RecentWritesAsync(100, ct)).Select(x => new { x.Id, x.Station, x.Signal, x.Value, State = x.State.ToString(), x.Attempts, x.Detail, x.OrderId, x.CreatedAt, x.UpdatedAt }),
         }));
         // CR-097: the request value standing at a station is taken as a new one
         g.MapPost("plc/stations/{station}/accept", async (HttpContext c, string station, RcsPlanService s, CancellationToken ct) => { await s.AcceptRequestAgainAsync(c.Actor(), station, ct); return ApiResults.Ok(c, new { accepted = true }); });
+        // CR-101: the Admin refuses to create the failed / cancelled order of a held request again
+        g.MapPost("plc/stations/{station}/dismiss", async (HttpContext c, string station, RcsPlanService s, CancellationToken ct) => { await s.DismissRequestAsync(c.Actor(), station, ct); return ApiResults.Ok(c, new { dismissed = true }); });
         // CR-088: the configuration every process may use
         g.MapGet("common", async (HttpContext c, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.CommonAsync(ct)));
         g.MapPut("common", async (HttpContext c, SaveRcsPlanRequest r, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.SaveAsync(c.Actor(), RcsPlanDefinition.CommonCode, false, r.Plan, ct)));

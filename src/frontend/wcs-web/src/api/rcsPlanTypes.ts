@@ -5,9 +5,10 @@ export type RealPlcMode = 'Off' | 'Shadow' | 'Live'
 export interface RcsPlanDefinition { taskTyp: string; pick: RcsPlanPhase; drop: RcsPlanPhase; skipReceiveRequest: boolean; allowSimulatedPlcInReal: boolean; agvCode?: string | null
   locations?: Record<string, RcsPlanLocation> | null; realPlc?: RealPlcMode; amrNumbers?: Record<string, number> | null
   useCommon?: boolean }
+export interface PendingPlcRequest { station: string; value: number; orderId: string; requestKey: string; processCode: string; state: string; reason: string | null; at: string }
 export interface PlcSignalSeen { station: string; signal: string; value: number; changedAt: string; handled: boolean; note: string | null; orderId: string | null }
 export interface PlcPlanWrite { id: string; station: string; signal: string; value: number; state: 'Pending' | 'Sent' | 'Shadow' | 'Failed' | 'Unknown' | 'Cancelled'; attempts: number; detail: string | null; orderId: string; createdAt: string; updatedAt: string }
-export interface PlcPlanLog { signals: PlcSignalSeen[]; writes: PlcPlanWrite[] }
+export interface PlcPlanLog { pending?: PendingPlcRequest[]; signals: PlcSignalSeen[]; writes: PlcPlanWrite[] }
 export interface RcsPlan { processCode: string; enabled: boolean; plan: RcsPlanDefinition; updatedAt: string; updatedBy: string }
 export type PlanStage = 'AwaitArrival' | 'AwaitPermission' | 'Continuing' | 'AwaitCompletion' | 'Completed' | 'Failed'
 export interface LegPlanPhase {

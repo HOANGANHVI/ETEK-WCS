@@ -1,5 +1,13 @@
 # Change Log
 
+## CR-101 No duplicate orders from PLC requests (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- One unfinished order per physical station, 5 s bounce window, a list of held requests of failed / cancelled orders (create again or not). No migration.
+
+## CR-100 No stale PLC writes (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- Only the newest value of a register is written; an ended order's Mission_Feedback older than 30 s is cancelled. No migration.
+
 ## CR-098 Early Mission_Feedback, AMRs numbered by WCS (2026-12-01) – MERGED INTO MAIN (18117fa, merge 1d3abf6) AND APPLIED LOCALLY 2026-12-01
 
 - The AMR of an executing task is asked from the RCS and written at once; numbers 1-3 are given and kept by WCS, 10 for an error or a fourth AMR. No migration.

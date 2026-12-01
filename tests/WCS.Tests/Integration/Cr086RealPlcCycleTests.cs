@@ -191,6 +191,80 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal("T-REAL", Assert.Single(listed).ProcessCode);
     }
 
+    // ------------------------------------------------------------------ CR-101 / CR-100
+    private Task<IReadOnlyList<PendingPlcRequest>> Pending(Site s) => s.With(sp => sp.GetRequiredService<RcsPlanService>().PendingRequestsAsync());
+    private static Task<int> Orders(Site s) => s.H.Db(db => db.TransportOrders.CountAsync());
+    private static async Task<string> Note(Site s) => (await s.H.Db(db => db.PlcSignalMemory.AsNoTracking().SingleAsync(x => x.Station == "E1" && x.Signal == Request))).Note ?? "";
+    private static async Task Raise(Site s, int afterSeconds) { await s.Plc("E1", Request, 0); s.H.Clock.Advance(TimeSpan.FromSeconds(afterSeconds)); await s.Plc("E1", Request, 1); await s.Kit.TickAsync(); }
+
+    [Fact]
+    public async Task A_station_with_an_unfinished_order_gets_no_second_one_and_a_bouncing_signal_is_not_counted()
+    {
+        await using var s = await SiteAsync();
+        await Switch(s, "E2", false); await Switch(s, "P1", false);                                   // no destination: the order waits, nothing is on the way
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        Assert.Equal(1, await Orders(s));
+        await Raise(s, 3);
+        Assert.StartsWith("REQUEST_BOUNCE", await Note(s));
+        await Raise(s, 10);
+        Assert.StartsWith("STATION_REQUEST_OPEN", await Note(s));
+        Assert.Equal(1, await Orders(s));
+        Assert.Empty(await Pending(s));
+        // the order ends: the dropped request is not created by itself
+        var order = (await s.Order())!;
+        await s.With(async sp => { await sp.GetRequiredService<IRouteEngine>().CancelAsync(order.Id, "test", "root"); return 0; });
+        s.H.Clock.Advance(TimeSpan.FromSeconds(30)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(1, await Orders(s));
+        await Raise(s, 10);                                                                          // a new activation after a cancelled order creates one
+        Assert.Equal(2, await Orders(s));
+    }
+
+    [Fact]
+    public async Task A_held_request_of_a_cancelled_order_waits_for_an_Admin_who_creates_it_again_or_refuses()
+    {
+        await using var s = await SiteAsync();
+        await Switch(s, "E2", false); await Switch(s, "P1", false);                                   // no destination: the order waits, nothing is on the way
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        Task Cancel(Guid id) => s.With(async sp => { await sp.GetRequiredService<IRouteEngine>().CancelAsync(id, "test", "root"); return 0; });
+        await Cancel((await s.Order())!.Id);
+        s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(1, await Orders(s));
+        Assert.Equal("E1", Assert.Single(await Pending(s)).Station);
+        await s.With<int>(async sp => { await sp.GetRequiredService<RcsPlanService>().AcceptRequestAgainAsync(Admin, "E1"); return 0; });
+        await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(2, await Orders(s)); Assert.Empty(await Pending(s));
+        await Cancel((await s.Order())!.Id);
+        Assert.Single(await Pending(s));
+        await s.With<int>(async sp => { await sp.GetRequiredService<RcsPlanService>().DismissRequestAsync(Admin, "E1"); return 0; });
+        s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Empty(await Pending(s)); Assert.Equal(2, await Orders(s));
+        await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => s.With<int>(async sp => { await sp.GetRequiredService<RcsPlanService>().DismissRequestAsync(Admin, "E1"); return 0; }));
+    }
+
+    [Fact]
+    public async Task Only_the_newest_value_of_a_register_is_written_and_an_old_feedback_of_an_ended_order_is_not()
+    {
+        await using var s = await SiteAsync();
+        var (order, _) = await RequestedAsync(s);
+        await s.Cycle();
+        await s.H.Db(async db =>
+        {
+            var now = s.H.Clock.UtcNow;
+            db.PlcWriteRecords.RemoveRange(db.PlcWriteRecords);
+            db.PlcWriteRecords.Add(new PlcWriteRecord("E2", Ask, 4, order.Id, false, now.AddSeconds(-5)));
+            db.PlcWriteRecords.Add(new PlcWriteRecord("E2", Left, 6, order.Id, false, now.AddSeconds(-4)));
+            await db.SaveChangesAsync(); return 0;
+        });
+        await s.Cycle(); await s.Cycle();
+        var writes = await s.Writes();
+        Assert.Equal(PlcWriteState.Cancelled, writes.Single(w => w.Value == 4).State);              // the same register: the newer one replaces it
+        Assert.Equal(PlcWriteState.Sent, writes.Single(w => w.Value == 6).State);
+        await s.H.Db(async db => await db.Database.ExecuteSqlRawAsync("UPDATE transport_orders SET \"State\" = 'Cancelled'"));
+        await s.H.Db(async db => { db.PlcWriteRecords.RemoveRange(db.PlcWriteRecords); db.PlcWriteRecords.Add(new PlcWriteRecord("E2", Feedback, 3, order.Id, false, s.H.Clock.UtcNow.AddSeconds(-60))); await db.SaveChangesAsync(); return 0; });
+        await s.Cycle();
+        Assert.Equal(PlcWriteState.Cancelled, (await s.Writes()).Single(w => w.Station == "E2" && w.Value == 3).State);
+    }
+
     // ------------------------------------------------------------------ CR-098: the AMR number is written as soon as the RCS gives the task to an AMR
     [Fact]
     public async Task Mission_Feedback_follows_the_AMR_of_an_executing_task_and_the_AMRs_are_numbered_by_WCS()
