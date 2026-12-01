@@ -48,15 +48,16 @@ public class Cr046IoMapCatalogTests(DatabaseFixture fixture)
         Assert.Equal(["AGV_TranferCompleted"], Product.Template.Single(t => t.SignalName == "AGV_RequestTranfer").SharedRegisterWith);
         Assert.Equal("3: Hoàn thànhPick, 6: Hoàn thành Drop", Product.Template.Single(t => t.SignalName == "AGV_TranferCompleted").Values);
         Assert.Equal(4, Product.PlcSignals.Count(s => s is { SignalName: "HeartBit", Address: "M9200" }));
-        Assert.All(Signals.Append("HeartBit"), s => Assert.True(UnconfirmedSignals.Contains(s)));
+        Assert.All(new[] { "PLC_MissionRequest", "PLC_ReaddyTranfer", "PLC_MissionCompleted", "HeartBit" }, s => Assert.True(UnconfirmedSignals.Contains(s)));
+        Assert.All(new[] { "AGV_RequestTranfer", "AGV_TranferCompleted", "Mission_Feedback" }, s => Assert.False(UnconfirmedSignals.Contains(s)));   // CR-086
     }
 
     [Fact]
-    public void No_address_approval_or_declaration_lets_a_signal_of_the_IO_map_reach_a_real_PLC()
+    public void An_unconfirmed_signal_of_the_IO_map_never_reaches_a_real_PLC()
     {
         var o = new PlcRuntimeOptions { Mode = PlcRuntimeMode.RealReadWrite, AllowLiveConnection = true };
         o.Write.Enabled = true;
-        foreach (var name in new[] { "AGV_RequestTranfer", "AGV_TranferCompleted", "Mission_Feedback" })
+        foreach (var name in new[] { "HeartBit", "PLC_ReaddyTranfer" })
         {
             o.Write.AllowListText = $"PLC-01|A1|{name}|D1700";   // declared, approved, outside the reserved registers
             var p = new IoPointRef(Guid.NewGuid(), "PLC-01", "A1", name, PlcSignalDirection.SoftwareToPlc, PlcDataType.Int, "D1700", null, null, true, "Command", true);
@@ -117,7 +118,7 @@ public class Cr046IoMapCatalogTests(DatabaseFixture fixture)
             Assert.Equal("WorkbookDefault", S(p, "addressOrigin"));
             Assert.Equal("CONFIGURED", S(p, "configStatus"));                                // readable, not approved
             Assert.True(p.GetProperty("pollable").GetBoolean());                             // the two signals of one register included
-            Assert.False(p.GetProperty("confirmed").GetBoolean());
+            Assert.Equal(S(p, "signalName") is "AGV_RequestTranfer" or "AGV_TranferCompleted" or "Mission_Feedback", p.GetProperty("confirmed").GetBoolean());   // CR-086
             Assert.True(p.GetProperty("inIoMap").GetBoolean());
             Assert.NotEqual(true, p.GetProperty("writeAllowed").GetBoolean());
         });
@@ -131,7 +132,8 @@ public class Cr046IoMapCatalogTests(DatabaseFixture fixture)
 
         // approving a write stays refused, default address or not
         var id = S(x4, "id");
-        var approve = await admin.SendJsonAsync(HttpMethod.Put, $"/api/plc/points/{id}/write-allowed", new { allowed = true });
+        var input = S(points.Single(p => S(p, "stationId") == "X4" && S(p, "signalName") == "PLC_MissionRequest"), "id");
+        var approve = await admin.SendJsonAsync(HttpMethod.Put, $"/api/plc/points/{input}/write-allowed", new { allowed = true });
         Assert.Contains("WRITE_SIGNAL_NOT_CONFIRMED", approve.Raw);
         // another signal cannot take the register the IO map gives to this pair
         var other = S(points.Single(p => S(p, "stationId") == "X4" && S(p, "signalName") == "Mission_Feedback"), "id");

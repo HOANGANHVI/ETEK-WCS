@@ -28,7 +28,7 @@ public class Cr083PlcDrivenContinueTests(DatabaseFixture fixture)
     private static readonly ActorInfo Admin = new(Guid.NewGuid(), "root", UserRole.Admin);
     private static readonly RcsPlanDefinition Plan = new("TESTTRIP",
         new("E1", "00", "applyToAgv", "E1_1", "2", "release", "E1_1"),
-        new("E2", "00", "applyFromAgv", "E2_1", "4", "release", "E2_1"));
+        new("E2", "00", "applyFromAgv", "E2_1", "4", "release", "E2_1"), SkipReceiveRequest: true);
 
     private sealed record Site(RoutingKit Kit, MockRcsServer Rcs) : IAsyncDisposable
     {

@@ -414,6 +414,37 @@ internal sealed class ProcessRcsPlanConfiguration : IEntityTypeConfiguration<WCS
     }
 }
 
+internal sealed class PlcSignalMemoryConfiguration : IEntityTypeConfiguration<WCS.Domain.Routing.PlcSignalMemory>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Routing.PlcSignalMemory> b)
+    {
+        b.ToTable("plc_signal_memory");
+        b.HasKey(x => new { x.Station, x.Signal });
+        b.Property(x => x.Station).HasMaxLength(20);
+        b.Property(x => x.Signal).HasMaxLength(60);
+        b.Property(x => x.Note).HasMaxLength(500);
+        b.Property(x => x.Version).IsRowVersion();
+    }
+}
+
+internal sealed class PlcWriteRecordConfiguration : IEntityTypeConfiguration<WCS.Domain.Routing.PlcWriteRecord>
+{
+    public void Configure(EntityTypeBuilder<WCS.Domain.Routing.PlcWriteRecord> b)
+    {
+        b.ToTable("plc_write_records");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Station).HasMaxLength(20);
+        b.Property(x => x.Signal).HasMaxLength(60);
+        b.Property(x => x.State).HasConversion<string>().HasMaxLength(12);
+        b.Property(x => x.Detail).HasMaxLength(500);
+        b.Property(x => x.Version).IsRowVersion();
+        b.HasIndex(x => x.State);
+        b.HasIndex(x => new { x.Station, x.Signal, x.CreatedAt });
+        b.HasIndex(x => x.OrderId);
+    }
+}
+
 internal sealed class LegTriggerStateConfiguration : IEntityTypeConfiguration<WCS.Domain.Routing.LegTriggerState>
 {
     public void Configure(EntityTypeBuilder<WCS.Domain.Routing.LegTriggerState> b)

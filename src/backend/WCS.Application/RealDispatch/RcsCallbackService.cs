@@ -105,8 +105,10 @@ public sealed class RcsCallbackService(IOptions<RealDispatchOptions> options, IT
 
         var method = cb.Method!.Trim();
         // CR-083: the callbacks of a process with an RCS plan move its steps (by method AND position, as configured)
-        if (c.Owner == RcsSessionOwner.Leg && await plans.OnCallbackAsync(c.OwnerId, method, cb.PositionCode?.Trim(), ct) is { } planned)
-            return planned.Applied ? (RcsCallbackStatus.Applied, RcsCallbackState.Applied, planned.Message) : (RcsCallbackStatus.Ignored, RcsCallbackState.Ignored, planned.Message);
+        if (c.Owner == RcsSessionOwner.Leg && await plans.OnCallbackAsync(c.OwnerId, method, cb.PositionCode?.Trim(), cb.RobotCode, ct) is { } planned)
+            return planned.Applied ? (RcsCallbackStatus.Applied, RcsCallbackState.Applied, planned.Message)
+                : planned.Defer ? (RcsCallbackStatus.Deferred, RcsCallbackState.Received, planned.Message)   // CR-086: looked at again by the integration pass
+                : (RcsCallbackStatus.Ignored, RcsCallbackState.Ignored, planned.Message);
         if (!IsKnownMethod(method))
         {
             await integration.NoteCallbackAsync(c, method, cb.PositionCode, ct);

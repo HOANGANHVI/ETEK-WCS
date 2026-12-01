@@ -152,11 +152,18 @@ public class Cr048DefaultAddressTests(DatabaseFixture fixture)
         var points = await PointsAsync(admin);
         var p = points["A1/Mission_Feedback"];
         Assert.Equal("NOT_APPROVED", Str(p, "writeApproval"));
-        Assert.Contains("WRITE_SIGNAL_NOT_CONFIRMED", (await admin.SendJsonAsync(HttpMethod.Put, $"/api/plc/points/{Id(p)}/write-allowed", new { allowed = true })).Raw);
+        // CR-086: the signal may be approved, but an approval alone permits nothing: the register is reserved and not declared
+        var input = points["A1/PLC_MissionRequest"];
+        Assert.Contains("WRITE_SIGNAL_NOT_CONFIRMED", (await admin.SendJsonAsync(HttpMethod.Put, $"/api/plc/points/{Id(input)}/write-allowed", new { allowed = true })).Raw);
         var o = new PlcRuntimeOptions { Mode = PlcRuntimeMode.RealReadWrite, AllowLiveConnection = true };
         o.Write.Enabled = true;
         o.Write.AllowListText = "PLC-01|A1|Mission_Feedback|D1601";
+        o.Write.ReservedAddresses.Add("D1600-D1601");
         var point = new IoPointRef(Guid.Parse(Id(p)), "PLC-01", "A1", "Mission_Feedback", PlcSignalDirection.SoftwareToPlc, PlcDataType.Int, "D1601", null, null, true, "Command", true);
-        Assert.Equal("WRITE_SIGNAL_NOT_CONFIRMED", WritePolicy.Evaluate(o, point).Code);
+        Assert.Equal("WRITE_ADDRESS_RESERVED", WritePolicy.Evaluate(o, point).Code);
+        o.Write.ReleasedAddressesText = "D1610-D1611";
+        Assert.Equal("WRITE_ADDRESS_RESERVED", WritePolicy.Evaluate(o, point).Code);   // another entry was released
+        o.Write.ReleasedAddressesText = "D1600-D1601";
+        Assert.True(WritePolicy.Evaluate(o, point).Allowed);                            // CR-086: released, declared, approved, read-write
     }
 }

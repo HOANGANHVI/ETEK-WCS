@@ -67,6 +67,22 @@ public sealed class PlcSimulationService(IUnitOfWork uow, IRoutingRepository rou
         return Status();
     }
 
+    /// <summary>CR-086: switching the simulation on changes the source of the PLC values, so it is refused while a planned Real order runs on the physical PLC.</summary>
+    public async Task<SimulationStatusDto> ActivateAsync(string user, bool confirmed, bool confirmRealAmr, CancellationToken ct = default)
+    {
+        if (!state.Active)
+        {
+            var running = await uow.ExecuteAsync(async t =>
+            {
+                foreach (var s in await planRepo.OpenStatesAsync(t))
+                    if (await routing.GetOrderAsync(s.OrderId, t) is { IsTerminal: false } o) return o.RequestKey;
+                return null;
+            }, ct);
+            if (running is not null) throw AppException.Conflict("SIMULATION_PLAN_ORDER_RUNNING", $"Order {running} runs on the physical PLC: finish or cancel it before the simulation is switched on.");
+        }
+        return Activate(user, confirmed, confirmRealAmr);
+    }
+
     public SimulationStatusDto Deactivate() { state.Set(false, null, clock.UtcNow); inputs.Clear(); return Status(); }
 
     /// <summary>CR-083: the source of the PLC values of a planned Real leg is not changed while it runs.</summary>

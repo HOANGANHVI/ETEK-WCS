@@ -58,5 +58,10 @@ public class LegTriggerState
     public void Complete(DateTimeOffset now) { Stage = LegTriggerStage.Completed; CompletedAt = now; UpdatedAt = now; Note = null; }
     public void Fail(string note, DateTimeOffset now) { Stage = LegTriggerStage.Failed; Note = note; UpdatedAt = now; }
     /// <summary>An Admin lets a failed step wait for the PLC again (after checking the station).</summary>
-    public void Retry(string note, DateTimeOffset now) { Stage = LegTriggerStage.AwaitCompletion; Note = note; UpdatedAt = now; }
+    public void Retry(string note, DateTimeOffset now)
+    {   // CR-086: back to the step that failed: waiting for the permission (nothing was released) or for the completion
+        if (PermittedAt is null) { Stage = LegTriggerStage.AwaitPermission; ArrivedAt = now; }
+        else Stage = LegTriggerStage.AwaitCompletion;
+        Note = note; UpdatedAt = now;
+    }
 }

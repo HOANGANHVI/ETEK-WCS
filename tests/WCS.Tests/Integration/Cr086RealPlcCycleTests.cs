@@ -1,0 +1,242 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using WCS.Application.Abstractions;
+using WCS.Application.Auth;
+using WCS.Application.Config;
+using WCS.Application.Plc;
+using WCS.Application.RcsIntegration;
+using WCS.Application.RealDispatch;
+using WCS.Application.Routing;
+using WCS.Domain.Common;
+using WCS.Domain.Locations;
+using WCS.Domain.Plc;
+using WCS.Domain.Rcs;
+using WCS.Domain.Routing;
+using WCS.Domain.Users;
+using WCS.Tests.Support;
+using static WCS.Tests.Support.RoutingKit;
+
+namespace WCS.Tests.Integration;
+
+/// <summary>
+/// CR-086 – the cycle with the PHYSICAL PLC path: the PLC runtime reads and writes registers (here the in-memory PLC of the test, standing for the device), the RCS API is a MOCK and the callbacks are played by
+/// the test. It proves what WCS reads, writes and sends, and when; it proves NOTHING about a real PLC, RCS or AMR. Addresses, positions, methods and numbers are TEST data.
+/// </summary>
+[Collection("Database")]
+public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
+{
+    private const string Request = "PLC_MissionRequest", Ready = "PLC_ReaddyTranfer", Done = "PLC_MissionCompleted",
+        Ask = "AGV_RequestTranfer", Left = "AGV_TranferCompleted", Feedback = "Mission_Feedback";
+    private static readonly ActorInfo Admin = new(Guid.NewGuid(), "root", UserRole.Admin);
+
+    private static RcsPlanDefinition Plan(string mode) => new("TESTTRIP",
+        new("", "", "applyToAgv", "", "2", "release", ""), new("", "", "applyFromAgv", "", "4", "release", ""),
+        Locations: new() { ["E1"] = new("E1", "00", "E1_1"), ["E2"] = new("E2", "00", "E2_1"), ["P1"] = new("P1", "00", "P1_1") },
+        RealPlc: mode, AmrNumbers: new() { ["77"] = 2 });
+
+    private sealed record Site(RoutingKit Kit, MockRcsServer Rcs) : IAsyncDisposable
+    {
+        public Harness H => Kit.H;
+        public Task<T> With<T>(Func<IServiceProvider, Task<T>> f) => Kit.With(f);
+        private IPlcRuntime Runtime => H.Services.GetRequiredService<IPlcRuntime>();
+        private int _callbacks;
+
+        /// <summary>The PLC changes a value; wait until the PLC worker has read it, then run one pass of the cycle.</summary>
+        public async Task Plc(string station, string signal, int value)
+        {
+            H.Services.GetRequiredService<ISimulatorControl>().SetValue("PLC-T6", station, signal, PointValue.OfInt(value));
+            for (var i = 0; i < 100; i++)
+            {
+                if (Runtime.Handler(station)?.Read(signal) is { Value: { } v } && Convert.ToInt32(v.Value) == value) { await Cycle(); return; }
+                await Task.Delay(50);
+            }
+            Assert.Fail($"{station}/{signal} = {value} was not read");
+        }
+        public Task Cycle() => With<int>(async sp => { await sp.GetRequiredService<RealPlcCycle>().RunOnceAsync(); return 0; });
+        public async Task<int> Register(string station, string signal) => Convert.ToInt32((await Runtime.ReadNowAsync("PLC-T6", station, signal)).Value?.Value ?? -1);
+        public Task<RcsCallbackResult> Callback(string task, string method, string position) => With(sp => sp.GetRequiredService<RcsCallbackService>()
+            .HandleAsync($$"""{"reqCode":"cb{{++_callbacks}}","method":"{{method}}","robotCode":"77","taskCode":"{{task}}","currentPositionCode":"{{position}}"}"""));
+        public Task<TransportOrder?> Order() => H.Db(async db => await db.TransportOrders.AsNoTracking().OrderByDescending(o => o.CreatedAt).FirstOrDefaultAsync() is { } o ? await Kit.OrderAsync(o.Id) : null);
+        public Task<List<PlcWriteRecord>> Writes() => H.Db(db => db.PlcWriteRecords.AsNoTracking().OrderBy(w => w.CreatedAt).ToListAsync());
+        public async ValueTask DisposeAsync() { await Runtime.StopAsync(); await Kit.DisposeAsync(); await Rcs.DisposeAsync(); }
+    }
+
+    private async Task<Site> SiteAsync(string mode = RealPlcModes.Live)
+    {
+        var rcs = await MockRcsServer.StartAsync();
+        var kit = await RoutingKit.CreateAsync(fixture, more: services => services.AddSingleton(WCS.Infrastructure.Plc.PlcCatalog.LoadEmbedded()),   // the product IO map, not the legacy test catalog
+            extraConfig: new Dictionary<string, string?> { ["RouteEngine:RequireReceiveRequest"] = "true" });   // CR-079, as in operation
+        var site = new Site(kit, rcs);
+        await kit.H.Db(async db =>
+        {
+            var now = kit.H.Clock.UtcNow;
+            foreach (var code in new[] { "E1", "E2" }) db.Locations.Add(new Location(code, code, LocationType.Station, 1, AllowedRackKind.Any, true, now));
+            if (!await db.Locations.AnyAsync(x => x.Code == "P1")) db.Locations.Add(new Location("P1", "P1", LocationType.Buffer, 1, AllowedRackKind.Any, false, now));
+            var c = new PlcConnection("PLC-T6", "PLC-T6", "10.0.0.1", now);
+            c.Update("PLC-T6", "10.0.0.1", null, null, null, null, null, null, null, null, 100, true, "test", now);
+            db.PlcConnections.Add(c);
+            await db.SaveChangesAsync();
+            var n = 0;
+            foreach (var code in new[] { "E1", "E2" }) { var st = new PlcStation(code, "PLC-T6", ++n, now); st.Update(code, true, now); db.PlcStations.Add(st); }
+            await db.SaveChangesAsync();
+            var seq = 0;
+            foreach (var (code, block) in new[] { ("E1", 0), ("E2", 1) })
+                foreach (var (name, direction, address) in new[]
+                {
+                    (Request, PlcSignalDirection.PlcToSoftware, 1500), (Ready, PlcSignalDirection.PlcToSoftware, 1501), (Done, PlcSignalDirection.PlcToSoftware, 1502),
+                    (Ask, PlcSignalDirection.SoftwareToPlc, 1600), (Left, PlcSignalDirection.SoftwareToPlc, 1600), (Feedback, PlcSignalDirection.SoftwareToPlc, 1601),
+                })
+                {
+                    var p = new StationIoPoint("PLC-T6", code, ++seq, "Handshake", name, direction, PlcDataType.Int, $"D{address}", "test", now);
+                    if (name is Ask or Left) p.ShareRegisterWith(name == Ask ? Left : Ask);
+                    p.ConfigureAddress($"D{address + block * 10}", null, null, now); p.Approve("engineer", now); db.StationIoPoints.Add(p);
+                }
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var (_, version) = await kit.CreateProcessAsync("T-REAL", RequestType.PickupRequest, RackKind.Full, ["E1"],
+            new("s1", [Move("s1", 1, "Pickup", "Request", "Candidates", "done", [Dest(1, "E2"), Dest(2, "P1")]), Done()]));
+        await kit.PublishAsync(version);
+        await kit.H.StockAsync("E1", RackKind.Full, 1);
+        await site.With<int>(async sp => { await sp.GetRequiredService<ConnectionConfigService>().UpdateRcsAsync(
+            new UpdateRcsCommand(true, new RcsSettings("MockRCS", "127.0.0.1", rcs.Port, "http://127.0.0.1", ConnectionOptions.AuthNone, null, 1500), null, false, null, false, "test")); return 0; });
+        await site.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-REAL", true, Plan(mode)));
+        kit.H.Services.GetRequiredService<IExecutionModeProvider>().Update(new ExecutionModeSnapshot(ExecutionMode.Real, true, false, null, kit.H.Clock.UtcNow, "t"));
+        await kit.H.Services.GetRequiredService<IPlcRuntime>().StartAsync();
+        foreach (var station in new[] { "E1", "E2" }) foreach (var signal in new[] { Request, Ready, Done }) await site.Plc(station, signal, 0);
+        return site;
+    }
+
+    /// <summary>The station E2 asks for a rack (optional), E1 asks to have its rack taken away; the task is created on the RCS.</summary>
+    private static async Task<(TransportOrder Order, string Task)> RequestedAsync(Site s, bool receive = true)
+    {
+        if (receive) await s.Plc("E2", Request, 2);
+        await s.Plc("E1", Request, 1);
+        await s.Kit.TickAsync();
+        var order = (await s.Order())!;
+        var leg = order.Legs.SingleOrDefault();
+        Assert.True(leg?.AgvTaskCode is not null, $"{order.State} {order.StateReason} {leg?.StateReason}");
+        return (order, leg!.AgvRequestCode);
+    }
+
+    [Fact]
+    public async Task The_whole_cycle_reads_the_PLC_writes_the_AGV_registers_and_sends_each_continueTask_only_after_the_permission()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        Assert.StartsWith(PlcSignalHandshake.RealRequestKeyPrefix, order.RequestKey);
+        Assert.Equal("E2", order.Legs.Single().DestinationLocationCode);
+        await s.Cycle(); await s.Cycle();
+        Assert.Equal(1, s.Rcs.Count("genAgvSchedulingTask"));                                   // a held request value makes one order
+        Assert.Equal(0, await s.Register("E1", Feedback));                                       // no AMR yet
+
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        Assert.Equal(1, await s.Register("E1", Ask));
+        Assert.Equal(0, s.Rcs.Count("continueTask"));
+        await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+        Assert.Equal("2", s.Rcs.Bodies("continueTask")[0].RootElement.GetProperty("taskSeq").GetString());
+        await s.Callback(task, "release", "E1_1"); await s.Cycle();
+        Assert.Equal(3, await s.Register("E1", Left));
+        await s.Plc("E1", Done, 2);
+        Assert.NotNull((await s.Order())!.Legs.Single().PickConfirmedAt);
+
+        await s.Callback(task, "ApplyFromAgv", "E2_1"); await s.Cycle();
+        Assert.Equal(4, await s.Register("E2", Ask));
+        await s.Plc("E2", Ready, 2);
+        Assert.Equal(2, s.Rcs.Count("continueTask"));
+        await s.Callback(task, "release", "E2_1"); await s.Cycle();
+        Assert.Equal(6, await s.Register("E2", Left));
+        await s.Plc("E2", Done, 2);
+        var done = (await s.Order())!;
+        Assert.Equal(OrderState.Completed, done.State);
+        Assert.All(await s.Writes(), w => Assert.Equal(PlcWriteState.Sent, w.State));
+        Assert.DoesNotContain(await s.Writes(), w => w.Value == 0 && w.Signal != Feedback);       // WCS never clears a register: the PLC does
+
+        s.Rcs.TaskOf(task)!.Status = "9";                                                         // the RCS ends its task: the session closes by itself
+        for (var i = 0; i < 4; i++) { s.H.Clock.Advance(TimeSpan.FromMinutes(1)); await s.H.TickAsync(); }
+        Assert.Equal(RcsSessionState.Closed, (await s.H.Db(db => db.RcsTaskSessions.AsNoTracking().SingleAsync())).State);
+    }
+
+    [Fact]
+    public async Task A_value_that_was_there_before_the_step_began_is_not_accepted()
+    {
+        await using var s = await SiteAsync();
+        var (_, task) = await RequestedAsync(s);
+        await s.Plc("E1", Ready, 1);                                                              // left over / too early
+        s.H.Clock.Advance(TimeSpan.FromSeconds(5));
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle(); await s.Cycle();
+        Assert.Equal(0, s.Rcs.Count("continueTask"));
+        await s.Plc("E1", Ready, 0);
+        await s.Plc("E1", Ready, 1);                                                              // a new permission
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+    }
+
+    [Fact]
+    public async Task Without_a_receive_request_the_rack_goes_to_the_buffer_which_needs_no_PLC()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s, receive: false);
+        Assert.Equal("P1", order.Legs.Single().DestinationLocationCode);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle(); await s.Plc("E1", Done, 2);
+        await s.Callback(task, "applyFromAgv", "P1_1");                                            // free in the WCS inventory: go on at once
+        Assert.Equal(2, s.Rcs.Count("continueTask"));
+        await s.Callback(task, "release", "P1_1");
+        Assert.Equal(OrderState.Completed, (await s.Order())!.State);
+        Assert.DoesNotContain(await s.Writes(), w => w.Station == "P1");
+        var fed = await s.Register("E1", Feedback); var o = (await s.Order())!;
+        Assert.True(fed == 2, $"feedback {fed}; robot {o.Legs.Single().RobotCode}; writes {string.Join(" ", (await s.Writes()).Select(w => $"{w.Station}/{w.Signal}={w.Value}:{w.State}:{w.Detail}"))}");   // robot 77 is AMR 2
+    }
+
+    [Fact]
+    public async Task A_callback_that_comes_before_its_step_waits_and_is_applied_later()
+    {
+        await using var s = await SiteAsync();
+        var (_, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1");
+        Assert.Equal(RcsCallbackStatus.Deferred, (await s.Callback(task, "release", "E1_1")).Status);   // the AMR cannot have left: nothing was released
+        await s.Plc("E1", Ready, 1);
+        for (var i = 0; i < 3; i++) { s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.H.TickAsync(); }
+        await s.Cycle();
+        Assert.Equal(3, await s.Register("E1", Left));
+    }
+
+    [Fact]
+    public async Task Shadow_reads_the_PLC_but_writes_nothing_and_sends_no_continueTask()
+    {
+        await using var s = await SiteAsync(RealPlcModes.Shadow);
+        var (_, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        await s.Plc("E1", Ready, 1);
+        Assert.Equal(0, s.Rcs.Count("continueTask"));
+        var writes = await s.Writes();
+        Assert.Contains(writes, w => w.Signal == Ask && w.Value == 1);
+        Assert.All(writes, w => Assert.Equal(PlcWriteState.Shadow, w.State));
+        Assert.Equal(0, await s.Register("E1", Ask));
+    }
+
+    [Fact]
+    public async Task A_PLC_error_stops_the_step_and_an_Admin_lets_it_wait_again()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 10);
+        var leg = order.Legs.Single().Id;
+        Assert.Equal("Failed", (await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().ViewAsync(leg)))!.Phases[0].Stage);
+        Assert.Equal(0, s.Rcs.Count("continueTask"));
+        s.H.Clock.Advance(TimeSpan.FromSeconds(5));
+        await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().ManualAsync(Admin, leg, LegPhase.Pick, "retry", "station checked"));
+        await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+    }
+
+    [Fact]
+    public async Task With_the_physical_PLC_off_a_planned_process_is_not_started_by_it()
+    {
+        await using var s = await SiteAsync(RealPlcModes.Off);
+        await s.Plc("E1", Request, 1);
+        Assert.Null(await s.Order());
+        Assert.Empty(await s.Writes());
+    }
+}

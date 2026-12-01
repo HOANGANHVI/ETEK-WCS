@@ -213,6 +213,8 @@ public sealed class PlcWriteOptions
     public string? AllowListText { get; set; }
     /// <summary>CR-044 (OW-2): registers no real write may reach, even when declared ("D1600" or "D1600-D1601"). Set in appsettings.json.</summary>
     public List<string> ReservedAddresses { get; set; } = [];
+    /// <summary>CR-086: reserved entries the deployment releases, written exactly as in the reserved list, separated by "," or ";" (for example "D1600-D1601,D1610-D1611"). Empty by default.</summary>
+    public string? ReleasedAddressesText { get; set; }
 }
 
 public sealed class PlcIntegrationOptions

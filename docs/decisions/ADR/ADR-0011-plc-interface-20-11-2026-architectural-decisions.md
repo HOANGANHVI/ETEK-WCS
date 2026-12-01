@@ -69,3 +69,5 @@ Register addresses; level vs pulse of every signal and reset ownership; value me
 ## Not done by this ADR
 
 No code, migration, database, Docker, `.env`, PLC IP or address, and no change to any source workbook.
+
+> **CR-086 (chủ dự án, 2026-11-30) thay phần "Mission_Feedback không mặc định là định danh AGV" của D-2 cho quy trình có kế hoạch RCS:** `0` chưa có AGV nhận, `1`–`3` AGV theo bảng khai báo (mã AMR của RCS → số), `10` lỗi. RCS vẫn là bên chọn AMR; WCS không gửi mã AMR khi vận hành.

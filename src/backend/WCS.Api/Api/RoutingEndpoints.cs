@@ -123,8 +123,8 @@ public static class RoutingEndpoints
         // ================================================================ CR-035 / CR-040 Admin manual PLC simulation (PLC → WCS signals only; it never answers for the RCS)
         var sim = api.MapGroup("/plc-simulation").WithTags("PlcSimulation").RequireAuthorization(admin);
         sim.MapGet("status", (HttpContext c, PlcSimulationService s) => ApiResults.Ok(c, s.Status()));
-        sim.MapPost("activate", async (HttpContext c, SimActivateRequest r, PlcSimulationService s) =>
-            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_ACTIVATE", "PlcSimulation", null, null, () => Task.FromResult(s.Activate(c.Actor().Username, r.Confirmed, r.ConfirmRealAmr)), x => new { x.Active, x.RealAmrConfirmed })));
+        sim.MapPost("activate", async (HttpContext c, SimActivateRequest r, PlcSimulationService s, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, "PLC_SIM_ACTIVATE", "PlcSimulation", null, null, () => s.ActivateAsync(c.Actor().Username, r.Confirmed, r.ConfirmRealAmr, ct), x => new { x.Active, x.RealAmrConfirmed })));
         sim.MapGet("stations", async (HttpContext c, PlcSimulationService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListStationsAsync(ct)));
         sim.MapGet("monitor", async (HttpContext c, PlcSimulationService s, CancellationToken ct) => ApiResults.Ok(c, await s.MonitorAsync(ct)));   // CR-077
         sim.MapPut("stations/{stationId}/signals/{signal}", async (HttpContext c, string stationId, string signal, SimSignalRequest r, PlcSimulationService s, CancellationToken ct) =>

@@ -36,4 +36,17 @@ internal sealed class RcsPlanRepository(WcsDbContext db) : IRcsPlanRepository
                select s).ToListAsync(ct);
 
     public void Add(LegTriggerState state) => db.LegTriggerStates.Add(state);
+
+    public async Task<PlcSignalMemory?> GetSignalAsync(string station, string signal, CancellationToken ct = default) =>
+        db.PlcSignalMemory.Local.FirstOrDefault(x => x.Station == station && x.Signal == signal) ?? await db.PlcSignalMemory.FirstOrDefaultAsync(x => x.Station == station && x.Signal == signal, ct);
+    public void Add(PlcSignalMemory memory) => db.PlcSignalMemory.Add(memory);
+    public void Add(PlcWriteRecord write) => db.PlcWriteRecords.Add(write);
+    public async Task<IReadOnlyList<PlcWriteRecord>> OpenWritesAsync(CancellationToken ct = default) =>
+        await db.PlcWriteRecords.Where(x => x.State == PlcWriteState.Pending || x.State == PlcWriteState.Failed).OrderBy(x => x.CreatedAt).Take(100).ToListAsync(ct);
+    public async Task<PlcWriteRecord?> GetWriteAsync(Guid id, CancellationToken ct = default) => await db.PlcWriteRecords.FirstOrDefaultAsync(x => x.Id == id, ct);
+    public async Task<PlcWriteRecord?> LastWriteAsync(string station, string signal, Guid orderId, CancellationToken ct = default) =>
+        db.PlcWriteRecords.Local.Where(x => x.Station == station && x.Signal == signal && x.OrderId == orderId).OrderByDescending(x => x.CreatedAt).FirstOrDefault()
+        ?? await db.PlcWriteRecords.Where(x => x.Station == station && x.Signal == signal && x.OrderId == orderId).OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
+    public async Task<IReadOnlyList<PlcWriteRecord>> RecentWritesAsync(int take, CancellationToken ct = default) => await db.PlcWriteRecords.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(take).ToListAsync(ct);
+    public async Task<IReadOnlyList<PlcSignalMemory>> ListSignalsAsync(CancellationToken ct = default) => await db.PlcSignalMemory.AsNoTracking().OrderBy(x => x.Station).ThenBy(x => x.Signal).ToListAsync(ct);
 }
