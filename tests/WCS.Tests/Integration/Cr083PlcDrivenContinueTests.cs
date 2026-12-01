@@ -272,11 +272,13 @@ public class Cr083PlcDrivenContinueTests(DatabaseFixture fixture)
         await using var s = await SiteAsync(savePlan: false);
         Task<RcsPlanView> Save(string code, RcsPlanDefinition p, ActorInfo? who = null) => s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(who ?? Admin, code, true, p));
         Assert.Equal("RCS_DIAG_ADMIN_ONLY", (await Assert.ThrowsAsync<AppException>(() => Save("T-E1E2", Plan, new(Guid.NewGuid(), "op", UserRole.Operator)))).Code);
-        Assert.Equal("RCS_PLAN_INVALID", (await Assert.ThrowsAsync<AppException>(() => Save("T-E1E2", Plan with { TaskTyp = "" }))).Code);
+        Assert.Equal("RCS_PLAN_TASKTYP", (await Assert.ThrowsAsync<AppException>(() => Save("T-E1E2", Plan with { TaskTyp = "" }))).Code);
         Assert.Equal("RCS_PLAN_INVALID", (await Assert.ThrowsAsync<AppException>(() => Save("T-E1E2", Plan with { Drop = Plan.Drop with { TaskSeq = "2" } }))).Code);
         var (_, two) = await s.Kit.CreateProcessAsync("T-TWO", RequestType.PickupRequest, RackKind.Full, ["A1"], new("s1", [Move("s1", 1, "Pickup", "Request", "Candidates", "done", [Dest(1, "B1"), Dest(2, "B2")]), Done()]));
         await s.Kit.PublishAsync(two);
-        Assert.Equal("RCS_PLAN_INVALID", (await Assert.ThrowsAsync<AppException>(() => Save("T-TWO", Plan))).Code);
+        Assert.Equal("RCS_PLAN_POSITIONS_MISSING", (await Assert.ThrowsAsync<AppException>(() => Save("T-TWO", Plan))).Code);
+        await s.Kit.CreateProcessAsync("T-DRAFT", RequestType.PickupRequest, RackKind.Full, ["A2"], new("s1", [Move("s1", 1, "Pickup", "Request", "Candidates", "done", [Dest(1, "B1")]), Done()]));
+        Assert.Equal("RCS_PLAN_NOT_PUBLISHED", (await Assert.ThrowsAsync<AppException>(() => Save("T-DRAFT", Plan))).Code);   // CR-095
         await Save("T-E1E2", Plan);
     }
 }

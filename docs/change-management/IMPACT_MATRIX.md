@@ -118,3 +118,4 @@ For every CR, explicitly mark each area `AFFECTED`, `NOT_AFFECTED`, or `UNKNOWN`
 | Backup volume owner (CR-091) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (compose one-shot service) | compose smoke (root owned volume) |
 | Simpler RCS plan page (CR-093) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (plan page) | NOT_AFFECTED | front end tests, browser check |
 | Callback step by method (CR-094) | NOT_AFFECTED | AFFECTED (which callback moves a planned step) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (callback matching) | NOT_AFFECTED | NOT_AFFECTED | Cr086, Cr083, full suite |
+| Refused plan reason (CR-095) | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (error codes of the plan API) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (plan page) | NOT_AFFECTED | Cr083, front end tests, browser check |
