@@ -310,6 +310,10 @@ public static class Endpoints
             ApiResults.Ok(c, await Audited.RunAsync(c, "CONFIG_LOCATION_CREATE", "Location", r.Code, null,
                 () => s.SaveLocationAsync(new SaveLocationCommand(r.Code, r.Name, r.Type, r.RackCapacity, r.AllowedRackKind, r.Enabled, r.RequiresPlcPermission, r.ProductModelId, r.StationRole), true, ct),
                 res => res), StatusCodes.Status201Created));
+        // CR-097: the quick switch of one location
+        cfg.MapPost("locations/{code}/enabled", async (HttpContext c, string code, LocationEnabledRequest r, OperationalConfigService s, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, r.Enabled ? "CONFIG_LOCATION_ENABLE" : "CONFIG_LOCATION_DISABLE", "Location", code, null,
+                () => s.SetLocationEnabledAsync(code, r.Enabled, ct), res => res)));
         // CR-057: removal of a location nothing depends on ("removal" says beforehand what stops it)
         cfg.MapGet("locations/{code}/removal", async (HttpContext c, string code, OperationalConfigService s, CancellationToken ct) => ApiResults.Ok(c, await s.RemovalAsync(code, ct)));
         cfg.MapDelete("locations/{code}", async (HttpContext c, string code, string? reason, string? confirmCode, OperationalConfigService s, CancellationToken ct) =>

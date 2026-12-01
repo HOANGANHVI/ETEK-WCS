@@ -222,6 +222,8 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
         {
             var real = await modeGate.ModeForNewWorkAsync(t) == Domain.Rcs.ExecutionMode.Real;
             if (engines.EngineFor(station) is StationEngine.Task or StationEngine.Invalid) return (StationEngineCodes.IsTask, $"Station {station} is not assigned to the transport order engine", null);
+            if (await locations.GetByCodeAsync(location, t) is { Enabled: false })   // CR-097: a switched-off station asks for nothing; the request is taken when it is switched on again
+                return ("LOCATION_DISABLED", $"{location} is switched off: its request is not taken", null);
             if (!physical && state.Request(station) is { } open && await routing.GetOrderAsync(open, t) is { IsTerminal: false } running)
                 return ("STATION_REQUEST_OPEN", $"The request {running.RequestKey} of this station is not finished", null);
             if (!physical && state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null) return ("PORT_BUSY", $"Station {station} is serving another task", null);

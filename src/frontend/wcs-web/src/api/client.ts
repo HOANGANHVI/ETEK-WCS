@@ -166,6 +166,7 @@ const realApi = {
   rcsCommonPlan: () => request<RcsPlan | null>('/api/rcs-plans/common'),   // CR-088
   saveRcsCommonPlan: (plan: RcsPlanDefinition) => request<RcsPlan>('/api/rcs-plans/common', { method: 'PUT', body: JSON.stringify({ enabled: false, plan }) }),
   rcsPlanPlc: () => request<PlcPlanLog>('/api/rcs-plans/plc'),   // CR-086
+  acceptPlcRequest: (station: string) => request<{ accepted: boolean }>(`/api/rcs-plans/plc/stations/${encodeURIComponent(station)}/accept`, { method: 'POST' }),   // CR-097
   legPlan: (legId: string) => request<LegPlan | null>(`/api/rcs-plans/legs/${legId}`),
   legPlanManual: (legId: string, phase: string, action: string, reason: string) => request<LegPlan>(`/api/rcs-plans/legs/${legId}/${phase}/${action}`, { method: 'POST', body: JSON.stringify({ reason }) }),
   rcsContinueDecision: (id: string, decision: 'resend' | 'confirm', reason: string) => request<unknown>(`/api/rcs-integration/continue/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ reason }) }),
@@ -369,6 +370,7 @@ const realApi = {
   // CR-057: what stops a location from being deleted, and the deletion itself
   locationRemoval: (code: string) => request<LocationRemoval>(`/api/config/locations/${encodeURIComponent(code)}/removal`),
   deleteLocation: (code: string, reason: string, confirmCode: string) => request<{ code: string }>(`/api/config/locations/${encodeURIComponent(code)}${qs({ reason, confirmCode })}`, { method: 'DELETE' }),
+  setLocationEnabled: (code: string, enabled: boolean) => request<Location>(`/api/config/locations/${encodeURIComponent(code)}/enabled`, { method: 'POST', body: JSON.stringify({ enabled }) }),   // CR-097
   createLocation: (b: SaveLocationBody) => request<Location>('/api/config/locations', { method: 'POST', body: JSON.stringify(b) }),
   saveLocation: (b: SaveLocationBody) => request<Location>(`/api/config/locations/${encodeURIComponent(b.code)}`, { method: 'PUT', body: JSON.stringify(b) }),
 

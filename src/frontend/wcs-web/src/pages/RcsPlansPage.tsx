@@ -133,15 +133,26 @@ function PlcLog() {
   const t = useT()
   const log = useApi(useCallback(() => api.rcsPlanPlc(), []))
   const reload = log.reload
+  // CR-097: an Admin takes the request value of a station as a new one; asked twice, because a task may then be sent
+  const [asking, setAsking] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const accept = async (station: string) => {
+    setAsking(null); setMessage(null)
+    try { await api.acceptPlcRequest(station); setMessage({ ok: true, text: t('rcsPlan.acceptDone', { station }) }); reload() } catch (e) { setMessage({ ok: false, text: describeError(e) }) }
+  }
   useEffect(() => { const timer = window.setInterval(reload, 3000); return () => window.clearInterval(timer) }, [reload])
   const data = log.data
   if (!data || (data.signals.length === 0 && data.writes.length === 0)) return <Panel title={t('rcsPlan.plcLog')}><p className="muted small">{t('rcsPlan.plcLogEmpty')}</p></Panel>
   return (
     <Panel title={t('rcsPlan.plcLog')}>
+      {asking && <div className="notice notice-bad" role="alert" data-accept-confirm>{t('rcsPlan.acceptAsk', { station: asking })}{' '}
+        <Button size="sm" variant="danger" data-accept-yes onClick={() => void accept(asking)}>{t('rcsPlan.acceptYes')}</Button>{' '}<Button size="sm" onClick={() => setAsking(null)}>{t('rcsPlan.close')}</Button></div>}
+      {message && <div className={`notice ${message.ok ? 'notice-ok' : 'notice-bad'}`} role="status">{message.text}</div>}
       <div className="rs-scroll">
         <table className="rs-table" data-table="plc-signals">
-          <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.signal')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.note')}</th></tr></thead>
-          <tbody>{data.signals.map((s) => <tr key={s.station + s.signal}><td>{s.station}</td><td className="mono">{s.signal}</td><td>{s.value}</td><td>{formatDateTime(s.changedAt)}</td><td>{s.note}</td></tr>)}</tbody>
+          <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.signal')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.note')}</th><th /></tr></thead>
+          <tbody>{data.signals.map((s) => <tr key={s.station + s.signal} data-signal={`${s.station}:${s.signal}`}><td>{s.station}</td><td className="mono">{s.signal}</td><td>{s.value}</td><td>{formatDateTime(s.changedAt)}</td><td>{s.note}</td>
+            <td>{s.signal === 'PLC_MissionRequest' && s.value !== 0 && <Button size="sm" data-accept={s.station} onClick={() => { setMessage(null); setAsking(s.station) }}>{t('rcsPlan.accept')}</Button>}</td></tr>)}</tbody>
         </table>
       </div>
       <div className="rs-scroll">

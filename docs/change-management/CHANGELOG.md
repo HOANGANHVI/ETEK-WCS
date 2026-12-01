@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-097 Location switch and taking a request again (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- Switch a point on / off from the inventory page; requests of a switched-off station are held. An Admin can take a standing PLC_MissionRequest as a new one (not while its order runs). No migration.
+
 ## CR-094 Callback step by method name (2026-12-01) – MERGED INTO MAIN (3c46fef, merge 8c618fa) AND APPLIED LOCALLY 2026-12-01
 
 - applyToAgv / applyFromAgv = the AMR waits outside and asks to go in; release = it came out. A different position no longer stops the step, unless it is the other stop of the leg. No migration.
