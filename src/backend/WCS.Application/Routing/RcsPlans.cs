@@ -112,6 +112,28 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
     public async Task<IReadOnlyList<RcsPlanView>> ListAsync(CancellationToken ct = default) =>
         (await repo.ListAsync(ct)).Where(x => x.ProcessCode != RcsPlanDefinition.CommonCode).Select(x => new RcsPlanView(x.ProcessCode, x.Enabled, Read(x), x.UpdatedAt, x.UpdatedBy)).ToList();
 
+    /// <summary>
+    /// CR-097 (project owner): takes the PLC_MissionRequest that stands at a station as a new request - for a value WCS saw before it watched the station, or whose order failed. Only this signal: an old
+    /// PLC_ReaddyTranfer or PLC_MissionCompleted is never taken again (it could let an AMR into a station). Refused while the order that value created is not finished. Nothing is written to the PLC here;
+    /// the next pass of the real cycle applies the ordinary request rules, so a task may be sent to the RCS.
+    /// </summary>
+    public async Task AcceptRequestAgainAsync(ActorInfo actor, string station, CancellationToken ct = default)
+    {
+        if (!actor.IsAdmin) throw AppException.Forbidden("RCS_DIAG_ADMIN_ONLY", "RCS plans are for Administrators only.");
+        var id = (station ?? "").Trim().ToUpperInvariant();
+        var value = await uow.ExecuteAsync(async t =>
+        {
+            var row = await repo.GetSignalAsync(id, PlcSignalNames.MissionRequest, t)
+                      ?? throw AppException.NotFound("PLC_SIGNAL_NOT_SEEN", $"WCS has not read a PLC_MissionRequest of station {id} yet.");
+            if (row.Value == 0) throw AppException.Rejected("PLC_SIGNAL_ZERO", $"PLC_MissionRequest of {id} is 0: there is no request to take.");
+            if (row.OrderId is { } orderId && await routing.GetOrderAsync(orderId, t) is { IsTerminal: false } running)
+                throw AppException.Conflict("PLC_SIGNAL_ORDER_RUNNING", $"The order {running.RequestKey} created by this request is not finished.");
+            row.Offer(clock.UtcNow);
+            return row.Value;
+        }, ct);
+        await audit.WriteAsync(new AuditRecord("PLC_REQUEST_ACCEPT_AGAIN", actor.Username, actor.Role.ToString(), "PlcStation", id, AuditResult.Success, $"PLC_MissionRequest = {value} offered again", IpAddress: actor.IpAddress), ct);
+    }
+
     public async Task<RcsPlanView> SaveAsync(ActorInfo actor, string processCode, bool enabled, RcsPlanDefinition input, CancellationToken ct = default)
     {
         if (!actor.IsAdmin) throw AppException.Forbidden("RCS_DIAG_ADMIN_ONLY", "RCS plans are for Administrators only.");

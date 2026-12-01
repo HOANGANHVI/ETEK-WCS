@@ -191,6 +191,45 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal("T-REAL", Assert.Single(listed).ProcessCode);
     }
 
+    // ------------------------------------------------------------------ CR-097: switching a point off, and taking a request again
+    private static Task Switch(Site s, string code, bool on) => s.With(sp => sp.GetRequiredService<WCS.Application.Config.OperationalConfigService>().SetLocationEnabledAsync(code, on));
+
+    [Fact]
+    public async Task A_switched_off_destination_is_skipped_and_a_switched_off_station_is_served_only_when_it_is_on_again()
+    {
+        await using var s = await SiteAsync();
+        await Switch(s, "E1", false); await Switch(s, "E2", false);
+        await s.Plc("E1", Request, 1);
+        Assert.Null(await s.Order());
+        Assert.Contains("LOCATION_DISABLED", (await s.H.Db(db => db.PlcSignalMemory.AsNoTracking().SingleAsync(x => x.Station == "E1" && x.Signal == Request))).Note);
+        await Switch(s, "E1", true);
+        await s.Cycle(); await s.Kit.TickAsync();
+        var order = (await s.Order())!;
+        Assert.Equal("P1", order.Legs.Single().DestinationLocationCode);                              // E2 is off: the next point the process allows
+        var busy = await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => Switch(s, "P1", false));
+        Assert.Equal("LOCATION_HAS_RESERVATION", busy.Code);                                         // a rack is on its way there
+    }
+
+    [Fact]
+    public async Task An_Admin_takes_a_standing_request_again_and_never_while_its_order_runs()
+    {
+        await using var s = await SiteAsync();
+        Task Accept(string station, ActorInfo? who = null) => s.With<int>(async sp => { await sp.GetRequiredService<RcsPlanService>().AcceptRequestAgainAsync(who ?? Admin, station); return 0; });
+        async Task<string> Refused(string station) => (await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => Accept(station))).Code;
+        Assert.Equal("PLC_SIGNAL_ZERO", await Refused("E1"));
+        Assert.Equal("PLC_SIGNAL_NOT_SEEN", await Refused("Z9"));
+        await Switch(s, "E1", false); await s.Plc("E1", Request, 1);
+        await s.H.Db(async db => await db.Database.ExecuteSqlRawAsync("UPDATE plc_signal_memory SET \"Handled\" = TRUE, \"Note\" = NULL WHERE \"Station\" = 'E1' AND \"Signal\" = 'PLC_MissionRequest'"));   // as a value seen before the station was watched
+        await Switch(s, "E1", true); await s.Cycle(); await s.Cycle();
+        Assert.Null(await s.Order());                                                                // an old value is not taken by itself
+        await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => Accept("E1", new(Guid.NewGuid(), "op", UserRole.Operator)));
+        await Accept("e1"); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(1, s.Rcs.Count("genAgvSchedulingTask"));
+        Assert.Equal("PLC_SIGNAL_ORDER_RUNNING", await Refused("E1"));
+        await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(1, s.Rcs.Count("genAgvSchedulingTask"));
+    }
+
     // ------------------------------------------------------------------ CR-094: the method says whether the AMR goes in or came out
     [Fact]
     public async Task A_callback_with_another_position_is_taken_by_its_method_unless_it_names_the_other_stop()

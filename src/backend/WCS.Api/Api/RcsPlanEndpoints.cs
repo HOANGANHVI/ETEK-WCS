@@ -5,6 +5,7 @@ namespace WCS.Api.Api;
 
 public sealed record SaveRcsPlanRequest(bool Enabled, RcsPlanDefinition Plan);
 public sealed record RcsPlanManualRequest(string Reason);
+public sealed record LocationEnabledRequest(bool Enabled);
 
 /// <summary>CR-083 (Admin only): the RCS plan of a process, the progress of a planned leg and the manual records of an arrival / departure that no callback reported. Nothing here sends a continueTask.</summary>
 internal static class RcsPlanEndpoints
@@ -19,6 +20,8 @@ internal static class RcsPlanEndpoints
             Signals = (await repo.ListSignalsAsync(ct)).Select(x => new { x.Station, x.Signal, x.Value, x.ChangedAt, x.Handled, x.Note, x.OrderId }),
             Writes = (await repo.RecentWritesAsync(100, ct)).Select(x => new { x.Id, x.Station, x.Signal, x.Value, State = x.State.ToString(), x.Attempts, x.Detail, x.OrderId, x.CreatedAt, x.UpdatedAt }),
         }));
+        // CR-097: the request value standing at a station is taken as a new one
+        g.MapPost("plc/stations/{station}/accept", async (HttpContext c, string station, RcsPlanService s, CancellationToken ct) => { await s.AcceptRequestAgainAsync(c.Actor(), station, ct); return ApiResults.Ok(c, new { accepted = true }); });
         // CR-088: the configuration every process may use
         g.MapGet("common", async (HttpContext c, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.CommonAsync(ct)));
         g.MapPut("common", async (HttpContext c, SaveRcsPlanRequest r, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.SaveAsync(c.Actor(), RcsPlanDefinition.CommonCode, false, r.Plan, ct)));

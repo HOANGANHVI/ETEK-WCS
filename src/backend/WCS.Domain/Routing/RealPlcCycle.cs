@@ -30,6 +30,8 @@ public class PlcSignalMemory
         if (Value == value) return false;
         Value = value; ChangedAt = Stored(now); Handled = false; Note = null; return true;
     }
+    /// <summary>CR-097: an Admin offers the value that stands there as a new one: it is processed again, with its own time (so its own request key).</summary>
+    public void Offer(DateTimeOffset now) { Handled = false; Note = null; OrderId = null; ChangedAt = Stored(now); }
     public void Take(Guid? orderId) { Handled = true; Note = null; if (orderId is not null) OrderId = orderId; }
     public bool Refuse(string note) { var text = note.Length > 500 ? note[..500] : note; if (Note == text) return false; Note = text; return true; }
 }

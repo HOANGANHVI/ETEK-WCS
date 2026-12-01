@@ -163,6 +163,22 @@ public sealed partial class OperationalConfigService(
         return warnings;
     }
 
+    /// <summary>CR-097: switches one location on or off and changes nothing else. Switching off is refused while a place there is reserved for a running order.</summary>
+    public async Task<LocationDto> SetLocationEnabledAsync(string code, bool enabled, CancellationToken ct = default)
+    {
+        await uow.ExecuteAsync(async t =>
+        {
+            var location = await locations.GetByCodeAsync(code, t) ?? throw AppException.NotFound("LOCATION_NOT_FOUND", "Không tìm thấy vị trí.");
+            if (!enabled && location.Enabled && await reservations.CountActiveDestinationAsync(location.Id, t) > 0)
+                throw AppException.Conflict("LOCATION_HAS_RESERVATION", "Vị trí đang được giữ chỗ cho nhiệm vụ nên chưa thể tắt.");
+            location.Configure(location.Name, location.RackCapacity, location.AllowedRackKind, enabled, location.RequiresPlcPermission, clock.UtcNow);
+            return true;
+        }, ct);
+        logger.LogInformation("Location {Code} {Action}", code, enabled ? "switched on" : "switched off");
+        await notifier.PublishAsync([new WcsEvent("InventoryChanged", new { location = code })], ct);
+        return await queries.GetLocationAsync(code, ct);
+    }
+
     public async Task<LocationDto> SaveLocationAsync(SaveLocationCommand cmd, bool create, CancellationToken ct = default)
     {
         var code = ConnectionValidator.Clean(cmd.Code) ?? "";

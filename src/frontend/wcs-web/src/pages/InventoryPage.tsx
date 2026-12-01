@@ -12,7 +12,7 @@ import { floorPlan } from '../lib/floorPlan'
 import { t, useT } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import {
-  ALLOWED_KIND_VI, BIND_VI, INVENTORY_EVENT_VI, LOCATION_TYPE_VI, OCCUPANCY_TONE, RACK_STATUS_VI, reasonVi, SOURCE_VI, taskCode,
+  ALLOWED_KIND_VI, BIND_VI, INVENTORY_EVENT_VI, LOCATION_TYPE_VI, OCCUPANCY_TONE, RACK_STATUS_VI, reasonVi, SOURCE_VI, taskCode, describeError,
 } from '../i18n/vi'
 
 const EVENTS = ['InventoryChanged', 'TaskStateChanged'] as const
@@ -48,10 +48,17 @@ export function InventoryPage() {
   const isAdmin = hasRole(user, 'Admin')
   const [rackDialog, setRackDialog] = useState<RackDialogState | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)   // CR-097: the code whose switch waits for a confirmation
+  const [switchError, setSwitchError] = useState<string | null>(null)
   const locations = useApi(useCallback(() => api.locations(), []), [...EVENTS])
   const racks = useApi(useCallback(() => api.racks(), []), [...EVENTS])
   const tx = useApi(useCallback(() => api.transactions(selected ?? undefined), [selected]), [...EVENTS])
   const codes = useCodeMaps(locations.data, null)
+
+  const toggle = async (l: Location) => {
+    setAsking(null); setSwitchError(null)
+    try { await api.setLocationEnabled(l.code, !l.enabled); setNotice(t(l.enabled ? 'inventory.switchedOff' : 'inventory.switchedOn', { code: l.code })); locations.reload() } catch (e) { setSwitchError(describeError(e)) }
+  }
 
   const racksByLoc = useMemo(() => {
     const m = new Map<string, Rack[]>()
@@ -161,6 +168,16 @@ export function InventoryPage() {
                 <dt>{t('inventory.rowPlc')}</dt><dd>{current.requiresPlcPermission ? t('inventory.plcRequired') : t('inventory.plcNotRequired')}</dd>
                 <dt>{t('inventory.rowEnabled')}</dt><dd>{current.enabled ? t('inventory.enabledOn') : t('inventory.enabledOff')}</dd>
               </dl>
+              {isAdmin && (asking === current.code ? (
+                <div className="notice notice-bad" role="alert" data-switch-confirm>
+                  {t(current.enabled ? 'inventory.switchOffAsk' : 'inventory.switchOnAsk', { code: current.code })}{' '}
+                  <button type="button" className="btn btn-sm btn-primary" data-switch-yes onClick={() => void toggle(current)}>{t('inventory.switchYes')}</button>{' '}
+                  <button type="button" className="btn btn-sm btn-secondary" onClick={() => setAsking(null)}>{t('inventory.switchNo')}</button>
+                </div>
+              ) : (
+                <button type="button" className="btn btn-sm btn-secondary" data-switch={current.code} onClick={() => { setSwitchError(null); setNotice(null); setAsking(current.code) }}>{t(current.enabled ? 'inventory.switchOff' : 'inventory.switchOn')}</button>
+              ))}
+              {switchError && <div className="notice notice-bad" role="alert">{switchError}</div>}
               {current.occupancy === 'Unknown' && <div className="notice notice-bad">{t('inventory.unknownNotice')}</div>}
               <h3 className="mini-title">{t('inventory.racksHere')}</h3>
               {(racksByLoc.get(current.id) ?? []).length === 0 ? <p className="muted">{t('inventory.noRacksHere')}</p> : (

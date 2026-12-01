@@ -3,6 +3,9 @@
 ## CR-095 The reason of a refused RCS plan (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
 
 - Specific error codes and texts; unpublished processes are marked on the plan page. No migration.
+## CR-097 Location switch and taking a request again (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- Switch a point on / off from the inventory page; requests of a switched-off station are held. An Admin can take a standing PLC_MissionRequest as a new one (not while its order runs). No migration.
 
 ## CR-094 Callback step by method name (2026-12-01) – MERGED INTO MAIN (3c46fef, merge 8c618fa) AND APPLIED LOCALLY 2026-12-01
 
@@ -33,10 +36,10 @@
 
 - Task template, callbacks, taskSeq and AMR numbers are entered once; a process only enables it and chooses its physical PLC mode. Positions follow the location code (waiting point <code>_1). No migration; saved plans unchanged.
 
-## CR-087 Process names on the RCS plan page; simulated signals pick the planned process (2026-12-01) – MERGED INTO MAIN (88a56f9, merge ecd507f) AND APPLIED LOCALLY 2026-12-01
-
-- The plan page shows code, name and request locations. In the Real mode a simulated PLC signal only concerns processes whose enabled plan allows the simulation.
-
+## CR-087 Process names on the RCS plan page; simulated signals pick the planned process (2026-12-01) – MERGED INTO MAIN (88a56f9, merge ecd507f) AND APPLIED LOCALLY 2026-12-01
+
+- The plan page shows code, name and request locations. In the Real mode a simulated PLC signal only concerns processes whose enabled plan allows the simulation.
+
 ## CR-086 Real PLC cycle for processes with an RCS plan (2026-11-30) – MERGED INTO MAIN (c2a21f7, merge b540e9d) AND APPLIED LOCALLY 2026-12-01, NOT VERIFIED ON SITE
 
 - With the PLC simulation off, a plan in mode Shadow or Live reads the physical PLC; Live writes AGV_RequestTranfer, AGV_TranferCompleted and Mission_Feedback through the guarded write path and sends continueTask on the PLC permission.
