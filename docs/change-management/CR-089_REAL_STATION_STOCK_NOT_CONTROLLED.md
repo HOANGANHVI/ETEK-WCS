@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01: "đúng, theo đề xuất"). Đã triển khai trên nhánh `feature/cr-089-real-buffer-only-inventory`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01: "đúng, theo đề xuất"). **Đã triển khai, đã merge vào `main`** (3c182a7, merge 313ff11), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: mô phỏng thì quản lý rack tại trạm; chạy thật chỉ kiểm soát tồn kho ở buffer, trạm gọi thì ra lấy, không quan tâm có rack hay không |
 | **Nền** | `main` `259869d` |
 
@@ -40,4 +40,4 @@ Nhập cấu hình trên máy deploy báo "Thư mục sao lưu chưa sẵn sàng
 
 ## 5. Kiểm thử
 
-Ngày 2026-12-01, PLC và RCS giả lập: toàn bộ test backend không có lỗi mới (8 lỗi, đều đã biết trên `main`). Các trường hợp CR-089 nằm trong `Cr086RealPlcCycleTests`. Kiểm tra thư mục sao lưu chạy trong smoke test trên CI. Chưa chạy với thiết bị thật.
+Ngày 2026-12-01, PLC và RCS giả lập: toàn bộ test backend 1542 / 1551 đạt; 9 lỗi đều đã có sẵn trên `main`, không có lỗi mới. Các trường hợp CR-089 nằm trong `Cr086RealPlcCycleTests`. Kiểm tra thư mục sao lưu chạy trong smoke test trên CI. Chưa chạy với thiết bị thật.

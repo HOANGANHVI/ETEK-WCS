@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-090-read-signals-label`, **chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (51850a2, merge 313ff11), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: đã duyệt mà trang *Giám sát I/O* vẫn hiện nhãn; WCS đang đọc được PLC thật |
 | **Nền** | Sau CR-089 |
 
