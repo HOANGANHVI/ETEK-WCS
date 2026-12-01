@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-087 Process names on the RCS plan page; simulated signals pick the planned process (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- The plan page shows code, name and request locations. In the Real mode a simulated PLC signal only concerns processes whose enabled plan allows the simulation.
+
 ## CR-086 Real PLC cycle for processes with an RCS plan (2026-11-30) – MERGED INTO MAIN (c2a21f7, merge b540e9d) AND APPLIED LOCALLY 2026-12-01, NOT VERIFIED ON SITE
 
 - With the PLC simulation off, a plan in mode Shadow or Live reads the physical PLC; Live writes AGV_RequestTranfer, AGV_TranferCompleted and Mission_Feedback through the guarded write path and sends continueTask on the PLC permission.

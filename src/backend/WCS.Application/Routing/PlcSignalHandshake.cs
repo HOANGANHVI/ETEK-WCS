@@ -226,10 +226,11 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 return ("STATION_REQUEST_OPEN", $"The request {running.RequestKey} of this station is not finished", null);
             if (!physical && state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null) return ("PORT_BUSY", $"Station {station} is serving another task", null);
             var found = (await routing.FindPublishedAsync(type, null, location, t)).Where(x => !x.Process.ReviewBlocked).ToList();
-            if (physical)
-            {
+            if (physical || real)
+            {   // CR-086 / CR-087: in the Real mode a signal only concerns the processes whose RCS plan listens to its source (the physical PLC, or the simulation)
                 var mine = new List<(BusinessProcess Process, BusinessProcessVersion Version)>();
-                foreach (var x in found) if (await plans.EnabledAsync(x.Process.Code, t) is { } p && p.RealPlc != RealPlcModes.Off) mine.Add(x);
+                foreach (var x in found)
+                    if (await plans.EnabledAsync(x.Process.Code, t) is { } p && (physical ? p.RealPlc != RealPlcModes.Off : p.AllowSimulatedPlcInReal)) mine.Add(x);
                 found = mine;
                 if (found.Count > 1 && type == RequestType.PickupRequest && await locations.GetByCodeAsync(location, t) is { } here)
                 {   // the signal carries no rack type: the rack WCS records at the station decides which process fetches it
@@ -251,8 +252,7 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
             if (found.Count == 0) return real ? (SimulationCodes.RealMode, SimulationCodes.RealModeMessage, null) : ("PROCESS_NOT_FOUND", $"No published process answers a {type} at {location}", null);
             if (found.Count > 1) return ("PROCESS_AMBIGUOUS", $"More than one published process answers a {type} at {location}: {string.Join(", ", found.Select(x => x.Process.Code))}", null);
             if (!physical && real)
-            {   // CR-083: a simulated signal reaches the real RCS only for a process whose plan allows it, with the confirmation given when the simulation was switched on
-                if (await plans.EnabledAsync(found[0].Process.Code, t) is not { AllowSimulatedPlcInReal: true }) return (SimulationCodes.RealMode, SimulationCodes.RealModeMessage, null);
+            {   // CR-083: a simulated signal reaches the real RCS only for a process whose plan allows it (filtered above), with the confirmation given when the simulation was switched on
                 if (!simulation.RealAmrConfirmed) return ("SIMULATION_NOT_CONFIRMED_FOR_REAL", "Switch the PLC simulation on again and confirm that its signals may move real AMRs", null);
                 return (null, "", found[0].Process);
             }

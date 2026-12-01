@@ -5,6 +5,7 @@ import { Button, Panel, Pill } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
+import { processName } from '../i18n/processNames'
 import { describeError } from '../i18n/vi'
 import '../styles/runtimeSettings.css'
 
@@ -139,7 +140,12 @@ export function RcsPlansPage() {
   const processes = useApi(useCallback(() => api.processes(), []))
   const [code, setCode] = useState('')
   const list: RcsPlan[] = plans.data ?? []
-  const options = (processes.data ?? []).map((p) => p.code).sort()
+  // CR-087: a process is shown with its name and where it is requested, not by its code alone
+  const options = [...(processes.data ?? [])].sort((a, b) => a.code.localeCompare(b.code))
+  const title = (c: string) => {
+    const p = (processes.data ?? []).find((x) => x.code === c)
+    return p ? `${c} – ${processName(c, p.name)}${p.triggerLocationCodes?.length ? ` (${p.triggerLocationCodes.join(', ')})` : ''}` : c
+  }
   const saved = list.find((p) => p.processCode === code)
   const process = (processes.data ?? []).find((p) => p.code === code)
   // a new plan starts with the trigger location of the process as a suggestion; every field is saved only as the Admin leaves it
@@ -153,11 +159,12 @@ export function RcsPlansPage() {
       <p className="muted">{t('rcsPlan.intro')}</p>
       <Panel title={t('rcsPlan.process')}>
         {list.length === 0 ? <p className="muted small">{t('rcsPlan.none')}</p> : (
-          <ul>{list.map((p) => <li key={p.processCode}><strong>{p.processCode}</strong> · {p.plan.taskTyp} · {p.plan.pick.positionCode} → {p.plan.drop.positionCode} · {t(p.enabled ? 'rcsPlan.stateOn' : 'rcsPlan.stateOff')} · <span className="muted small">{formatDateTime(p.updatedAt)} {p.updatedBy}</span>{' '}<Button size="sm" onClick={() => setCode(p.processCode)}>{t('rcsPlan.edit')}</Button></li>)}</ul>
+          <ul>{list.map((p) => <li key={p.processCode}><strong>{title(p.processCode)}</strong> · {p.plan.taskTyp} · {p.plan.pick.positionCode} → {p.plan.drop.positionCode} · {t(p.enabled ? 'rcsPlan.stateOn' : 'rcsPlan.stateOff')} · <span className="muted small">{formatDateTime(p.updatedAt)} {p.updatedBy}</span>{' '}<Button size="sm" onClick={() => setCode(p.processCode)}>{t('rcsPlan.edit')}</Button></li>)}</ul>
         )}
         <label className="field"><span className="field-label">{t('rcsPlan.chooseProcess')}</span>
-          <select value={code} data-field="process" onChange={(e) => setCode(e.target.value)}><option value="">—</option>{options.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+          <select value={code} data-field="process" onChange={(e) => setCode(e.target.value)}><option value="">—</option>{options.map((p) => <option key={p.code} value={p.code}>{title(p.code)}</option>)}</select>
         </label>
+        {code && <h3 data-process-title>{title(code)}</h3>}
         {code && !processes.loading && !plans.loading && <Editor key={code} code={code} initial={initial} onSaved={plans.reload} />}
       </Panel>
       <PlcLog />
