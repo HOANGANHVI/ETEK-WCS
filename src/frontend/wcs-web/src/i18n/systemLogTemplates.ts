@@ -148,6 +148,7 @@ export const SYSTEM_LOG_TEMPLATES: Record<string, Bilingual> = {
   'RCS plan callback {Method} at {Position} for leg {LegId}: {Message}. {EventCode}': { vi: 'Callback {Method} tại {Position} của chặng {LegId}: {Message}', en: 'RCS plan callback {Method} at {Position} for leg {LegId}: {Message}' },
   'The PLC cycle of station {Station} failed. {EventCode}': { vi: 'Vòng xử lý PLC của trạm {Station} bị lỗi', en: 'The PLC cycle of station {Station} failed' },
   'Mission_Feedback could not be prepared. {EventCode}': { vi: 'Không chuẩn bị được Mission_Feedback', en: 'Mission_Feedback could not be prepared' },
+  'The AMR of a task could not be asked from the RCS. {EventCode}': { vi: 'Không hỏi được RCS về AMR của Task', en: 'The AMR of a task could not be asked from the RCS' },
   'PLC request {Value} of {Station} is not taken yet: {Code} {Detail}. {EventCode}': { vi: 'Yêu cầu PLC {Value} của trạm {Station} chưa được nhận: {Code} {Detail}', en: 'PLC request {Value} of {Station} is not taken yet: {Code} {Detail}' },
   'PLC write {Signal} = {Value} at {Station} is {State}: {Detail}. {EventCode}': { vi: 'Ghi PLC {Signal} = {Value} tại {Station}: {State} - {Detail}', en: 'PLC write {Signal} = {Value} at {Station} is {State}: {Detail}' },
   'RCS plan signal {Signal} = {Value} at {Station}: {Result} {Code} {Detail}. {EventCode}': { vi: 'Tín hiệu {Signal} = {Value} tại {Station}: {Result} {Code} {Detail}', en: 'RCS plan signal {Signal} = {Value} at {Station}: {Result} {Code} {Detail}' },

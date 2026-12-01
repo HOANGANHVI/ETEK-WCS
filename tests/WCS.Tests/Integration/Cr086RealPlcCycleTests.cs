@@ -191,6 +191,28 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal("T-REAL", Assert.Single(listed).ProcessCode);
     }
 
+    // ------------------------------------------------------------------ CR-098: the AMR number is written as soon as the RCS gives the task to an AMR
+    [Fact]
+    public async Task Mission_Feedback_follows_the_AMR_of_an_executing_task_and_the_AMRs_are_numbered_by_WCS()
+    {
+        await using var s = await SiteAsync(common: true);
+        var (_, task) = await RequestedAsync(s, receive: false);
+        s.Rcs.Assign(task, "555");                                                                    // queued with an AMR: not at work yet
+        s.H.Clock.Advance(TimeSpan.FromSeconds(3)); await s.Cycle();
+        Assert.Equal(0, await s.Register("E1", Feedback));
+        s.Rcs.SetStatus(task, "2");
+        s.H.Clock.Advance(TimeSpan.FromSeconds(3)); await s.Cycle(); await s.Cycle();
+        Assert.Equal(1, await s.Register("E1", Feedback));                                            // before any callback; 2 is taken by "77" of the table
+        Assert.Equal("555", (await s.Order())!.Legs.Single().RobotCode);
+        Assert.Equal(0, await s.Register("E1", Ask));                                                 // nothing else moves
+        Task<int> Number(string robot) => s.With(sp => sp.GetRequiredService<WCS.Application.Abstractions.IUnitOfWork>().ExecuteAsync(t => sp.GetRequiredService<RcsPlanService>().AmrNumberAsync("T-REAL", robot, t)));
+        Assert.Equal(1, await Number("555"));                                                          // kept
+        Assert.Equal(2, await Number("77"));                                                           // the Admin's entry
+        Assert.Equal(3, await Number("888"));
+        Assert.Equal(10, await Number("999"));                                                         // a fourth AMR
+        Assert.Equal(new Dictionary<string, int> { ["77"] = 2, ["555"] = 1, ["888"] = 3 }, (await s.With(sp => sp.GetRequiredService<RcsPlanService>().CommonAsync()))!.Plan.AmrNumbers);
+    }
+
     // ------------------------------------------------------------------ CR-097: switching a point off, and taking a request again
     private static Task Switch(Site s, string code, bool on) => s.With(sp => sp.GetRequiredService<WCS.Application.Config.OperationalConfigService>().SetLocationEnabledAsync(code, on));
 

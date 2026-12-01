@@ -107,6 +107,33 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
     public async Task<RcsPlanView?> CommonAsync(CancellationToken ct = default) =>
         await repo.GetAsync(RcsPlanDefinition.CommonCode, ct) is { } row ? new RcsPlanView(row.ProcessCode, false, Read(row), row.UpdatedAt, row.UpdatedBy) : null;
 
+    /// <summary>
+    /// CR-098 (project owner): the number written to Mission_Feedback for an AMR - 1, 2 or 3, "10" when there is none. WCS numbers the AMRs itself, in the order it first meets them, and keeps the number:
+    /// a number entered by an Admin (or given before) for the robot code is used wherever it stands; otherwise the next free one is given and saved in the table the process uses (the common one, or its own).
+    /// A fourth AMR gets no number (10). Staged in the caller's unit of work.
+    /// </summary>
+    public async Task<int> AmrNumberAsync(string processCode, string robotCode, CancellationToken ct = default)
+    {
+        var robot = (robotCode ?? "").Trim();
+        if (robot.Length == 0 || await repo.GetAsync(processCode, ct) is not { } own) return 10;
+        var table = Read(own).UseCommon ? await repo.GetAsync(RcsPlanDefinition.CommonCode, ct) : own;
+        if (table is null) return 10;
+        static int Of(Dictionary<string, int>? numbers, string code) => numbers?.FirstOrDefault(x => string.Equals(x.Key, code, StringComparison.OrdinalIgnoreCase)) is { Value: > 0 } n ? n.Value : 0;
+        var plan = Read(table);
+        if (Of(plan.AmrNumbers, robot) is > 0 and var here) return here;
+        var all = (await repo.ListAsync(ct)).Select(row => Read(row).AmrNumbers).ToList();
+        var number = all.Select(n => Of(n, robot)).FirstOrDefault(n => n > 0);
+        if (number == 0)
+        {
+            var used = all.SelectMany(n => n?.Values ?? Enumerable.Empty<int>()).ToHashSet();
+            number = Enumerable.Range(1, 3).FirstOrDefault(n => !used.Contains(n));
+        }
+        if (number == 0) return 10;
+        var numbers = new Dictionary<string, int>(plan.AmrNumbers ?? [], StringComparer.OrdinalIgnoreCase) { [robot] = number };
+        table.Save(table.Enabled, JsonSerializer.Serialize(plan with { AmrNumbers = numbers }, Json), "WCS", clock.UtcNow);
+        return number;
+    }
+
     public async Task<bool> AnyEnabledAsync(CancellationToken ct = default) => (await repo.ListAsync(ct)).Any(x => x.Enabled && x.ProcessCode != RcsPlanDefinition.CommonCode);
 
     public async Task<IReadOnlyList<RcsPlanView>> ListAsync(CancellationToken ct = default) =>
