@@ -10,6 +10,13 @@ import { describeError } from '../i18n/vi'
 import '../styles/runtimeSettings.css'
 
 const phase = (code: string): RcsPlanPhase => ({ positionCode: code, positionType: '00', arriveMethod: '', arrivePosition: '', taskSeq: '', leftMethod: '', leftPosition: '' })
+
+/** CR-093 (project owner): what the RCS of the site reports is filled in, the Admin does not type it: the AMR arrives ("applyToAgv" / "applyFromAgv"), WCS continues sub task 2 / 4, and "release" says it left.
+ *  The positions follow the location codes (CR-088). Every value stays changeable under "Advanced". */
+const DEFAULTS = { pick: { arriveMethod: 'applyToAgv', taskSeq: '2', leftMethod: 'release' }, drop: { arriveMethod: 'applyFromAgv', taskSeq: '4', leftMethod: 'release' } }
+const filled = (part: 'pick' | 'drop', p: RcsPlanPhase): RcsPlanPhase => ({ ...p, arriveMethod: p.arriveMethod || DEFAULTS[part].arriveMethod, taskSeq: p.taskSeq || DEFAULTS[part].taskSeq, leftMethod: p.leftMethod || DEFAULTS[part].leftMethod })
+const emptyPlan = (): RcsPlanDefinition => ({ taskTyp: '', pick: filled('pick', phase('')), drop: filled('drop', phase('')), skipReceiveRequest: false, allowSimulatedPlcInReal: true, realPlc: 'Off' })
+
 const FIELDS: [keyof RcsPlanPhase, MsgKey][] = [['positionCode', 'rcsPlan.positionCode'], ['positionType', 'rcsPlan.positionType'], ['arriveMethod', 'rcsPlan.arriveMethod'], ['arrivePosition', 'rcsPlan.arrivePosition'],
   ['taskSeq', 'rcsPlan.taskSeq'], ['leftMethod', 'rcsPlan.leftMethod'], ['leftPosition', 'rcsPlan.leftPosition']]
 
@@ -30,11 +37,10 @@ function PhaseFields({ title, value, onChange, name, methodsOnly }: { title: str
 interface LocationRow extends RcsPlanLocation { code: string }
 interface AmrRow { robot: string; number: number }
 
-/** CR-088: one editor for the common configuration (code "*") and for the plan of a process. */
-function Editor({ code, initial, onSaved, knownAmrs }: { code: string; initial: { enabled: boolean; plan: RcsPlanDefinition }; onSaved: () => void; knownAmrs: string[] }) {
+/** CR-088: one editor for the common configuration (code "*") and for the advanced settings of a process (CR-093: switch, PLC mode and AMR are set in the table; they are kept here as saved). */
+function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: boolean; plan: RcsPlanDefinition }; onSaved: () => void }) {
   const t = useT()
   const isCommon = code === '*'
-  const [enabled, setEnabled] = useState(initial.enabled)
   const [plan, setPlan] = useState(initial.plan)
   const [places, setPlaces] = useState<LocationRow[]>(() => Object.entries(initial.plan.locations ?? {}).map(([c, l]) => ({ code: c, ...l })).sort((a, b) => a.code.localeCompare(b.code)))
   const [amrs, setAmrs] = useState<AmrRow[]>(() => Object.entries(initial.plan.amrNumbers ?? {}).map(([robot, number]) => ({ robot, number })))
@@ -43,6 +49,10 @@ function Editor({ code, initial, onSaved, knownAmrs }: { code: string; initial: 
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // CR-093: a common configuration that differs from what the site's RCS reports is said openly (the fields are folded away): wrong values mean no callback ever matches
+  const differing = isCommon ? (['pick', 'drop'] as const).flatMap((part) => (['arriveMethod', 'taskSeq', 'leftMethod'] as const)
+    .filter((f) => plan[part][f].trim().toLowerCase() !== DEFAULTS[part][f].toLowerCase())
+    .map((f) => `${t(part === 'pick' ? 'rcsPlan.pick' : 'rcsPlan.drop')} · ${t(FIELDS.find(([name]) => name === f)![1])} = "${plan[part][f]}" (${DEFAULTS[part][f]})`)) : []
   const check = (key: 'skipReceiveRequest' | 'allowSimulatedPlcInReal', label: MsgKey) =>
     <label className="inline-check"><input type="checkbox" data-field={key} checked={plan[key]} onChange={(e) => setPlan({ ...plan, [key]: e.target.checked })} /> {t(label)}</label>
   const save = async () => {
@@ -53,32 +63,29 @@ function Editor({ code, initial, onSaved, knownAmrs }: { code: string; initial: 
       locations: Object.fromEntries(places.filter((r) => r.code.trim()).map((r) => [r.code.trim(), { positionCode: r.positionCode, positionType: r.positionType, waitPosition: r.waitPosition }])),
       amrNumbers: Object.fromEntries(amrs.filter((r) => r.robot.trim()).map((r) => [r.robot.trim(), r.number])),
     }
-    try { await (isCommon ? api.saveRcsCommonPlan(body) : api.saveRcsPlan(code, enabled, body)); setDone(true); onSaved() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+    try { await (isCommon ? api.saveRcsCommonPlan(body) : api.saveRcsPlan(code, initial.enabled, body)); setDone(true); onSaved() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
   }
   return (
     <div data-plan-editor={code}>
-      {!isCommon && <label className="inline-check"><input type="checkbox" data-field="enabled" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> <strong>{t('rcsPlan.enabled')}</strong></label>}
       {!isCommon && <label className="inline-check"><input type="checkbox" data-field="useCommon" checked={!!plan.useCommon} onChange={(e) => setPlan({ ...plan, useCommon: e.target.checked })} /> {t('rcsPlan.useCommon')}</label>}
       <label className="field"><span className="field-label">{t(plan.useCommon ? 'rcsPlan.taskTypOwn' : 'rcsPlan.taskTyp')}</span><input data-field="taskTyp" value={plan.taskTyp} maxLength={16} onChange={(e) => setPlan({ ...plan, taskTyp: e.target.value })} /></label>
+      {differing.length > 0 && <div className="notice notice-warn" data-not-default>
+        {t('rcsPlan.notDefault')}
+        <ul>{differing.map((d) => <li key={d}>{d}</li>)}</ul>
+        <Button size="sm" data-use-defaults onClick={() => { setDone(false); setPlan({ ...plan, pick: { ...plan.pick, ...DEFAULTS.pick }, drop: { ...plan.drop, ...DEFAULTS.drop } }) }}>{t('rcsPlan.useDefaults')}</Button>
+      </div>}
+      {isCommon && <div className="btn-row">
+        <Button variant="primary" disabled={busy} data-save-plan onClick={() => void save()}>{t('rcsPlan.save')}</Button>
+        {done && <span className="notice notice-ok" role="status">{t('rcsPlan.saved')}</span>}
+      </div>}
+      <details data-advanced={code} open={!isCommon}>
+      <summary>{t('rcsPlan.advanced')}</summary>
       {!plan.useCommon && <>
         <PhaseFields name="pick" methodsOnly={isCommon} title={t('rcsPlan.pick')} value={plan.pick} onChange={(pick) => setPlan({ ...plan, pick })} />
         <PhaseFields name="drop" methodsOnly={isCommon} title={t('rcsPlan.drop')} value={plan.drop} onChange={(drop) => setPlan({ ...plan, drop })} />
         {check('skipReceiveRequest', 'rcsPlan.skipReceive')}
         {check('allowSimulatedPlcInReal', 'rcsPlan.allowSim')}
       </>}
-      {!isCommon && <>
-        <label className="field"><span className="field-label">{t('rcsPlan.agvCode')}</span><input data-field="agvCode" value={plan.agvCode ?? ''} maxLength={5} autoComplete="off" onChange={(e) => setPlan({ ...plan, agvCode: e.target.value })} /></label>
-        <p className="muted small">{t('rcsPlan.agvCodeHint')}</p>
-        {!!plan.agvCode?.trim() && !knownAmrs.includes(plan.agvCode.trim()) && <div className="notice notice-warn" data-agv-unknown>{t('rcsPlan.agvCodeUnknown')}</div>}
-      </>}
-      {!isCommon && <label className="field"><span className="field-label">{t('rcsPlan.realPlc')}</span>
-        <select data-field="realPlc" value={plan.realPlc ?? 'Off'} onChange={(e) => setPlan({ ...plan, realPlc: e.target.value as RealPlcMode })}>
-          <option value="Off">{t('rcsPlan.real_Off')}</option><option value="Shadow">{t('rcsPlan.real_Shadow')}</option><option value="Live">{t('rcsPlan.real_Live')}</option>
-        </select>
-      </label>
-      }
-      {!isCommon && plan.realPlc === 'Live' && <div className="notice notice-bad" role="alert">{t('rcsPlan.liveWarning')}</div>}
-
       <h3>{t(plan.useCommon || isCommon ? 'rcsPlan.exceptions' : 'rcsPlan.locations')}</h3>
       <p className="muted small">{t(plan.useCommon || isCommon ? 'rcsPlan.exceptionsHint' : 'rcsPlan.locationsHint')}</p>
       <div className="rs-scroll">
@@ -111,10 +118,11 @@ function Editor({ code, initial, onSaved, knownAmrs }: { code: string; initial: 
       <div className="btn-row"><Button onClick={() => setAmrs([...amrs, { robot: '', number: 1 }])}>{t('rcsPlan.addAmr')}</Button></div>
       </>}
 
-      <div className="btn-row">
-        <Button variant="primary" disabled={busy} data-save-plan onClick={() => void save()}>{t('rcsPlan.save')}</Button>
+      </details>
+      {!isCommon && <div className="btn-row">
+        <Button variant="primary" disabled={busy} data-save-plan onClick={() => void save()}>{t('rcsPlan.saveAdvanced')}</Button>
         {done && <span className="notice notice-ok" role="status">{t('rcsPlan.saved')}</span>}
-      </div>
+      </div>}
       {error && <div className="notice notice-bad" role="alert">{error}</div>}
     </div>
   )
@@ -147,6 +155,51 @@ function PlcLog() {
   )
 }
 
+/** CR-093: one line of a process - run on the real RCS, physical PLC mode, fixed AMR. Nothing is saved until "Save" of the line. */
+function ProcessRow({ code, title, saved, knownAmrs, onSaved, onAdvanced }: { code: string; title: string; saved: RcsPlan | undefined; knownAmrs: string[]; onSaved: () => void; onAdvanced: () => void }) {
+  const t = useT()
+  const [enabled, setEnabled] = useState(saved?.enabled ?? false)
+  const [realPlc, setRealPlc] = useState<RealPlcMode>(saved?.plan.realPlc ?? 'Off')
+  const [fixed, setFixed] = useState(!!saved?.plan.agvCode)
+  const [agv, setAgv] = useState(saved?.plan.agvCode ?? '')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const dirty = enabled !== (saved?.enabled ?? false) || realPlc !== (saved?.plan.realPlc ?? 'Off') || (fixed ? agv.trim() : '') !== (saved?.plan.agvCode ?? '')
+  const missing = fixed && !agv.trim()
+  const changed = () => setDone(false)
+  const save = async () => {
+    setBusy(true); setDone(false); setError(null)
+    // CR-093: a process without a plan takes the common configuration; a saved plan keeps everything the line does not show
+    const base: RcsPlanDefinition = saved?.plan ?? { ...emptyPlan(), useCommon: true }
+    try { await api.saveRcsPlan(code, enabled, { ...base, realPlc, agvCode: fixed ? agv.trim() : null }); setDone(true); onSaved() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <tr data-plan-row={code}>
+        <td><strong>{title}</strong>{saved && !saved.plan.useCommon && <span className="muted small"> · {t('rcsPlan.ownSettings')}</span>}</td>
+        <td><input type="checkbox" data-field="enabled" aria-label={`${t('rcsPlan.colEnabled')} ${code}`} checked={enabled} onChange={(e) => { setEnabled(e.target.checked); changed() }} /></td>
+        <td><select data-field="realPlc" aria-label={`${t('rcsPlan.colPlc')} ${code}`} value={realPlc} onChange={(e) => { setRealPlc(e.target.value as RealPlcMode); changed() }}>
+          <option value="Off">{t('rcsPlan.plc_Off')}</option><option value="Shadow">{t('rcsPlan.plc_Shadow')}</option><option value="Live">{t('rcsPlan.plc_Live')}</option>
+        </select></td>
+        <td><input type="checkbox" data-field="fixedAmr" aria-label={`${t('rcsPlan.colFixed')} ${code}`} checked={fixed} onChange={(e) => { setFixed(e.target.checked); changed() }} /></td>
+        <td><input data-field="agvCode" aria-label={`${t('rcsPlan.agvCode')} ${code}`} size={6} maxLength={5} autoComplete="off" disabled={!fixed} value={fixed ? agv : ''} onChange={(e) => { setAgv(e.target.value); changed() }} /></td>
+        <td>
+          <Button size="sm" variant="primary" data-save-row disabled={busy || !dirty || missing} onClick={() => void save()}>{t('rcsPlan.saveRow')}</Button>{' '}
+          <Button size="sm" data-advanced-row onClick={onAdvanced}>{t('rcsPlan.advanced')}</Button>
+          {done && !dirty && <span className="muted small" role="status"> {t('rcsPlan.saved')}</span>}
+        </td>
+      </tr>
+      {(error || missing || (dirty && realPlc === 'Live') || (fixed && !!agv.trim() && !knownAmrs.includes(agv.trim()))) && <tr><td colSpan={6}>
+        {error && <div className="notice notice-bad" role="alert">{error}</div>}
+        {missing && <div className="notice notice-warn">{t('rcsPlan.agvCodeMissing')}</div>}
+        {dirty && realPlc === 'Live' && <div className="notice notice-bad" role="alert">{t('rcsPlan.liveWarning')}</div>}
+        {fixed && !!agv.trim() && !knownAmrs.includes(agv.trim()) && <div className="notice notice-warn" data-agv-unknown>{t('rcsPlan.agvCodeUnknown')}</div>}
+      </td></tr>}
+    </>
+  )
+}
+
 /** CR-083 (Admin): which processes run on the real RCS with their own plan. Nothing here sends anything. */
 export function RcsPlansPage() {
   const t = useT()
@@ -156,7 +209,6 @@ export function RcsPlansPage() {
   const agvs = useApi(useCallback(() => api.agvs(), []))
   const knownAmrs = (agvs.data ?? []).map((a) => a.rcsRobotCode).filter((c): c is string => !!c)
   const [code, setCode] = useState('')
-  const empty: RcsPlanDefinition = { taskTyp: '', pick: phase(''), drop: phase(''), skipReceiveRequest: false, allowSimulatedPlcInReal: true, realPlc: 'Off' }
   const list: RcsPlan[] = plans.data ?? []
   // CR-087: a process is shown with its name and where it is requested, not by its code alone
   const options = [...(processes.data ?? [])].sort((a, b) => a.code.localeCompare(b.code))
@@ -165,30 +217,36 @@ export function RcsPlansPage() {
     return p ? `${c} – ${processName(c, p.name)}${p.triggerLocationCodes?.length ? ` (${p.triggerLocationCodes.join(', ')})` : ''}` : c
   }
   const saved = list.find((p) => p.processCode === code)
-  const process = (processes.data ?? []).find((p) => p.code === code)
-  // CR-088: a new plan uses the common configuration; every field is saved only as the Admin leaves it
-  const initial = saved ?? {
-    enabled: false,
-    plan: { ...empty, useCommon: true, pick: phase(process?.triggerLocationCodes?.[0] ?? '') },
-  }
+  // CR-088: a new plan uses the common configuration
+  const initial = saved ?? { enabled: false, plan: { ...emptyPlan(), useCommon: true } }
+  const commonPlan = common.data?.plan
   return (
     <div className="rs-page">
       <h1>{t('rcsPlan.title')}</h1>
       <p className="muted">{t('rcsPlan.intro')}</p>
       <Panel title={t('rcsPlan.common')}>
         <p className="muted small">{t('rcsPlan.commonHint')}</p>
-        {!common.loading && <Editor key={common.data?.updatedAt ?? 'new'} code="*" knownAmrs={knownAmrs} initial={{ enabled: false, plan: common.data?.plan ?? empty }} onSaved={common.reload} />}
+        {!common.loading && <Editor key={common.data?.updatedAt ?? 'new'} code="*" initial={{ enabled: false, plan: commonPlan ? { ...commonPlan, pick: filled('pick', commonPlan.pick), drop: filled('drop', commonPlan.drop) } : emptyPlan() }} onSaved={common.reload} />}
+        {!common.loading && !common.data && <div className="notice notice-warn">{t('rcsPlan.commonMissing')}</div>}
       </Panel>
       <Panel title={t('rcsPlan.process')}>
-        {list.length === 0 ? <p className="muted small">{t('rcsPlan.none')}</p> : (
-          <ul>{list.map((p) => <li key={p.processCode}><strong>{title(p.processCode)}</strong> · {p.plan.useCommon ? t('rcsPlan.usesCommon') : p.plan.taskTyp} · {p.plan.agvCode ? `AMR ${p.plan.agvCode}` : t('rcsPlan.agvByRcs')} · {t(`rcsPlan.real_${p.plan.realPlc ?? 'Off'}` as MsgKey)} · {t(p.enabled ? 'rcsPlan.stateOn' : 'rcsPlan.stateOff')} · <span className="muted small">{formatDateTime(p.updatedAt)} {p.updatedBy}</span>{' '}<Button size="sm" onClick={() => setCode(p.processCode)}>{t('rcsPlan.edit')}</Button></li>)}</ul>
-        )}
-        <label className="field"><span className="field-label">{t('rcsPlan.chooseProcess')}</span>
-          <select value={code} data-field="process" onChange={(e) => setCode(e.target.value)}><option value="">—</option>{options.map((p) => <option key={p.code} value={p.code}>{title(p.code)}</option>)}</select>
-        </label>
-        {code && <h3 data-process-title>{title(code)}</h3>}
-        {code && !processes.loading && !plans.loading && <Editor key={code} code={code} knownAmrs={knownAmrs} initial={initial} onSaved={plans.reload} />}
+        <p className="muted small">{t('rcsPlan.tableHint')}</p>
+        <div className="rs-scroll">
+          <table className="rs-table" data-table="plan-processes">
+            <thead><tr><th>{t('rcsPlan.process')}</th><th>{t('rcsPlan.colEnabled')}</th><th>{t('rcsPlan.colPlc')}</th><th>{t('rcsPlan.colFixed')}</th><th>{t('rcsPlan.agvCode')}</th><th /></tr></thead>
+            <tbody>
+              {!plans.loading && !processes.loading && options.map((p) => {
+                const row = list.find((x) => x.processCode === p.code)
+                return <ProcessRow key={`${p.code}:${row?.updatedAt ?? ''}`} code={p.code} title={title(p.code)} saved={row} knownAmrs={knownAmrs} onSaved={plans.reload} onAdvanced={() => setCode(p.code)} />
+              })}
+            </tbody>
+          </table>
+        </div>
       </Panel>
+      {code && !processes.loading && !plans.loading && <Panel title={`${t('rcsPlan.advanced')}: ${title(code)}`}>
+        <div className="btn-row"><Button size="sm" data-close-advanced onClick={() => setCode('')}>{t('rcsPlan.close')}</Button></div>
+        <Editor key={`${code}:${saved?.updatedAt ?? ''}`} code={code} initial={initial} onSaved={plans.reload} />
+      </Panel>}
       <PlcLog />
     </div>
   )

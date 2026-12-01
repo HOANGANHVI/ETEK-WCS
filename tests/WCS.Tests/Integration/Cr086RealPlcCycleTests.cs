@@ -191,6 +191,35 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal("T-REAL", Assert.Single(listed).ProcessCode);
     }
 
+    // ------------------------------------------------------------------ CR-094: the method says whether the AMR goes in or came out
+    [Fact]
+    public async Task A_callback_with_another_position_is_taken_by_its_method_unless_it_names_the_other_stop()
+    {
+        await using var s = await SiteAsync();
+        var (_, task) = await RequestedAsync(s);                                                   // E1 -> E2
+
+        await s.Callback(task, "applyToAgv", "E2_1"); await s.Cycle();                              // names the other stop: recorded only
+        await s.Callback(task, "release", "AREA7"); await s.Cycle();                                // the AMR was not released into a station: recorded only
+        Assert.Equal(0, await s.Register("E1", Ask));
+        await s.Callback(task, "applyToAgv", "AREA7"); await s.Cycle();                             // by its method: at the pick station
+        Assert.Equal(1, await s.Register("E1", Ask));
+        await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+        await s.Callback(task, "release", "E2_1"); await s.Cycle();                                 // the drop's point: not the AMR leaving E1
+        Assert.Equal(0, await s.Register("E1", Left));
+        await s.Callback(task, "Release", "AREA8"); await s.Cycle();
+        Assert.Equal(3, await s.Register("E1", Left));
+        await s.Plc("E1", Done, 2);
+
+        await s.Callback(task, "ApplyFromAgv", "AREA9"); await s.Cycle();
+        Assert.Equal(4, await s.Register("E2", Ask));
+        await s.Plc("E2", Ready, 2);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle();                                 // a late callback of the pick station does not end the drop
+        Assert.Equal(0, await s.Register("E2", Left));
+        await s.Callback(task, "release", "AREA10"); await s.Cycle(); await s.Plc("E2", Done, 2);
+        Assert.Equal(OrderState.Completed, (await s.Order())!.State);
+    }
+
     // ------------------------------------------------------------------ CR-092: a process fixed to an AMR
     [Fact]
     public async Task A_process_fixed_to_an_AMR_sends_its_code_without_a_WCS_AGV_even_when_that_one_is_off()
