@@ -24,8 +24,8 @@ public static class RealPlcModes { public const string Off = "Off", Shadow = "Sh
 /// <param name="AmrNumbers">CR-086: RCS robot code → the number written to Mission_Feedback (1-3). A robot that is not listed is reported as 10.</param>
 /// <param name="SkipReceiveRequest">The destination station does not have to ask for the rack; being free is enough.</param>
 /// <param name="AllowSimulatedPlcInReal">Signals of the PLC SIMULATION may drive this process in Real mode: real AMRs then move on a person's click.</param>
-/// <param name="SendAgvCode">Send the AMR code of the WCS AGV (Legacy dispatch). false = the RCS chooses the AMR.</param>
-public sealed record RcsPlanDefinition(string TaskTyp, RcsPlanPhase Pick, RcsPlanPhase Drop, bool SkipReceiveRequest = false, bool AllowSimulatedPlcInReal = true, bool SendAgvCode = false,
+/// <param name="AgvCode">CR-092: the AMR this process is fixed to; it is sent as agvCode, even while that AMR is busy (the RCS queues). Empty = no agvCode, the RCS chooses. Always the process's own, never the common configuration's.</param>
+public sealed record RcsPlanDefinition(string TaskTyp, RcsPlanPhase Pick, RcsPlanPhase Drop, bool SkipReceiveRequest = false, bool AllowSimulatedPlcInReal = true, string? AgvCode = null,
     Dictionary<string, RcsPlanLocation>? Locations = null, string RealPlc = RealPlcModes.Off, Dictionary<string, int>? AmrNumbers = null, bool UseCommon = false)
 {
     /// <summary>CR-088 (project owner): the code under which the common configuration is stored; it is not a process.</summary>
@@ -92,7 +92,7 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         var places = new Dictionary<string, RcsPlanLocation>(StringComparer.OrdinalIgnoreCase);
         foreach (var (code, l) in common.Locations ?? []) places[code] = l;
         foreach (var (code, l) in own.Locations ?? []) places[code] = l;
-        return common with { TaskTyp = own.TaskTyp.Length > 0 ? own.TaskTyp : common.TaskTyp, Locations = places.Count == 0 ? null : places, RealPlc = own.RealPlc, UseCommon = true };
+        return common with { TaskTyp = own.TaskTyp.Length > 0 ? own.TaskTyp : common.TaskTyp, Locations = places.Count == 0 ? null : places, RealPlc = own.RealPlc, AgvCode = own.AgvCode, UseCommon = true };
     }
 
     /// <summary>The enabled plans as they run.</summary>
@@ -155,7 +155,9 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         }
         var plan = input with { TaskTyp = taskTyp, Pick = pick, Drop = drop, Locations = locations.Count == 0 ? null : locations, RealPlc = real, AmrNumbers = numbers.Count == 0 ? null : numbers };
         if (!inherits && plan.Pick.TaskSeq == plan.Drop.TaskSeq) throw Bad("The pick and the drop continue different sub tasks.");
-        plan = plan with { UseCommon = inherits };
+        var agvCode = common ? null : input.AgvCode?.Trim();   // CR-092: per process only
+        if (agvCode is { Length: > 5 }) throw Bad("The AMR code is at most 5 characters (agvCode).");
+        plan = plan with { UseCommon = inherits, AgvCode = string.IsNullOrEmpty(agvCode) ? null : agvCode };
         if (common) { enabled = false; plan = plan with { RealPlc = RealPlcModes.Off }; }   // the common configuration is not a process: it runs nothing by itself
 
         var saved = await uow.ExecuteAsync(async t =>
@@ -191,7 +193,7 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
             return row;
         }, ct);
         await audit.WriteAsync(new AuditRecord("RCS_PLAN_SAVE", actor.Username, actor.Role.ToString(), "RcsPlan", code, AuditResult.Success,
-            $"enabled {enabled}; taskTyp {plan.TaskTyp}; {plan.Pick.PositionCode} (seq {plan.Pick.TaskSeq}) -> {plan.Drop.PositionCode} (seq {plan.Drop.TaskSeq}); simulated PLC in Real {plan.AllowSimulatedPlcInReal}", IpAddress: actor.IpAddress), ct);
+            $"enabled {enabled}; taskTyp {plan.TaskTyp}; {plan.Pick.PositionCode} (seq {plan.Pick.TaskSeq}) -> {plan.Drop.PositionCode} (seq {plan.Drop.TaskSeq}); simulated PLC in Real {plan.AllowSimulatedPlcInReal}; AMR {plan.AgvCode ?? "chosen by the RCS"}", IpAddress: actor.IpAddress), ct);
         return new RcsPlanView(saved.ProcessCode, saved.Enabled, plan, saved.UpdatedAt, saved.UpdatedBy);
     }
 }

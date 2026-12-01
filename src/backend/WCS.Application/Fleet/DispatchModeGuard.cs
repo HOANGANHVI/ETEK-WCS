@@ -24,6 +24,7 @@ public sealed class DispatchModeGuard(IUnitOfWork uow, ITransportTaskRepository 
         var other = managed ? DispatchOptions.Legacy : DispatchOptions.RcsManagedMode;
         var oldTasks = await tasks.CountActiveByModeAsync(!managed, t);
         var oldLegs = await routing.CountInFlightLegsByModeAsync(!managed, t);
+        if (!managed && oldLegs > 0) oldLegs = Math.Max(0, oldLegs - await routing.CountFixedAmrLegsAsync(t));   // CR-092: a fixed-AMR leg has no WCS AGV in either mode
         if (oldTasks == 0 && oldLegs == 0) return new DispatchModeCheck(true, mode, other, 0, 0, null);
         return new DispatchModeCheck(false, mode, other, oldTasks, oldLegs,
             $"DISPATCH_MODE_CHANGE_REFUSED: Rcs:Dispatch:Mode is '{mode}' but {oldTasks} unfinished task(s) and {oldLegs} leg(s) on their way still belong to '{other}'. " +

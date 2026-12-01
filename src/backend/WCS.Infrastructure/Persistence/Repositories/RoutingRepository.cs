@@ -79,6 +79,15 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
                                            && l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled, ct)
         : db.TransportLegs.CountAsync(l => l.AgvId != null && l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled, ct);
 
+    public async Task<int> CountFixedAmrLegsAsync(CancellationToken ct)
+    {
+        var codes = (await db.ProcessRcsPlans.AsNoTracking().Where(p => p.Enabled).ToListAsync(ct)).Where(p => RcsPlanService.Read(p).AgvCode is not null).Select(p => p.ProcessCode).ToList();
+        if (codes.Count == 0) return 0;
+        return await db.TransportLegs.CountAsync(l => l.AgvId == null && (l.AgvTaskCode != null || l.State == LegState.InProgress || l.State == LegState.Waiting)
+            && l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled
+            && db.TransportOrders.Any(o => o.Id == l.OrderId && o.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real && codes.Contains(o.ProcessCode)), ct);
+    }
+
     public async Task<IReadOnlyList<Guid>> ListManagedLegIdsToSyncAsync(int take, CancellationToken ct) =>
         await db.TransportLegs.AsNoTracking()
             .Where(l => l.AgvId == null && l.AgvTaskCode != null && l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled)

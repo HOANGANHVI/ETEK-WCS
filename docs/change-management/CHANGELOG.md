@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-092 A process can be fixed to an AMR (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- A fixed AMR code is sent as agvCode; WCS then takes no AGV of its own and does not wait for it (the RCS queues: PER_AGV no longer applies to these processes). Empty = no agvCode, as before. sendAgvCode removed. No migration.
+
 ## CR-090 PLC input signals no longer marked unconfirmed (2026-12-01) – MERGED INTO MAIN (51850a2, merge 313ff11) AND APPLIED LOCALLY 2026-12-01
 
 - Display only; the signals stay refused for writing. HeartBit keeps the mark.
