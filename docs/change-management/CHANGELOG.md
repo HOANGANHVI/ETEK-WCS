@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-092 A process can be fixed to an AMR (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-092 A process can be fixed to an AMR (2026-12-01) – MERGED INTO MAIN (786689c, merge 95b2b93) AND APPLIED LOCALLY 2026-12-01
 
 - A fixed AMR code is sent as agvCode; WCS then takes no AGV of its own and does not wait for it (the RCS queues: PER_AGV no longer applies to these processes). Empty = no agvCode, as before. sendAgvCode removed. No migration.
 

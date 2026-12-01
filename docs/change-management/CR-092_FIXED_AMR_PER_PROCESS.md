@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-092-fixed-amr`, **chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (786689c, merge 95b2b93), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: gán mã AMR cho quy trình để thử từng AMR. Có mã thì bản tin tạo Task mang mã đó; để trống thì không gửi, RCS tự chọn |
 | **Nền** | `main` `bcc0446` |
 
