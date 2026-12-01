@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-091-backup-volume`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (02e1bd9, merge 8a7fbaa) 2026-12-01 |
 | **Yêu cầu** | Máy deploy vẫn báo "Thư mục sao lưu chưa sẵn sàng" sau CR-089 |
 | **Nguyên nhân** | Volume `etek_wcs_config_backups` đã có từ trước vẫn thuộc `root`; sửa Dockerfile (CR-089) chỉ được kiểm tra trên volume mới |
 
@@ -18,4 +18,4 @@ Không đổi mã ứng dụng, database, API, RCS, PLC. Rollback: triển khai 
 
 ## Kiểm thử
 
-Cú pháp smoke test đã kiểm tra. **Chưa chạy**: máy phát triển không có Docker; smoke test chạy trên CI khi nhánh được đẩy lên.
+Ngày 2026-12-01: smoke test trên CI (nhánh, máy Linux) đạt, gồm trường hợp volume thuộc `root` được sửa và giữ nguyên tệp. Chưa chạy trên máy deploy Windows.

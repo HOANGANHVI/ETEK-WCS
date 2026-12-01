@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-091 Backup volume owner repaired at start (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-091 Backup volume owner repaired at start (2026-12-01) – MERGED INTO MAIN (02e1bd9, merge 8a7fbaa) AND APPLIED LOCALLY 2026-12-01
 
 - One-shot compose service volume-init gives /config-backups to the application user before the backend starts. Existing files are kept. No migration.
 
