@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-098 Early Mission_Feedback, AMRs numbered by WCS (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- The AMR of an executing task is asked from the RCS and written at once; numbers 1-3 are given and kept by WCS, 10 for an error or a fourth AMR. No migration.
+
 ## CR-095 The reason of a refused RCS plan (2026-12-01) – MERGED INTO MAIN (df6a1ac, merge ff02051) AND APPLIED LOCALLY 2026-12-01
 
 - Specific error codes and texts; unpublished processes are marked on the plan page. No migration.

@@ -17,10 +17,11 @@ namespace WCS.Application.Routing;
 ///  5. the saved WCS → PLC values are sent through the guarded PLC write path. WCS never writes 0 to clear a signal (the PLC does).
 /// </summary>
 public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPlanService plans, IRoutingRepository routing, IPlcRuntime runtime, PlcSignalHandshake requests, RcsPlanHandshake handshake,
-    PlcSimulationState simulation, IExecutionModeGate mode, IClock clock, IPlcEvents events, ILogger<RealPlcCycle> logger)
+    PlcSimulationState simulation, IExecutionModeGate mode, IClock clock, IPlcEvents events, ILegDispatcher dispatcher, LegAssignmentThrottle throttle, ILogger<RealPlcCycle> logger)
 {
     private static readonly string[] Inputs = [PlcSignalNames.MissionRequest, PlcSignalNames.Ready, PlcSignalNames.MissionCompleted];
     private static readonly TimeSpan RetryFailedWrite = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan AskForAmr = TimeSpan.FromSeconds(2);
 
     private sealed record Port(string Station, string PlcId, string Location, bool Shadow);
 
@@ -47,6 +48,8 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             try { await ReadAsync(port, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "The PLC cycle of station {Station} failed. {EventCode}", port.Station, "PLC_CYCLE_FAILED"); }
         }
+        try { await AssignAsync(ports, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The AMR of a task could not be asked from the RCS. {EventCode}", "PLC_AMR_QUERY_FAILED"); }
         try { await FeedbackAsync(ports, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Mission_Feedback could not be prepared. {EventCode}", "PLC_FEEDBACK_FAILED"); }
         await WriteAsync(ct);
@@ -99,6 +102,40 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
         }
     }
 
+    /// <summary>
+    /// CR-098 (project owner): Mission_Feedback is wanted as soon as the RCS has given the task to an AMR, not only when the AMR reaches the station. While the leg of a watched request has no AMR, the RCS is
+    /// asked (queryTaskStatus); the AMR is taken only from a task that is EXECUTING (or already completed): a task that is still queued is not an AMR at work. It sends nothing.
+    /// </summary>
+    private async Task AssignAsync(IReadOnlyList<Port> ports, CancellationToken ct)
+    {
+        if (ports.Count == 0) return;
+        var waiting = await uow.ExecuteAsync(async t =>
+        {
+            var list = new List<(Guid LegId, string RequestCode)>();
+            foreach (var port in ports)
+            {
+                if (await repo.GetSignalAsync(port.Station, PlcSignalNames.MissionRequest, t) is not { OrderId: { } orderId }) continue;
+                if (await routing.GetOrderAsync(orderId, t) is not { IsTerminal: false } order) continue;
+                if (order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault() is { IsTerminal: false, AgvTaskCode: not null, RobotCode: null } leg) list.Add((leg.Id, leg.AgvRequestCode));
+            }
+            return list;
+        }, ct);
+        foreach (var (legId, requestCode) in waiting)
+        {
+            if (!throttle.IsDue(legId, clock.UtcNow, AskForAmr)) continue;
+            throttle.Checked(legId, clock.UtcNow, false);
+            var info = await dispatcher.QueryAsync(requestCode, ct);
+            if (info.Status is not (RcsTaskStatus.Executing or RcsTaskStatus.Completed) || string.IsNullOrWhiteSpace(info.AgvCode)) continue;
+            await uow.ExecuteAsync(async t =>
+            {
+                if (await routing.GetLegAsync(legId, t) is not { IsTerminal: false, RobotCode: null } leg) return 0;
+                leg.RecordRobot(info.AgvCode, clock.UtcNow);
+                routing.Add(new RoutingEvent(leg.OrderId, leg.Id, null, "LEG_ROBOT_ASSIGNED", leg.RobotCode, "RCS", clock.UtcNow));
+                return 0;
+            }, ct);
+        }
+    }
+
     /// <summary>The register of the station that sent the last request follows that order.</summary>
     private Task FeedbackAsync(IReadOnlyList<Port> ports, CancellationToken ct) => uow.ExecuteAsync(async t =>
     {
@@ -110,7 +147,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             int value;
             if (order.State is OrderState.Failed or OrderState.Cancelled or OrderState.ReconciliationRequired) value = 10;
             else if (order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault(l => l.RobotCode is not null)?.RobotCode is { } robot)
-                value = (await plans.EnabledAsync(order.ProcessCode, t))?.AmrNumbers?.FirstOrDefault(x => string.Equals(x.Key, robot, StringComparison.OrdinalIgnoreCase)) is { Value: > 0 } known ? known.Value : 10;
+                value = await plans.AmrNumberAsync(order.ProcessCode, robot, t);
             else value = 0;
             if (last?.Value != value) repo.Add(new PlcWriteRecord(port.Station, PlcSignalNames.Feedback, value, orderId, port.Shadow, clock.UtcNow));
         }
