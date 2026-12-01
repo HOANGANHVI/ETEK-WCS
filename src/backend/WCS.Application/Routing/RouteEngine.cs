@@ -82,8 +82,9 @@ public sealed partial class RouteEngine(
             var (process, version) = await SelectProcessAsync(cmd, location.Code, t);
             var plan = await plans.EnabledAsync(process.Code, t);   // CR-083
             if (cmd.SimulationOnly && real && plan is not { AllowSimulatedPlcInReal: true }) throw AppException.Rejected(SimulationCodes.RealMode, SimulationCodes.RealModeMessage);
-            if (real && plan is not null && !(plan.AllowSimulatedPlcInReal && plcSimulation.Active && plcSimulation.RealAmrConfirmed))
-                throw AppException.Rejected("RCS_PLAN_NEEDS_PLC_SIMULATION", "A process with an RCS plan runs in Real mode only with the PLC simulation switched on and confirmed for real AMRs (a physical PLC is not connected to this process yet).");
+            // CR-083 / CR-086: the PLC values come from the confirmed simulation, or - with the simulation off - from the physical PLC the plan uses
+            if (real && plan is not null && !(plcSimulation.Active ? plan.AllowSimulatedPlcInReal && plcSimulation.RealAmrConfirmed : plan.RealPlc != RealPlcModes.Off))
+                throw AppException.Rejected("RCS_PLAN_NEEDS_PLC_SIMULATION", "A process with an RCS plan runs in Real mode only with a PLC source: the PLC simulation switched on and confirmed for real AMRs, or the plan set to use the physical PLC (Shadow or Live).");
             var snapshot = ProcessSnapshot.Of(process, version);
             if (real && plan is null)
             {

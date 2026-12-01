@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
-import type { RcsPlan, RcsPlanDefinition, RcsPlanPhase } from '../api/rcsPlanTypes'
-import { Button, Panel } from '../components/ui'
+import type { RcsPlan, RcsPlanDefinition, RcsPlanLocation, RcsPlanPhase, RealPlcMode } from '../api/rcsPlanTypes'
+import { Button, Panel, Pill } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -24,10 +24,17 @@ function PhaseFields({ title, value, onChange, name }: { title: string; name: st
   )
 }
 
+interface LocationRow extends RcsPlanLocation { code: string }
+interface AmrRow { robot: string; number: number }
+
 function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: boolean; plan: RcsPlanDefinition }; onSaved: () => void }) {
   const t = useT()
   const [enabled, setEnabled] = useState(initial.enabled)
   const [plan, setPlan] = useState(initial.plan)
+  const [places, setPlaces] = useState<LocationRow[]>(() => Object.entries(initial.plan.locations ?? {}).map(([c, l]) => ({ code: c, ...l })).sort((a, b) => a.code.localeCompare(b.code)))
+  const [amrs, setAmrs] = useState<AmrRow[]>(() => Object.entries(initial.plan.amrNumbers ?? {}).map(([robot, number]) => ({ robot, number })))
+  const place = (i: number, patch: Partial<LocationRow>) => setPlaces(places.map((r, n) => (n === i ? { ...r, ...patch } : r)))
+  const amr = (i: number, patch: Partial<AmrRow>) => setAmrs(amrs.map((r, n) => (n === i ? { ...r, ...patch } : r)))
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -35,7 +42,13 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
     <label className="inline-check"><input type="checkbox" data-field={key} checked={plan[key]} onChange={(e) => setPlan({ ...plan, [key]: e.target.checked })} /> {t(label)}</label>
   const save = async () => {
     setBusy(true); setDone(false); setError(null)
-    try { await api.saveRcsPlan(code, enabled, plan); setDone(true); onSaved() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+    // rows without a location code or robot code are not saved
+    const body: RcsPlanDefinition = {
+      ...plan,
+      locations: Object.fromEntries(places.filter((r) => r.code.trim()).map((r) => [r.code.trim(), { positionCode: r.positionCode, positionType: r.positionType, waitPosition: r.waitPosition }])),
+      amrNumbers: Object.fromEntries(amrs.filter((r) => r.robot.trim()).map((r) => [r.robot.trim(), r.number])),
+    }
+    try { await api.saveRcsPlan(code, enabled, body); setDone(true); onSaved() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
   }
   return (
     <div data-plan-editor={code}>
@@ -46,12 +59,76 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
       {check('skipReceiveRequest', 'rcsPlan.skipReceive')}
       {check('allowSimulatedPlcInReal', 'rcsPlan.allowSim')}
       {check('sendAgvCode', 'rcsPlan.sendAgv')}
+      <label className="field"><span className="field-label">{t('rcsPlan.realPlc')}</span>
+        <select data-field="realPlc" value={plan.realPlc ?? 'Off'} onChange={(e) => setPlan({ ...plan, realPlc: e.target.value as RealPlcMode })}>
+          <option value="Off">{t('rcsPlan.real_Off')}</option><option value="Shadow">{t('rcsPlan.real_Shadow')}</option><option value="Live">{t('rcsPlan.real_Live')}</option>
+        </select>
+      </label>
+      {plan.realPlc === 'Live' && <div className="notice notice-bad" role="alert">{t('rcsPlan.liveWarning')}</div>}
+
+      <h3>{t('rcsPlan.locations')}</h3>
+      <p className="muted small">{t('rcsPlan.locationsHint')}</p>
+      <div className="rs-scroll">
+        <table className="rs-table" data-table="plan-locations">
+          <thead><tr><th>{t('rcsPlan.locationCode')}</th><th>{t('rcsPlan.positionCode')}</th><th>{t('rcsPlan.positionType')}</th><th>{t('rcsPlan.waitPosition')}</th><th /></tr></thead>
+          <tbody>
+            {places.map((r, i) => (
+              <tr key={i}>
+                <td><input aria-label={t('rcsPlan.locationCode')} size={6} value={r.code} onChange={(e) => place(i, { code: e.target.value })} /></td>
+                <td><input aria-label={t('rcsPlan.positionCode')} size={10} value={r.positionCode} onChange={(e) => place(i, { positionCode: e.target.value })} /></td>
+                <td><input aria-label={t('rcsPlan.positionType')} size={3} value={r.positionType} onChange={(e) => place(i, { positionType: e.target.value })} /></td>
+                <td><input aria-label={t('rcsPlan.waitPosition')} size={10} value={r.waitPosition} onChange={(e) => place(i, { waitPosition: e.target.value })} /></td>
+                <td><Button size="sm" onClick={() => setPlaces(places.filter((_, n) => n !== i))}>{t('rcsPlan.removeRow')}</Button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="btn-row"><Button data-add-location onClick={() => setPlaces([...places, { code: '', positionCode: '', positionType: '00', waitPosition: '' }])}>{t('rcsPlan.addLocation')}</Button></div>
+
+      <h3>{t('rcsPlan.amrs')}</h3>
+      {amrs.map((r, i) => (
+        <div className="btn-row" key={i}>
+          <input aria-label={t('rcsPlan.robotCode')} placeholder={t('rcsPlan.robotCode')} size={12} value={r.robot} onChange={(e) => amr(i, { robot: e.target.value })} />
+          <select aria-label={t('rcsPlan.amrs')} value={r.number} onChange={(e) => amr(i, { number: Number(e.target.value) })}>{[1, 2, 3].map((n) => <option key={n} value={n}>AGV{n}</option>)}</select>
+          <Button size="sm" onClick={() => setAmrs(amrs.filter((_, n) => n !== i))}>{t('rcsPlan.removeRow')}</Button>
+        </div>
+      ))}
+      <div className="btn-row"><Button onClick={() => setAmrs([...amrs, { robot: '', number: 1 }])}>{t('rcsPlan.addAmr')}</Button></div>
+
       <div className="btn-row">
         <Button variant="primary" disabled={busy} data-save-plan onClick={() => void save()}>{t('rcsPlan.save')}</Button>
         {done && <span className="notice notice-ok" role="status">{t('rcsPlan.saved')}</span>}
       </div>
       {error && <div className="notice notice-bad" role="alert">{error}</div>}
     </div>
+  )
+}
+
+/** CR-086: what WCS read from the physical PLC and what it wrote (in shadow: would have written). Read every three seconds; reading sends nothing. */
+function PlcLog() {
+  const t = useT()
+  const log = useApi(useCallback(() => api.rcsPlanPlc(), []))
+  const reload = log.reload
+  useEffect(() => { const timer = window.setInterval(reload, 3000); return () => window.clearInterval(timer) }, [reload])
+  const data = log.data
+  if (!data || (data.signals.length === 0 && data.writes.length === 0)) return <Panel title={t('rcsPlan.plcLog')}><p className="muted small">{t('rcsPlan.plcLogEmpty')}</p></Panel>
+  return (
+    <Panel title={t('rcsPlan.plcLog')}>
+      <div className="rs-scroll">
+        <table className="rs-table" data-table="plc-signals">
+          <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.signal')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.note')}</th></tr></thead>
+          <tbody>{data.signals.map((s) => <tr key={s.station + s.signal}><td>{s.station}</td><td className="mono">{s.signal}</td><td>{s.value}</td><td>{formatDateTime(s.changedAt)}</td><td>{s.note}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <div className="rs-scroll">
+        <table className="rs-table" data-table="plc-writes">
+          <thead><tr><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.signal')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.writeState')}</th><th>{t('rcsPlan.note')}</th></tr></thead>
+          <tbody>{data.writes.map((w) => <tr key={w.id} data-write={w.state}><td>{formatDateTime(w.updatedAt)}</td><td>{w.station}</td><td className="mono">{w.signal}</td><td>{w.value}</td>
+            <td><Pill tone={w.state === 'Sent' ? 'ok' : w.state === 'Failed' || w.state === 'Unknown' ? 'bad' : 'muted'}>{t(`rcsPlan.write_${w.state}` as MsgKey)}</Pill></td><td>{w.detail}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </Panel>
   )
 }
 
@@ -68,7 +145,7 @@ export function RcsPlansPage() {
   // a new plan starts with the trigger location of the process as a suggestion; every field is saved only as the Admin leaves it
   const initial = saved ?? {
     enabled: false,
-    plan: { taskTyp: '', pick: phase(process?.triggerLocationCodes?.[0] ?? ''), drop: phase(''), skipReceiveRequest: true, allowSimulatedPlcInReal: true, sendAgvCode: false },
+    plan: { taskTyp: '', pick: phase(process?.triggerLocationCodes?.[0] ?? ''), drop: phase(''), skipReceiveRequest: false, allowSimulatedPlcInReal: true, sendAgvCode: false, realPlc: 'Off' as RealPlcMode },
   }
   return (
     <div className="rs-page">
@@ -83,6 +160,7 @@ export function RcsPlansPage() {
         </label>
         {code && !processes.loading && !plans.loading && <Editor key={code} code={code} initial={initial} onSaved={plans.reload} />}
       </Panel>
+      <PlcLog />
     </div>
   )
 }

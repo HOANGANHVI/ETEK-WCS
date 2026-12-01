@@ -36,7 +36,9 @@ internal sealed class RealLegDispatcher(HikRcsClient rcs, IOptions<RealDispatchO
                 if (seen.Status == RcsTaskStatus.Unknown) return new LegDispatchResult(LegDispatchOutcome.Blocked, null, StateUnknown);
                 if (seen.Status != RcsTaskStatus.NotFound) return new LegDispatchResult(LegDispatchOutcome.Accepted, seen.RcsTaskCode ?? request.RequestCode, null);
             }
-            return Map(await rcs.CreatePlanTaskAsync(request.RequestCode, request.RobotCode, plan, ct));
+            if (string.IsNullOrWhiteSpace(request.SourceLocationCode) || string.IsNullOrWhiteSpace(request.DestinationLocationCode))
+                return new LegDispatchResult(LegDispatchOutcome.Blocked, null, "LEG_LOCATIONS_INCOMPLETE");
+            return Map(await rcs.CreatePlanTaskAsync(request.RequestCode, request.RobotCode, plan, request.SourceLocationCode, request.DestinationLocationCode, ct));
         }
         var t = options.Value.LegTemplate;
         if (t is null || string.IsNullOrWhiteSpace(t.TaskTyp)) return new LegDispatchResult(LegDispatchOutcome.Blocked, null, Reason);

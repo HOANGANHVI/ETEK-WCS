@@ -351,14 +351,15 @@ public sealed class PlcConfigService(IPlcConfigRepository repo, IUnitOfWork uow,
 }
 
 /// <summary>
-/// CR-046: the signals of the IO map of 22/11/2026. None is confirmed by the PLC engineer (value codes, handshake, reset), so none can be approved for writing or written to a real PLC,
-/// whatever address, approval or declaration it has. A name leaves this list only through an approved change.
+/// CR-046: the signals of the IO map of 22/11/2026 that may not be approved for writing or written to a real PLC, whatever address, approval or declaration they have. A name leaves this list only
+/// through an approved change. CR-086 (project owner 2026-11-30): AGV_RequestTranfer, AGV_TranferCompleted and Mission_Feedback left it; the PLC -> WCS signals are never written, HeartBit is not approved.
+/// Writing still needs every other lock: real read-write mode, write approval of the point, the deployment allow list and no reserved register.
 /// </summary>
 public static class UnconfirmedSignals
 {
     private static readonly HashSet<string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
-        "PLC_MissionRequest", "PLC_ReaddyTranfer", "PLC_MissionCompleted", "AGV_RequestTranfer", "AGV_TranferCompleted", "Mission_Feedback", "HeartBit",
+        "PLC_MissionRequest", "PLC_ReaddyTranfer", "PLC_MissionCompleted", "HeartBit",
     };
 
     public static bool Contains(string signalName) => Names.Contains(signalName);

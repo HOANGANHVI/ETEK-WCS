@@ -25,6 +25,7 @@ public sealed class RoutingHostedService(IServiceScopeFactory scopes, IPlcRuntim
         {
             await Guarded("PLC link recovery", () => MonitorLinksAsync(stoppingToken));
             await Guarded("PLC request resume", async () => { await using var s = scopes.CreateAsyncScope(); await s.ServiceProvider.GetRequiredService<IPlcRequestService>().ResumeOrphansAsync(stoppingToken); });
+            await Guarded("Real PLC cycle", async () => { await using var s = scopes.CreateAsyncScope(); await s.ServiceProvider.GetRequiredService<RealPlcCycle>().RunOnceAsync(stoppingToken); });   // CR-086
             await Guarded("Route engine", async () => { await using var s = scopes.CreateAsyncScope(); await s.ServiceProvider.GetRequiredService<IRouteEngine>().RunOnceAsync(stoppingToken); });
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

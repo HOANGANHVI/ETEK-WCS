@@ -190,6 +190,9 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
 
     private const string ReceiveRecorded = "RECEIVE_REQUEST_RECORDED";
 
+    /// <summary>Orders created from a PHYSICAL PLC request (CR-086). The simulated AMR handshake does not apply to them.</summary>
+    public const string RealRequestKeyPrefix = "PLCREAL:";
+
     private async Task<bool> IsDestinationOfSomeProcessAsync(string location, CancellationToken ct)
     {
         foreach (var p in (await routing.ListProcessesAsync(ct)).Where(p => p.Enabled && !p.ReviewBlocked))
@@ -199,22 +202,42 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
         return false;
     }
 
-    private async Task<SignalEntry> RequestAsync(string station, string plcId, string location, string? previous, int value, CancellationToken ct)
+    /// <summary>CR-086: a request read from the physical PLC. Only processes whose RCS plan uses the physical PLC answer it. The request key carries the time of the change, so one signal makes one order.</summary>
+    public Task<SignalEntry> RealRequestAsync(string station, string plcId, string location, int value, DateTimeOffset changedAt, CancellationToken ct = default) =>
+        RequestAsync(station, plcId, location, null, value, ct, changedAt);
+
+    private async Task<SignalEntry> RequestAsync(string station, string plcId, string location, string? previous, int value, CancellationToken ct, DateTimeOffset? real_ = null)
     {
+        var physical = real_ is not null;
         const string signal = PlcSignalNames.MissionRequest;
-        SignalEntry Reject(string code, string detail, string result = "Rejected") => Log(station, signal, value.ToString(), true, result, code, detail, null, state.Request(station), null, "Request 1");
+        SignalEntry Reject(string code, string detail, string result = "Rejected") => physical
+            ? new SignalEntry(0, clock.UtcNow, station, signal, value.ToString(), "PlcToWcs", result, code, detail, null, null, null, "Request 1")
+            : Log(station, signal, value.ToString(), true, result, code, detail, null, state.Request(station), null, "Request 1");
         if (value == 0) return Log(station, signal, "0", true, "Accepted", "REQUEST_RESET", "The request signal is back to 0; a new request can be counted. Nothing running is cancelled", null, state.Request(station), null, "Request 1");
         if (value == 10) return Reject("PLC_ERROR_NOT_DEFINED", "The PLC reports an error (10). No approved handling exists: nothing is created or changed");
+        if (value is not (1 or 2)) return Reject("WRONG_VALUE", $"{signal} = {value} is not a request");
         if (previous is not (null or "" or "0")) return Reject("REQUEST_NOT_RESET", $"{signal} was {previous}: set it to 0 before a new request (one request per change from 0)", "Duplicate");
         var type = value == 1 ? RequestType.PickupRequest : RequestType.DeliveryRequest;
         var check = await uow.ExecuteAsync<(string? Code, string Detail, BusinessProcess? Process)>(async t =>
         {
             var real = await modeGate.ModeForNewWorkAsync(t) == Domain.Rcs.ExecutionMode.Real;
             if (engines.EngineFor(station) is StationEngine.Task or StationEngine.Invalid) return (StationEngineCodes.IsTask, $"Station {station} is not assigned to the transport order engine", null);
-            if (state.Request(station) is { } open && await routing.GetOrderAsync(open, t) is { IsTerminal: false } running)
+            if (!physical && state.Request(station) is { } open && await routing.GetOrderAsync(open, t) is { IsTerminal: false } running)
                 return ("STATION_REQUEST_OPEN", $"The request {running.RequestKey} of this station is not finished", null);
-            if (state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null) return ("PORT_BUSY", $"Station {station} is serving another task", null);
+            if (!physical && state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null) return ("PORT_BUSY", $"Station {station} is serving another task", null);
             var found = (await routing.FindPublishedAsync(type, null, location, t)).Where(x => !x.Process.ReviewBlocked).ToList();
+            if (physical)
+            {
+                var mine = new List<(BusinessProcess Process, BusinessProcessVersion Version)>();
+                foreach (var x in found) if (await plans.EnabledAsync(x.Process.Code, t) is { } p && p.RealPlc != RealPlcModes.Off) mine.Add(x);
+                found = mine;
+                if (found.Count > 1 && type == RequestType.PickupRequest && await locations.GetByCodeAsync(location, t) is { } here)
+                {   // the signal carries no rack type: the rack WCS records at the station decides which process fetches it
+                    var holding = new List<(BusinessProcess Process, BusinessProcessVersion Version)>();
+                    foreach (var x in found) if (await racks.FindUnreservedAsync(here.Id, x.Process.RackKind == RackKind.Full ? RackStatus.Full : RackStatus.Empty, t) is not null) holding.Add(x);
+                    if (holding.Count > 0) found = holding;
+                }
+            }
             if (found.Count == 0 && type == RequestType.DeliveryRequest && await IsDestinationOfSomeProcessAsync(location, t))
             {   // CR-079: no process fetches a rack for this station; its signal is recorded as a request to receive one
                 var station_ = await locations.GetByCodeAsync(location, t);
@@ -224,15 +247,16 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 routing.Add(new StationReceiveRequest(location, PlcSignalNames.Actor, clock.UtcNow));
                 return (ReceiveRecorded, $"{location} asks to receive a rack: recorded; a transport order may bring one. No rack is fetched for it", null);
             }
+            if (found.Count == 0 && physical) return ("PROCESS_NOT_FOUND", $"No process with a physical PLC plan answers a {type} at {location}", null);
             if (found.Count == 0) return real ? (SimulationCodes.RealMode, SimulationCodes.RealModeMessage, null) : ("PROCESS_NOT_FOUND", $"No published process answers a {type} at {location}", null);
             if (found.Count > 1) return ("PROCESS_AMBIGUOUS", $"More than one published process answers a {type} at {location}: {string.Join(", ", found.Select(x => x.Process.Code))}", null);
-            if (real)
+            if (!physical && real)
             {   // CR-083: a simulated signal reaches the real RCS only for a process whose plan allows it, with the confirmation given when the simulation was switched on
                 if (await plans.EnabledAsync(found[0].Process.Code, t) is not { AllowSimulatedPlcInReal: true }) return (SimulationCodes.RealMode, SimulationCodes.RealModeMessage, null);
                 if (!simulation.RealAmrConfirmed) return ("SIMULATION_NOT_CONFIRMED_FOR_REAL", "Switch the PLC simulation on again and confirm that its signals may move real AMRs", null);
                 return (null, "", found[0].Process);
             }
-            if (!amr.Enabled) return ("AMR_SIMULATION_OFF", "Start the AMR simulation first: without it no AMR drives to the station", null);   // a recorded receive request (above) needs none
+            if (!physical && !amr.Enabled) return ("AMR_SIMULATION_OFF", "Start the AMR simulation first: without it no AMR drives to the station", null);   // a recorded receive request (above) needs none
             var process = found[0].Process;
             var at = await locations.GetByCodeAsync(location, t);
             if (at is null) return ("LOCATION_NOT_FOUND", $"Location {location} not found", null);
@@ -245,11 +269,11 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
         if (check.Code == ReceiveRecorded) return Log(station, signal, value.ToString(), true, "Accepted", check.Code, check.Detail, null, null, null, "Request 1");
         if (check.Code is not null) return Reject(check.Code, check.Detail);
 
-        var requestId = $"SIM-{station}-{clock.UtcNow:yyyyMMddHHmmssfff}";   // internal id of the simulator: the IO map has no request id signal
+        var requestId = physical ? $"{real_!.Value.UtcDateTime:yyyyMMddHHmmssfff}-{value}" : $"SIM-{station}-{clock.UtcNow:yyyyMMddHHmmssfff}";   // internal id of the simulator: the IO map has no request id signal
         try
         {
-            var started = await engine.StartAsync(new StartOrderCommand($"{PlcSignalNames.RequestKeyPrefix}{plcId}:{station}:{requestId}", location, type, check.Process!.RackKind, check.Process.Code, PlcSignalNames.Actor, SimulationOnly: true), ct);
-            state.SetRequest(station, started.Order.Id);
+            var started = await engine.StartAsync(new StartOrderCommand($"{(physical ? RealRequestKeyPrefix : PlcSignalNames.RequestKeyPrefix)}{plcId}:{station}:{requestId}", location, type, check.Process!.RackKind, check.Process.Code, physical ? RcsPlanHandshake.RealActor : PlcSignalNames.Actor, SimulationOnly: !physical), ct);
+            if (!physical) state.SetRequest(station, started.Order.Id);
             return Log(station, signal, value.ToString(), true, "Accepted", "REQUEST_ACCEPTED", $"{Op(value == 2)} request: transport order of {check.Process.Code} created ({started.Order.State}{(started.Order.StateReason is { Length: > 0 } why ? $": {why}" : "")})",
                 null, started.Order.Id, requestId, "Request 1");
         }

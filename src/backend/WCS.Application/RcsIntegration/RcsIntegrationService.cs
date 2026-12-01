@@ -48,7 +48,7 @@ public sealed record RcsAttention(IReadOnlyList<RcsSessionView> Sessions, IReadO
 /// CR-080: the persistent side of the WCS - RCS integration: sessions, the continueTask outbox and the callback inbox. It sends nothing and decides no business step:
 /// it never confirms a pick or a drop, never completes or fails a task and never releases an AGV, a rack or a reservation.
 /// </summary>
-public sealed class RcsIntegrationService(IUnitOfWork uow, IRcsIntegrationRepository repo, ITransportTaskRepository tasks, IRoutingRepository routing, ILocationRepository locations, IClock clock)
+public sealed class RcsIntegrationService(IUnitOfWork uow, IRcsIntegrationRepository repo, ITransportTaskRepository tasks, IRoutingRepository routing, ILocationRepository locations, IClock clock, IRcsPlanRepository planRepo)
 {
     public static string TriggerKey(string destinationCode) => "destination:" + destinationCode;
 
@@ -122,6 +122,8 @@ public sealed class RcsIntegrationService(IUnitOfWork uow, IRcsIntegrationReposi
         if ((await repo.ListContinuesAsync([RcsContinueState.Sending, RcsContinueState.Rejected, RcsContinueState.Unknown], 500, t)).Any(c => c.SessionId == s.Id))
         { s.SetNote("WAITING_CONTINUE_DECISION: a continueTask request has no accepted result", now); return 0; }
         var plc = places.Where(p => p.RequiresPlcPermission).Select(p => p.Code).Distinct().ToList();
+        // CR-086: a planned leg whose PLC cycle WCS ran itself (every step completed) has nothing left to check
+        if (plc.Count > 0 && s is { OwnerKind: RcsSessionOwner.Leg, OwnerId: { } planned } && await planRepo.ListStatesAsync(planned, t) is { Count: 2 } steps && steps.All(x => x.Stage == LegTriggerStage.Completed)) plc.Clear();
         if (plc.Count > 0) { s.SetNote($"WAITING_PLC: {string.Join(", ", plc)} is a PLC station and the PLC cycle is not integrated; an Admin closes after checking it", now); return 0; }
         s.Close("WCS", "RCS completed and drop confirmed; no PLC station", now);
         return 0;

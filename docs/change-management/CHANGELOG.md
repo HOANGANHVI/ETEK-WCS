@@ -1,5 +1,12 @@
 # Change Log
 
+## CR-086 Real PLC cycle for processes with an RCS plan (2026-11-30) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- With the PLC simulation off, a plan in mode Shadow or Live reads the physical PLC; Live writes AGV_RequestTranfer, AGV_TranferCompleted and Mission_Feedback through the guarded write path and sends continueTask on the PLC permission.
+- Plans cover several stations and buffers; early callbacks wait; RCS sessions of planned legs close by themselves.
+- The three AGV signals may be approved for writing; reserved registers keep their default and are released only by PLC_WRITE_RELEASED_REGISTERS.
+- Migration AddRealPlcCycle (additive). Verified with an in-memory PLC and a mock RCS only.
+
 ## CR-085 (S1) Only RCS code 0 is a success (2026-11-30) – MERGED INTO MAIN (7d8660f, merge 9d5d320) AND APPLIED LOCALLY 2026-11-30
 
 - Code 6 ("request number already exists") is no longer treated as accepted: the outcome is unknown; a continueTask is held for an Admin, a create is checked with queryTaskStatus. No migration.

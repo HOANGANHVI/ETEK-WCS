@@ -46,7 +46,8 @@ public static class PlcWriteGuard
     /// <summary>Whether the registers the point occupies include a reserved one. NULL = the reserved list is unreadable.</summary>
     public static bool? OverlapsReserved(PlcRuntimeOptions o, IoPointRef p)
     {
-        if (ReservedRanges(o.Write.ReservedAddresses) is not { } ranges) return null;
+        var released = (o.Write.ReleasedAddressesText ?? "").Split([',', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (ReservedRanges(o.Write.ReservedAddresses.Where(x => !released.Contains((x ?? "").Trim()))) is not { } ranges) return null;
         var text = p.Address?.Trim().ToUpperInvariant() ?? "";
         if (!DeviceAddress.TryParse(text, out var a)) return text.StartsWith('M') || text.StartsWith('D') ? true : false;   // an M/D address that cannot be read is treated as reserved; reserved entries are M/D only
         var last = a.Number + Math.Max(1, p.DataType == PlcDataType.String ? p.WordLength ?? 1 : 1) - 1;

@@ -99,7 +99,7 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
     }
 
     // ------------------------------------------------------------------------------------------------ CR-083: a leg of a process with an RCS plan
-    public Task<RcsCallResult> CreatePlanTaskAsync(string requestCode, string? robotCode, WCS.Application.Routing.RcsPlanDefinition plan, CancellationToken ct = default) =>
+    public Task<RcsCallResult> CreatePlanTaskAsync(string requestCode, string? robotCode, WCS.Application.Routing.RcsPlanDefinition plan, string sourceCode, string destinationCode, CancellationToken ct = default) =>
         Guarded("genAgvSchedulingTask", requestCode, async () =>
         {
             if (GlobalCheck() is { } notReady) return notReady;
@@ -107,7 +107,8 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
             if (plan.SendAgvCode && robotCode is { Length: > 5 }) return Reject(MappingMissing, "The AMR code is longer than 5 characters (agvCode); nothing was sent.");
             var body = Base(ReqCodeOf(requestCode));
             body["taskTyp"] = plan.TaskTyp;
-            body["positionCodePath"] = new object[] { new { positionCode = plan.Pick.PositionCode, type = plan.Pick.PositionType }, new { positionCode = plan.Drop.PositionCode, type = plan.Drop.PositionType } };
+            var from = plan.At(WCS.Domain.Routing.LegPhase.Pick, sourceCode); var to = plan.At(WCS.Domain.Routing.LegPhase.Drop, destinationCode);
+            body["positionCodePath"] = new object[] { new { positionCode = from.PositionCode, type = from.PositionType }, new { positionCode = to.PositionCode, type = to.PositionType } };
             body["taskCode"] = requestCode;
             if (plan.SendAgvCode && !string.IsNullOrEmpty(robotCode)) body["agvCode"] = robotCode;
             return await CreateAndTrackAsync(body, requestCode, plan.TaskTyp, plan.SendAgvCode ? robotCode : null, ct);

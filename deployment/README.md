@@ -243,6 +243,29 @@ Chức năng **bật sẵn** sau khi triển khai, **không cần** sửa `appse
 - Áp dụng cần **chế độ bảo trì bật** và **không còn Task/Order/giao dịch trạm đang chạy**; sau khi áp dụng chế độ bảo trì vẫn bật cho tới khi quản trị viên tắt.
 - Khuyến nghị: thử trên môi trường kiểm thử trước; kiểm tra bản xem trước; sau khi áp dụng, kỹ sư PLC kiểm tra lại mapping IO (nếu có thay đổi) trước khi Publish quy trình.
 
+## Chạy chu trình với PLC thật (CR-086)
+
+WCS sẽ **ghi vào PLC thật** và cho AMR vào trạm theo tín hiệu của PLC. **Chưa được kiểm chứng tại hiện trường.** Kỹ sư PLC và người giám sát AMR (nút dừng khẩn) phải có mặt.
+
+### Bước A – Chạy bóng (bắt buộc trước)
+
+1. `deploy.ps1`. Giữ PLC ở chế độ chỉ đọc được; bật kết nối PLC-04.
+2. Trang *Quy trình*: các quy trình dùng PLC thật đã Published, có phạm vi hàng đợi; trạm đã gắn vị trí (E1, E2, G1, G2).
+3. Trang *Quy trình RCS theo PLC*: với mỗi quy trình, khai `taskTyp`; callback lấy `applyToAgv` / `release`, bước `2`; thả `applyFromAgv` / `release`, bước `4`; **bảng vị trí** cho mọi trạm và buffer (ví dụ `E1` / `00` / `E1_1`); bảng AMR → AGV1-3; **PLC thật = Chạy bóng**; bật kế hoạch.
+4. *Mô phỏng PLC* **tắt**; chuyển chế độ vận hành **Real**.
+5. Cho PLC gửi yêu cầu. Xem bảng *Tín hiệu PLC thật* trên trang kế hoạch: tín hiệu đọc đúng trạm, đúng giá trị; các dòng "Chạy bóng" đúng giá trị WCS sẽ ghi. Trong chạy bóng WCS **tạo Task** (AMR chạy tới điểm chờ) nhưng không gửi `continueTask`; kết thúc bằng tay trên RCS rồi hủy lệnh.
+
+### Bước B – Chạy thật
+
+1. `.env`: `PLC_WRITE_ENABLED=true`; `PLC_WRITE_RELEASED_REGISTERS=D1600-D1601,D1610-D1611,D1620-D1621,D1630-D1631` (chỉ các trạm sẽ chạy); `PLC_WRITE_ALLOWLIST` mỗi tín hiệu một mục, ví dụ `PLC-04|E1|AGV_RequestTranfer|D1600;PLC-04|E1|AGV_TranferCompleted|D1600;PLC-04|E1|Mission_Feedback|D1601` (làm tương tự cho trạm khác). Chạy lại `deploy.ps1`.
+2. *Cấu hình chạy thật*: chế độ PLC `RealReadWrite`, bật ghi, xác nhận.
+3. Trang cấu hình IO: **duyệt ghi** ba tín hiệu AGV của từng trạm.
+4. Trang kế hoạch: **PLC thật = Chạy thật**. Chạy một chuyến, theo dõi bảng ghi: phải là "Đã ghi". "Lỗi" hoặc "Chưa rõ": dừng và kiểm tra.
+
+### Dừng
+
+Đặt kế hoạch về *Không dùng* sau khi hết lệnh, hoặc đưa PLC về chỉ đọc. Khi nghi ngờ: nút dừng khẩn trước, phần mềm sau.
+
 ## Chạy quy trình PH2-15 (E1 → E2) với RCS thật (CR-083)
 
 Tín hiệu PLC ở bản này là **mô phỏng** (người bấm trên WCS) còn **AMR chạy thật**: phải có người giám sát cạnh E1, E2 và giữ nút dừng khẩn. Trước mỗi tín hiệu "cho lấy / cho thả", kiểm tra thực tế cửa và kẹp. **Chưa được kiểm chứng với RCS thật.** Ứng dụng khác đang tự gửi `continueTask` cho cùng template phải được tắt.
