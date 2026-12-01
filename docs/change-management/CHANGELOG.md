@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-086 Real PLC cycle for processes with an RCS plan (2026-11-30) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-086 Real PLC cycle for processes with an RCS plan (2026-11-30) – MERGED INTO MAIN (c2a21f7, merge b540e9d) AND APPLIED LOCALLY 2026-12-01, NOT VERIFIED ON SITE
 
 - With the PLC simulation off, a plan in mode Shadow or Live reads the physical PLC; Live writes AGV_RequestTranfer, AGV_TranferCompleted and Mission_Feedback through the guarded write path and sends continueTask on the PLC permission.
 - Plans cover several stations and buffers; early callbacks wait; RCS sessions of planned legs close by themselves.

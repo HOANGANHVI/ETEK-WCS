@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-11-30: "Toàn bộ code để sẵn sàng chạy thật"). Đã triển khai trên nhánh `feature/cr-086-real-plc-cycle`, **chưa commit / merge**. **Chưa kiểm chứng với PLC thật** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-11-30: "Toàn bộ code để sẵn sàng chạy thật"). **Đã triển khai, đã merge vào `main`** (c2a21f7, merge b540e9d), áp dụng trên máy phát triển 2026-12-01. **Chưa kiểm chứng với PLC thật** |
 | **Yêu cầu** | Chủ dự án, 2026-11-30: PLC và RCS đã là thật; sửa nghiệp vụ chạy đúng chu trình (sơ đồ 4 giai đoạn kèm yêu cầu). `continueTask` xuất phát từ phép của PLC |
 | **Nền** | `main` `d53310f`; giai đoạn G2 của CR-083 |
 
