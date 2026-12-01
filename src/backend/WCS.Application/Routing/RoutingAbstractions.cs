@@ -75,6 +75,8 @@ public interface IRoutingRepository
     Task<bool> HasLegWithoutDestinationAsync(WCS.Domain.Common.RackKind kind, CancellationToken ct = default);
     /// <summary>CR-028: legs that are on their way (an AGV chosen by WCS, or sent to the RCS) and not finished. Legacy legs carry an AgvId; RcsManaged legs are sent (task code / in progress) with no AgvId.</summary>
     Task<int> CountInFlightLegsByModeAsync(bool rcsManaged, CancellationToken ct = default);
+    /// <summary>CR-092: unfinished legs without a WCS AGV that belong to Real orders of a process fixed to an AMR (they are not legs of the RcsManaged dispatch).</summary>
+    Task<int> CountFixedAmrLegsAsync(CancellationToken ct = default);
     /// <summary>CR-028: legs of RcsManaged dispatch that were sent to the RCS (task code set, no AgvId) and are not finished: their AMR is asked from the RCS.</summary>
     Task<IReadOnlyList<Guid>> ListManagedLegIdsToSyncAsync(int take, CancellationToken ct = default);
     Task<IReadOnlyList<Guid>> ListOpenOrderIdsAsync(int take, CancellationToken ct = default);

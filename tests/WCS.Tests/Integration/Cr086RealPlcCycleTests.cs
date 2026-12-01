@@ -175,6 +175,7 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         var (_, task) = await RequestedAsync(s, receive: false);                                   // E1 -> the buffer P1
         var create = s.Rcs.Bodies("genAgvSchedulingTask").Single().RootElement;
         Assert.Equal("TESTTRIP", create.GetProperty("taskTyp").GetString());
+        Assert.False(create.TryGetProperty("agvCode", out _));                                    // CR-092: no code on the process = the RCS chooses
         Assert.Equal(["E1:00", "P1:00"], create.GetProperty("positionCodePath").EnumerateArray().Select(p => p.GetProperty("positionCode").GetString() + ":" + p.GetProperty("type").GetString()));
         await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
         Assert.Equal(1, s.Rcs.Count("continueTask"));
@@ -188,6 +189,28 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(OrderState.Completed, (await s.Order())!.State);
         var listed = await s.With(sp => sp.GetRequiredService<RcsPlanService>().ListAsync());
         Assert.Equal("T-REAL", Assert.Single(listed).ProcessCode);
+    }
+
+    // ------------------------------------------------------------------ CR-092: a process fixed to an AMR
+    [Fact]
+    public async Task A_process_fixed_to_an_AMR_sends_its_code_without_a_WCS_AGV_even_when_that_one_is_off()
+    {
+        await using var s = await SiteAsync(common: true);
+        await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-REAL", true, Inherits(RealPlcModes.Live) with { AgvCode = "123456" })));
+        var common = await s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "*", false, Common() with { AgvCode = "999" }));
+        Assert.Null(common.Plan.AgvCode);                                                        // per process only
+        await s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-REAL", true, Inherits(RealPlcModes.Live) with { AgvCode = " 1234 " }));
+        await s.H.Db(async db => await db.Database.ExecuteSqlRawAsync("UPDATE agvs SET \"Enabled\" = FALSE"));   // no AGV of WCS is needed
+
+        var (order, task) = await RequestedAsync(s, receive: false);
+        Assert.Equal("1234", s.Rcs.Bodies("genAgvSchedulingTask").Single().RootElement.GetProperty("agvCode").GetString());
+        Assert.Null(order.Legs.Single().AgvId);
+        Assert.True((await s.With(sp => sp.GetRequiredService<WCS.Application.Fleet.DispatchModeGuard>().CheckAsync("Legacy"))).Allowed);   // a restart is not refused
+
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle(); await s.Plc("E1", Done, 2);
+        await s.Callback(task, "applyFromAgv", "P1_1"); await s.Callback(task, "release", "P1_1"); await s.Cycle();
+        Assert.Equal(OrderState.Completed, (await s.Order())!.State);
     }
 
     // ------------------------------------------------------------------ CR-089: in the Real mode only locations without a PLC have controlled stock

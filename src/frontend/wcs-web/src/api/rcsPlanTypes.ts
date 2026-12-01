@@ -2,7 +2,7 @@
 export interface RcsPlanPhase { positionCode: string; positionType: string; arriveMethod: string; arrivePosition: string; taskSeq: string; leftMethod: string; leftPosition: string }
 export interface RcsPlanLocation { positionCode: string; positionType: string; waitPosition: string }
 export type RealPlcMode = 'Off' | 'Shadow' | 'Live'
-export interface RcsPlanDefinition { taskTyp: string; pick: RcsPlanPhase; drop: RcsPlanPhase; skipReceiveRequest: boolean; allowSimulatedPlcInReal: boolean; sendAgvCode: boolean
+export interface RcsPlanDefinition { taskTyp: string; pick: RcsPlanPhase; drop: RcsPlanPhase; skipReceiveRequest: boolean; allowSimulatedPlcInReal: boolean; agvCode?: string | null
   locations?: Record<string, RcsPlanLocation> | null; realPlc?: RealPlcMode; amrNumbers?: Record<string, number> | null
   useCommon?: boolean }
 export interface PlcSignalSeen { station: string; signal: string; value: number; changedAt: string; handled: boolean; note: string | null; orderId: string | null }

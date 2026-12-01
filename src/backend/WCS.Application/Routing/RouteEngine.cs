@@ -710,7 +710,9 @@ public sealed partial class RouteEngine(
                 return null;
             }
 
-            if (dispatchOptions.Value.IsRcsManaged)
+            // CR-092: a Real order of a process fixed to an AMR names that AMR itself: WCS takes no AGV of its own and does not wait for it (the RCS queues)
+            var fixedAmr = order.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real ? (await plans.EnabledAsync(order.ProcessCode, t))?.AgvCode : null;
+            if (dispatchOptions.Value.IsRcsManaged || fixedAmr is not null)
             {   // CR-028: WCS does not choose the AMR - no role lookup, no PER_AGV, no dispatch hold, no AGV1/AGV2. The RCS chooses; the leg carries no robot code and no AgvId.
                 //         One leg = one independent RCS task (the contract of ILegDispatcher). Only the PORT check stays: a port with another active Station Transaction is a PLC / Station matter.
                 if (leg.State == LegState.Ready)
@@ -722,10 +724,10 @@ public sealed partial class RouteEngine(
                         leg.TransitionTo(LegState.Ready, "PORT_BUSY", WaitKind.None, clock.UtcNow);
                         return null;
                     }
-                    leg.TransitionTo(LegState.InProgress, "Sent to the RCS (the RCS chooses the AMR)", WaitKind.None, clock.UtcNow);
-                    await stations.OpenForLegAsync(order, leg, leg.SourceLocationCode!, StationOperation.Pickup, t, null, false);   // no AMR yet: the transaction is not "AgvAssigned"
-                    if (leg.DestinationLocationCode is { } md) await stations.OpenForLegAsync(order, leg, md, StationOperation.Delivery, t, null, false);
-                    Event(order, leg, null, "LEG_DISPATCHING", "RCS");
+                    leg.TransitionTo(LegState.InProgress, fixedAmr is null ? "Sent to the RCS (the RCS chooses the AMR)" : $"Sent to the RCS for AMR {fixedAmr}", WaitKind.None, clock.UtcNow);
+                    await stations.OpenForLegAsync(order, leg, leg.SourceLocationCode!, StationOperation.Pickup, t, null, fixedAmr is not null);   // no AMR yet: the transaction is not "AgvAssigned"
+                    if (leg.DestinationLocationCode is { } md) await stations.OpenForLegAsync(order, leg, md, StationOperation.Delivery, t, null, fixedAmr is not null);
+                    Event(order, leg, null, "LEG_DISPATCHING", fixedAmr is null ? "RCS" : $"agvCode {fixedAmr}");
                 }
                 return new LegDispatchRequest(leg.Id, leg.AgvRequestCode, null, leg.RackKind, leg.SourceLocationCode!, leg.DestinationLocationCode, order.CreatedAt);
             }

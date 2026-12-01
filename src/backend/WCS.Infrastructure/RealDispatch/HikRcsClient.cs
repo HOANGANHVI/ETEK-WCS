@@ -99,19 +99,19 @@ public sealed class HikRcsClient(IServiceScopeFactory scopes, IOptions<RealDispa
     }
 
     // ------------------------------------------------------------------------------------------------ CR-083: a leg of a process with an RCS plan
-    public Task<RcsCallResult> CreatePlanTaskAsync(string requestCode, string? robotCode, WCS.Application.Routing.RcsPlanDefinition plan, string sourceCode, string destinationCode, CancellationToken ct = default) =>
+    public Task<RcsCallResult> CreatePlanTaskAsync(string requestCode, WCS.Application.Routing.RcsPlanDefinition plan, string sourceCode, string destinationCode, CancellationToken ct = default) =>
         Guarded("genAgvSchedulingTask", requestCode, async () =>
         {
             if (GlobalCheck() is { } notReady) return notReady;
             if (requestCode.Length is 0 or > 64) return Reject(MappingMissing, "The request code is empty or longer than 64 characters (taskCode); nothing was sent.");
-            if (plan.SendAgvCode && robotCode is { Length: > 5 }) return Reject(MappingMissing, "The AMR code is longer than 5 characters (agvCode); nothing was sent.");
+            if (plan.AgvCode is { Length: > 5 }) return Reject(MappingMissing, "The AMR code is longer than 5 characters (agvCode); nothing was sent.");
             var body = Base(ReqCodeOf(requestCode));
             body["taskTyp"] = plan.TaskTyp;
             var from = plan.At(WCS.Domain.Routing.LegPhase.Pick, sourceCode); var to = plan.At(WCS.Domain.Routing.LegPhase.Drop, destinationCode);
             body["positionCodePath"] = new object[] { new { positionCode = from.PositionCode, type = from.PositionType }, new { positionCode = to.PositionCode, type = to.PositionType } };
             body["taskCode"] = requestCode;
-            if (plan.SendAgvCode && !string.IsNullOrEmpty(robotCode)) body["agvCode"] = robotCode;
-            return await CreateAndTrackAsync(body, requestCode, plan.TaskTyp, plan.SendAgvCode ? robotCode : null, ct);
+            if (!string.IsNullOrEmpty(plan.AgvCode)) body["agvCode"] = plan.AgvCode;   // CR-092: only the AMR the process is fixed to
+            return await CreateAndTrackAsync(body, requestCode, plan.TaskTyp, plan.AgvCode, ct);
         });
 
     /// <summary>Whether WCS ever saved a session for this request code, that is whether a create request may have left.</summary>
