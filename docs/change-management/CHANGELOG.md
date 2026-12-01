@@ -1,5 +1,13 @@
 # Change Log
 
+## CR-094 Callback step by method name (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- applyToAgv / applyFromAgv = the AMR waits outside and asks to go in; release = it came out. A different position no longer stops the step, unless it is the other stop of the leg. No migration.
+
+## CR-093 Simpler RCS plan page (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- One line per process; callbacks and taskSeq filled in; saved common values that differ from the defaults are shown with a reset button. Interface only.
+
 ## CR-091 Backup volume owner repaired at start (2026-12-01) – MERGED INTO MAIN (02e1bd9, merge 8a7fbaa) AND APPLIED LOCALLY 2026-12-01
 
 - One-shot compose service volume-init gives /config-backups to the application user before the backend starts. Existing files are kept. No migration.

@@ -102,27 +102,52 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
             running = r;
             // CR-086: the first AMR a callback names is the AMR of the leg (Mission_Feedback follows it); a later change is left to the status query rules (CR-028)
             if (r.Leg.RobotCode is null && !string.IsNullOrWhiteSpace(robotCode)) r.Leg.RecordRobot(robotCode.Trim(), clock.UtcNow);
-            bool Is(string m, string p) => string.Equals(method, m, StringComparison.OrdinalIgnoreCase) && string.Equals(position, p, StringComparison.OrdinalIgnoreCase);
-            foreach (var phase in new[] { LegPhase.Pick, LegPhase.Drop })
+            if (await StepOfAsync(r, method, position, t) is not { } step)
             {
-                var part = Part(r, phase);
-                var arrive = Is(part.ArriveMethod, part.ArrivePosition); var left = Is(part.LeftMethod, part.LeftPosition);
-                if (!arrive && !left) continue;
-                var state = await StateAsync(r, phase, t);
-                moved = phase;
-                var plc = await HasPlcAsync(Station(r.Leg, phase), t);
-                var done = arrive ? await ArriveCoreAsync(r, state, "RCS", plc, t) : await LeftCoreAsync(r, state, "RCS", plc, t);
-                if (done.Applied && !plc) { send = arrive; hand = left; }
-                return done;
+                Event(r, "LEG_RCS_CALLBACK", $"{method} at {position ?? "-"} (not a step of the plan)", "RCS");
+                return new(false, "Not a step of the process plan; recorded only");
             }
-            Event(r, "LEG_RCS_CALLBACK", $"{method} at {position ?? "-"} (not a step of the plan)", "RCS");
-            return new(false, "Not a step of the process plan; recorded only");
+            var (phase, arrive, byMethod) = step;
+            var state = await StateAsync(r, phase, t);
+            moved = phase;
+            if (byMethod) Event(r, "LEG_RCS_CALLBACK", $"{method} at {position ?? "-"}: taken as the {(arrive ? "arrival" : "departure")} of the {phase} by its method (expected position {(arrive ? Part(r, phase).ArrivePosition : Part(r, phase).LeftPosition)})", "RCS");
+            var plc = await HasPlcAsync(Station(r.Leg, phase), t);
+            var done = arrive ? await ArriveCoreAsync(r, state, "RCS", plc, t) : await LeftCoreAsync(r, state, "RCS", plc, t);
+            if (done.Applied && !plc) { send = arrive; hand = !arrive; }
+            return done;
         }, ct);
         if (result is not { } outcome) return null;
         if (send) await SendContinueAsync(running!, moved, ct);
         if (hand) await HandOverAsync(legId, moved, ConfirmationSource.Rcs, "RCS", ct);
         logger.LogInformation("RCS plan callback {Method} at {Position} for leg {LegId}: {Message}. {EventCode}", method, position, legId, outcome.Message, "RCS_PLAN_CALLBACK");
         return outcome;
+    }
+
+    /// <summary>
+    /// Which step of the leg a callback reports. First: method AND position of the pick or drop. CR-094 (project owner, option A): otherwise the METHOD decides - for the part that waits for exactly that
+    /// callback now (an arrival while the step waits for the AMR, "AMR left" while the AMR was released into the station) - unless the position clearly belongs to the OTHER stop of the leg.
+    /// </summary>
+    private async Task<(LegPhase Phase, bool Arrive, bool ByMethod)?> StepOfAsync(Running r, string method, string? position, CancellationToken t)
+    {
+        static bool Same(string? a, string? b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        LegPhase[] phases = [LegPhase.Pick, LegPhase.Drop];
+        foreach (var phase in phases)
+        {
+            var part = Part(r, phase);
+            var arrive = Same(method, part.ArriveMethod) && Same(position, part.ArrivePosition);
+            if (arrive || Same(method, part.LeftMethod) && Same(position, part.LeftPosition)) return (phase, arrive, false);
+        }
+        foreach (var phase in phases)
+        {
+            var part = Part(r, phase);
+            var arrive = Same(method, part.ArriveMethod);
+            if (!arrive && !Same(method, part.LeftMethod)) continue;
+            var otherPhase = phase == LegPhase.Pick ? LegPhase.Drop : LegPhase.Pick; var other = Part(r, otherPhase);
+            if (Same(position, other.ArrivePosition) || Same(position, other.LeftPosition) || Same(position, Station(r.Leg, otherPhase))) continue;
+            var stage = (await repo.GetStateAsync(r.Leg.Id, phase, t))?.Stage ?? LegTriggerStage.AwaitArrival;
+            if (stage == (arrive ? LegTriggerStage.AwaitArrival : LegTriggerStage.Continuing)) return (phase, arrive, true);
+        }
+        return null;
     }
 
     private async Task<PlanCallbackResult> ArriveCoreAsync(Running r, LegTriggerState state, string by, bool plc, CancellationToken t)
