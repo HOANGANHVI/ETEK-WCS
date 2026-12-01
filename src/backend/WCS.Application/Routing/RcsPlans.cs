@@ -44,6 +44,9 @@ public sealed record RcsPlanDefinition(string TaskTyp, RcsPlanPhase Pick, RcsPla
     }
 }
 
+/// <summary>CR-101: a station that still holds the request of an order that failed or was cancelled.</summary>
+public sealed record PendingPlcRequest(string Station, int Value, Guid OrderId, string RequestKey, string ProcessCode, string State, string? Reason, DateTimeOffset At);
+
 public sealed record RcsPlanView(string ProcessCode, bool Enabled, RcsPlanDefinition Plan, DateTimeOffset UpdatedAt, string UpdatedBy);
 
 public interface IRcsPlanRepository
@@ -138,6 +141,42 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
 
     public async Task<IReadOnlyList<RcsPlanView>> ListAsync(CancellationToken ct = default) =>
         (await repo.ListAsync(ct)).Where(x => x.ProcessCode != RcsPlanDefinition.CommonCode).Select(x => new RcsPlanView(x.ProcessCode, x.Enabled, Read(x), x.UpdatedAt, x.UpdatedBy)).ToList();
+
+    /// <summary>
+    /// CR-101 (project owner): the requests that wait for a person - the station still holds the value whose order failed or was cancelled. Nothing is created from it by itself; an Admin creates it again
+    /// (<see cref="AcceptRequestAgainAsync"/>) or refuses. A station whose signal went back to 0, or was raised again, is not listed.
+    /// </summary>
+    public Task<IReadOnlyList<PendingPlcRequest>> PendingRequestsAsync(CancellationToken ct = default) => uow.ExecuteAsync<IReadOnlyList<PendingPlcRequest>>(async t =>
+    {
+        var list = new List<PendingPlcRequest>();
+        foreach (var row in await repo.ListSignalsAsync(t))
+            if (await PendingOfAsync(row, t) is { } pending) list.Add(pending);
+        return list;
+    }, ct);
+
+    private async Task<PendingPlcRequest?> PendingOfAsync(PlcSignalMemory row, CancellationToken t)
+    {
+        if (row.Signal != PlcSignalNames.MissionRequest || row.Value == 0 || row.OrderId is not { } id) return null;
+        if (await routing.GetOrderAsync(id, t) is not { State: OrderState.Failed or OrderState.Cancelled } order) return null;
+        // the order of the value that stands there NOW: its request key carries the time of that value
+        if (!order.RequestKey.EndsWith($":{row.ChangedAt.UtcDateTime:yyyyMMddHHmmssfff}-{row.Value}", StringComparison.Ordinal)) return null;
+        return new PendingPlcRequest(row.Station, row.Value, order.Id, order.RequestKey, order.ProcessCode, order.State.ToString(), order.StateReason, order.UpdatedAt);
+    }
+
+    /// <summary>CR-101: the Admin does not want the failed or cancelled order again.</summary>
+    public async Task DismissRequestAsync(ActorInfo actor, string station, CancellationToken ct = default)
+    {
+        if (!actor.IsAdmin) throw AppException.Forbidden("RCS_DIAG_ADMIN_ONLY", "RCS plans are for Administrators only.");
+        var id = (station ?? "").Trim().ToUpperInvariant();
+        var orderKey = await uow.ExecuteAsync(async t =>
+        {
+            if (await repo.GetSignalAsync(id, PlcSignalNames.MissionRequest, t) is not { } row || await PendingOfAsync(row, t) is not { } pending)
+                throw AppException.Rejected("PLC_REQUEST_NOT_PENDING", $"No request of station {id} waits for a confirmation.");
+            row.Dismiss($"DISMISSED: not created again ({actor.Username})");
+            return pending.RequestKey;
+        }, ct);
+        await audit.WriteAsync(new AuditRecord("PLC_REQUEST_DISMISS", actor.Username, actor.Role.ToString(), "PlcStation", id, AuditResult.Success, $"{orderKey} is not created again", IpAddress: actor.IpAddress), ct);
+    }
 
     /// <summary>
     /// CR-097 (project owner): takes the PLC_MissionRequest that stands at a station as a new request - for a value WCS saw before it watched the station, or whose order failed. Only this signal: an old

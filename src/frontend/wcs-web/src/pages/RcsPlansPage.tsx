@@ -132,6 +132,41 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
   )
 }
 
+/** CR-101: stations that still hold the request of an order that failed or was cancelled. Nothing is created until an Admin says so. */
+function PendingRequests() {
+  const t = useT()
+  const log = useApi(useCallback(() => api.rcsPlanPlc(), []))
+  const reload = log.reload
+  useEffect(() => { const timer = window.setInterval(reload, 3000); return () => window.clearInterval(timer) }, [reload])
+  const [asking, setAsking] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const act = async (station: string, create: boolean) => {
+    setAsking(null); setError(null)
+    try { await (create ? api.acceptPlcRequest(station) : api.dismissPlcRequest(station)); reload() } catch (e) { setError(describeError(e)) }
+  }
+  const pending = log.data?.pending ?? []
+  return (
+    <Panel title={`${t('rcsPlan.pending')} (${pending.length})`}>
+      {pending.length === 0 ? <p className="muted small">{t('rcsPlan.pendingEmpty')}</p> : (
+        <div className="rs-scroll">
+          <table className="rs-table" data-table="plc-pending">
+            <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.process')}</th><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.note')}</th><th /></tr></thead>
+            <tbody>{pending.map((p) => <tr key={p.station} data-pending={p.station}>
+              <td>{p.station}</td><td>{p.value}</td><td>{p.processCode}</td><td>{formatDateTime(p.at)}</td>
+              <td><Pill tone="bad">{t(p.state === 'Cancelled' ? 'rcsPlan.pendingCancelled' : 'rcsPlan.pendingFailed')}</Pill> <span className="muted small">{p.reason}</span></td>
+              <td>{asking === p.station
+                ? <><Button size="sm" variant="danger" data-pending-yes onClick={() => void act(p.station, true)}>{t('rcsPlan.pendingYes')}</Button>{' '}<Button size="sm" onClick={() => setAsking(null)}>{t('rcsPlan.close')}</Button></>
+                : <><Button size="sm" variant="primary" data-recreate onClick={() => setAsking(p.station)}>{t('rcsPlan.recreate')}</Button>{' '}<Button size="sm" data-dismiss onClick={() => void act(p.station, false)}>{t('rcsPlan.dismiss')}</Button></>}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      )}
+      {asking && <div className="notice notice-bad" role="alert" data-pending-confirm>{t('rcsPlan.acceptAsk', { station: asking })}</div>}
+      {error && <div className="notice notice-bad" role="alert">{error}</div>}
+    </Panel>
+  )
+}
+
 /** CR-086: what WCS read from the physical PLC and what it wrote (in shadow: would have written). Read every three seconds; reading sends nothing. */
 function PlcLog() {
   const t = useT()
@@ -239,6 +274,7 @@ export function RcsPlansPage() {
     <div className="rs-page">
       <h1>{t('rcsPlan.title')}</h1>
       <p className="muted">{t('rcsPlan.intro')}</p>
+      <PendingRequests />
       <Panel title={t('rcsPlan.common')}>
         <p className="muted small">{t('rcsPlan.commonHint')}</p>
         {!common.loading && <Editor key={common.data?.updatedAt ?? 'new'} code="*" initial={{ enabled: false, plan: commonPlan ? { ...commonPlan, pick: filled('pick', commonPlan.pick), drop: filled('drop', commonPlan.drop) } : emptyPlan() }} onSaved={common.reload} />}

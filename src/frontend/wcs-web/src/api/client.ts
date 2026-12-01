@@ -166,6 +166,7 @@ const realApi = {
   rcsCommonPlan: () => request<RcsPlan | null>('/api/rcs-plans/common'),   // CR-088
   saveRcsCommonPlan: (plan: RcsPlanDefinition) => request<RcsPlan>('/api/rcs-plans/common', { method: 'PUT', body: JSON.stringify({ enabled: false, plan }) }),
   rcsPlanPlc: () => request<PlcPlanLog>('/api/rcs-plans/plc'),   // CR-086
+  dismissPlcRequest: (station: string) => request<{ dismissed: boolean }>(`/api/rcs-plans/plc/stations/${encodeURIComponent(station)}/dismiss`, { method: 'POST' }),   // CR-101
   acceptPlcRequest: (station: string) => request<{ accepted: boolean }>(`/api/rcs-plans/plc/stations/${encodeURIComponent(station)}/accept`, { method: 'POST' }),   // CR-097
   legPlan: (legId: string) => request<LegPlan | null>(`/api/rcs-plans/legs/${legId}`),
   legPlanManual: (legId: string, phase: string, action: string, reason: string) => request<LegPlan>(`/api/rcs-plans/legs/${legId}/${phase}/${action}`, { method: 'POST', body: JSON.stringify({ reason }) }),
