@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-088 One common RCS configuration, positions by convention (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-088 One common RCS configuration, positions by convention (2026-12-01) – MERGED INTO MAIN (5883d7e, merge 9ed6564) AND APPLIED LOCALLY 2026-12-01
 
 - Task template, callbacks, taskSeq and AMR numbers are entered once; a process only enables it and chooses its physical PLC mode. Positions follow the location code (waiting point <code>_1). No migration; saved plans unchanged.
 

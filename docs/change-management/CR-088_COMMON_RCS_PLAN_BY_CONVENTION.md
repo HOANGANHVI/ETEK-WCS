@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | Chủ dự án trả lời đủ Q1–Q3 (2026-12-01). Đã triển khai trên nhánh `feature/cr-088-common-plan`, **chưa commit / merge** |
+| **Trạng thái** | Chủ dự án trả lời đủ Q1–Q3 (2026-12-01). **Đã triển khai, đã merge vào `main`** (5883d7e, merge 9ed6564), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: khai bảng vị trí cho từng quy trình quá khó. Quy ước: tại điểm `A1`, lấy rack đầy hay thả rack trống AMR đều chờ `continueTask` ở `A1_1`; mọi điểm còn lại tương tự (`A2` → `A2_1`) |
 | **Nền** | `main` `b23606b` |
 
