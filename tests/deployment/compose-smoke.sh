@@ -73,10 +73,12 @@ grep -qx 'A1/PLC_MissionRequest=D1500' "$WORK/actual.txt" && grep -qx 'X4/Missio
 [ "$(jq '[.data[] | select(.actualAddress != .defaultAddress or .addressOrigin != "WorkbookDefault")] | length' "$WORK/points.json")" = "0" ] && pass "every address is marked as the default" || fail "origin"
 # an address confirms nothing and permits no write; CR-086: only the three WCS -> PLC signals may be approved at all, and a new installation has none approved
 [ "$(jq '[.data[] | select(.writeApproval != "NOT_APPROVED" or .writeAllowed == true)] | length' "$WORK/points.json")" = "0" ] && pass "no point approved for writing" || fail "write permission"
-[ "$(jq -r '[.data[] | select(.confirmed == true) | .signalName] | unique | join(",")' "$WORK/points.json")" = "AGV_RequestTranfer,AGV_TranferCompleted,Mission_Feedback" ] && pass "only the three AGV signals may be approved" || fail "confirmed signals"
+[ "$(jq '[.data[] | select(.confirmed != true)] | length' "$WORK/points.json")" = "0" ] && pass "no signal of the six is marked unconfirmed (CR-086 / CR-090)" || fail "confirmed signals"
 INPUT="$(point_id A1 PLC_MissionRequest)"
 refused PUT "/api/plc/points/$INPUT/write-allowed" '{"allowed":true}' | grep -q 'WRITE_SIGNAL_NOT_CONFIRMED' && pass "write approval of an unconfirmed signal is refused" || fail "write approval"
 api GET /api/plc/io-map | jq -e '.data.sourceSha256 == "405586c9e4d2893f1d3a33922259ecfe1c400ca877710877b3b482e049b34da3"' >/dev/null && pass "IO map hash" || fail "io-map"
+# CR-089: the configuration import needs its backup directory writable by the application user
+dc exec -T backend sh -c 'touch /config-backups/.smoke && rm /config-backups/.smoke' && pass "configuration backup directory is writable" || fail "backup directory"
 api GET /api/plc/overview > "$WORK/ov.json"
 jq -e '.data.runtime.effectiveMode == "Simulator" and .data.runtime.writeEnabled == false and (.data.stations | length) == 16 and (.data.plcs | length) == 4' "$WORK/ov.json" >/dev/null && pass "simulator overview" || fail "overview"
 api GET /api/plc/monitor/points | jq -e '(.data.points | length) == 96' >/dev/null && pass "monitoring list" || fail "monitor"

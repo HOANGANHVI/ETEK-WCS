@@ -152,14 +152,14 @@ public class Cr083PlcDrivenContinueTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task A_destination_needs_no_receive_request_but_an_occupied_one_makes_the_order_wait()
+    public async Task A_destination_needs_no_receive_request_and_a_rack_recorded_on_the_station_does_not_hold_the_order()
     {
         await using var s = await SiteAsync();
         await s.H.StockAsync("E2", RackKind.Full, 1);
         var request = await s.Signal("E1", Request, "1");
         await s.Kit.TickAsync();
-        Assert.Equal(OrderState.Waiting, (await s.Kit.OrderAsync(request.OrderId!.Value)).State);
-        Assert.Equal(0, s.Rcs.Count("genAgvSchedulingTask"));
+        Assert.Equal(OrderState.InProgress, (await s.Kit.OrderAsync(request.OrderId!.Value)).State);   // CR-089: the stock of a PLC station is not controlled in the Real mode
+        Assert.Equal(1, s.Rcs.Count("genAgvSchedulingTask"));
     }
 
     [Fact]

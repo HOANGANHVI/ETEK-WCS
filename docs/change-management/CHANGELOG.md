@@ -1,5 +1,14 @@
 # Change Log
 
+## CR-090 PLC input signals no longer marked unconfirmed (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- Display only; the signals stay refused for writing. HeartBit keeps the mark.
+
+## CR-089 Real mode: stock controlled only without a PLC; backup directory fix (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- In the Real mode a requesting PLC station is served without a recorded rack, a receiving station is chosen without looking at its stock, and no other order takes a rack from a station. Buffers and manual QC are controlled as before. Simulator and Phase 1 unchanged.
+- The backend image now creates /config-backups for the application user (configuration import failed on deployed machines). No migration.
+
 ## CR-088 One common RCS configuration, positions by convention (2026-12-01) – MERGED INTO MAIN (5883d7e, merge 9ed6564) AND APPLIED LOCALLY 2026-12-01
 
 - Task template, callbacks, taskSeq and AMR numbers are entered once; a process only enables it and chooses its physical PLC mode. Positions follow the location code (waiting point <code>_1). No migration; saved plans unchanged.

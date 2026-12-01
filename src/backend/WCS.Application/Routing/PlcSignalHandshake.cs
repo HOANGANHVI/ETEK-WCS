@@ -232,18 +232,12 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 foreach (var x in found)
                     if (await plans.EnabledAsync(x.Process.Code, t) is { } p && (physical ? p.RealPlc != RealPlcModes.Off : p.AllowSimulatedPlcInReal)) mine.Add(x);
                 found = mine;
-                if (found.Count > 1 && type == RequestType.PickupRequest && await locations.GetByCodeAsync(location, t) is { } here)
-                {   // the signal carries no rack type: the rack WCS records at the station decides which process fetches it
-                    var holding = new List<(BusinessProcess Process, BusinessProcessVersion Version)>();
-                    foreach (var x in found) if (await racks.FindUnreservedAsync(here.Id, x.Process.RackKind == RackKind.Full ? RackStatus.Full : RackStatus.Empty, t) is not null) holding.Add(x);
-                    if (holding.Count > 0) found = holding;
-                }
             }
             if (found.Count == 0 && type == RequestType.DeliveryRequest && await IsDestinationOfSomeProcessAsync(location, t))
             {   // CR-079: no process fetches a rack for this station; its signal is recorded as a request to receive one
                 var station_ = await locations.GetByCodeAsync(location, t);
                 if (station_ is null) return ("LOCATION_NOT_FOUND", $"Location {location} not found", null);
-                if (await racks.CountAtLocationAsync(station_.Id, t) > 0) return ("STATION_OCCUPIED", $"A delivery is requested, but a rack is recorded at {location}", null);
+                if (!(real && station_.RequiresPlcPermission) && await racks.CountAtLocationAsync(station_.Id, t) > 0) return ("STATION_OCCUPIED", $"A delivery is requested, but a rack is recorded at {location}", null);
                 if (await routing.FindOpenReceiveRequestAsync(location, t) is not null) return ("RECEIVE_REQUEST_OPEN", $"{location} already asks to receive a rack", null);
                 routing.Add(new StationReceiveRequest(location, PlcSignalNames.Actor, clock.UtcNow));
                 return (ReceiveRecorded, $"{location} asks to receive a rack: recorded; a transport order may bring one. No rack is fetched for it", null);
@@ -260,9 +254,10 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
             var process = found[0].Process;
             var at = await locations.GetByCodeAsync(location, t);
             if (at is null) return ("LOCATION_NOT_FOUND", $"Location {location} not found", null);
-            if (type == RequestType.PickupRequest && await racks.FindUnreservedAsync(at.Id, process.RackKind == RackKind.Full ? RackStatus.Full : RackStatus.Empty, t) is null)
+            var controlled = !(real && at.RequiresPlcPermission);   // CR-089
+            if (controlled && type == RequestType.PickupRequest && await racks.FindUnreservedAsync(at.Id, process.RackKind == RackKind.Full ? RackStatus.Full : RackStatus.Empty, t) is null)
                 return ("RACK_NOT_AT_STATION", $"{process.Code} picks a {process.RackKind} rack, and no free {process.RackKind} rack is recorded at {location}", null);
-            if (type == RequestType.DeliveryRequest && await racks.CountAtLocationAsync(at.Id, t) > 0)
+            if (controlled && type == RequestType.DeliveryRequest && await racks.CountAtLocationAsync(at.Id, t) > 0)
                 return ("STATION_OCCUPIED", $"A delivery is requested, but a rack is recorded at {location}", null);
             return (null, "", process);
         }, ct);

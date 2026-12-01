@@ -71,3 +71,5 @@ Register addresses; level vs pulse of every signal and reset ownership; value me
 No code, migration, database, Docker, `.env`, PLC IP or address, and no change to any source workbook.
 
 > **CR-086 (chủ dự án, 2026-11-30) thay phần "Mission_Feedback không mặc định là định danh AGV" của D-2 cho quy trình có kế hoạch RCS:** `0` chưa có AGV nhận, `1`–`3` AGV theo bảng khai báo (mã AMR của RCS → số), `10` lỗi. RCS vẫn là bên chọn AMR; WCS không gửi mã AMR khi vận hành.
+
+> **CR-089 (chủ dự án, 2026-12-01) thay một phần D-4 cho quy trình Giai đoạn 2 ở chế độ Real:** WCS không yêu cầu bản ghi rack tại trạm PLC để phục vụ yêu cầu của trạm, và không xét tồn kho tại trạm nhận. Vị trí không có PLC (buffer, QC thủ công) vẫn được quản lý. WCS vẫn ghi lấy / thả và lịch sử.

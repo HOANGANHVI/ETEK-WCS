@@ -104,7 +104,8 @@ public sealed class ModelGuard(IOptions<ModelIsolationOptions> options)
 }
 
 /// <summary>The model of the process whose leg is being evaluated (carried into the condition evaluator).</summary>
-public sealed record ModelContext(Guid? ProcessModelId);
+/// <param name="Real">CR-089: the order runs in the Real operating mode.</param>
+public sealed record ModelContext(Guid? ProcessModelId, bool Real = false);
 
 /// <summary>
 /// CR-036: the ONE place that applies the Manual QC rule when a rack is placed at a location (route drop, legacy drop, reconciliation, new stock).

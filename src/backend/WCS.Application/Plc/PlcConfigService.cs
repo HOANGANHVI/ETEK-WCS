@@ -150,7 +150,7 @@ public sealed class PlcConfigService(IPlcConfigRepository repo, IUnitOfWork uow,
         return v with
         {
             InIoMap = s is not null, Values = s?.Values, SharedRegisterWith = s?.SharedRegisterWith is { Count: > 0 } w ? w : null,
-            Confirmed = !UnconfirmedSignals.Contains(v.SignalName),
+            Confirmed = !UnconfirmedSignals.Labelled(v.SignalName),
             DefaultAddress = v.AddressOrigin is null ? null : template.DefaultAddress(v.PlcId, v.StationId, v.SignalName),   // configuration data: Admin only, like the address
         };
     }
@@ -363,6 +363,13 @@ public static class UnconfirmedSignals
     };
 
     public static bool Contains(string signalName) => Names.Contains(signalName);
+
+    /// <summary>CR-090 (project owner 2026-12-01): the PLC -> WCS signals of the cycle are read from the real PLC in operation, so the screens no longer mark them as unconfirmed. It changes nothing about
+    /// writing: they stay in the list above and are never written.</summary>
+    private static readonly HashSet<string> ReadInOperation = new(StringComparer.OrdinalIgnoreCase) { "PLC_MissionRequest", "PLC_ReaddyTranfer", "PLC_MissionCompleted" };
+
+    /// <summary>Whether the screens mark the signal as not confirmed by the PLC engineer.</summary>
+    public static bool Labelled(string signalName) => Names.Contains(signalName) && !ReadInOperation.Contains(signalName);
 }
 
 /// <summary>Rules that keep control signals out of reach of test writes (CR-002 safety rules).</summary>

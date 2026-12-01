@@ -203,7 +203,7 @@ public static partial class PlcEndpoints
                     return new MonitorPointView(p.Id, p.PlcId, p.StationId, p.Seq, p.Group, p.SignalName, cfg.Description, p.Direction, p.DataType, p.Value, p.Quality,
                         PlcMonitor.StatusOf(p.Quality, p.LastUpdated, now, staleAfter), p.LastUpdated, p.Address, p.Error,
                         adm ? cfg.WriteApproval : null, adm ? cfg.WriteSupported : null, WritePolicy.IsBlockedSignal(p.SignalName, p.Group), cfg.WordLength, cfg.Encoding,
-                        !UnconfirmedSignals.Contains(p.SignalName), adm ? cfg.DefaultAddress : null, p.HasAddress, adm ? cfg.AddressOrigin : null);   // CR-046/048
+                        !UnconfirmedSignals.Labelled(p.SignalName), adm ? cfg.DefaultAddress : null, p.HasAddress, adm ? cfg.AddressOrigin : null);   // CR-046/048
                 }).OrderBy(p => p.PlcId).ThenBy(p => p.StationId).ThenBy(p => p.Seq).ToList();
             return ApiResults.Ok(c, new { serverTime = now, staleAfterSeconds = (int)staleAfter.TotalSeconds, points = rows });
         });

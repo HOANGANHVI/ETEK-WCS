@@ -15,6 +15,10 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
 {
     private static RackStatus StatusOf(RackKind k) => k == RackKind.Full ? RackStatus.Full : RackStatus.Empty;
 
+    /// <summary>Conditions that read the recorded stock of a location.</summary>
+    public static bool IsStock(ConditionType t) => t is ConditionType.LocationAvailable or ConditionType.CapacityAvailable or ConditionType.RackPresent or ConditionType.RackTypeMatch
+        or ConditionType.InventoryState or ConditionType.RackBinding;
+
     private static bool StoresRacks(LocationType t) => t is not (LocationType.WaitingPosition or LocationType.Waypoint);
 
     /// <summary>True for a location type that can hold a stored rack (an intermediate waiting position never does).</summary>
@@ -78,16 +82,23 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
         }
     }
 
+    /// <summary>
+    /// CR-089 (project owner 2026-12-01): in the REAL operating mode the stock of a PLC station is not controlled - a station that asks for a rack to be taken away is served whether or not WCS records one there,
+    /// and a station that receives is chosen without looking at what is recorded on it. Locations without a PLC (buffers, manual QC) stay controlled. The Simulator controls everything, as before.
+    /// </summary>
+    public async Task<bool> UntrackedAsync(string code, bool real, CancellationToken ct) => real && await locations.GetByCodeAsync(code, ct) is { RequiresPlcPermission: true };
+
     // CR-036: with a selection (Enforce) the model / manual-handling filter applies; without it the historical query is used.
     private Task<Rack?> FindRackAsync(Guid locationId, RackKind kind, RackSelection? selection, Guid? orderId, CancellationToken ct) =>
         orderId is { } id ? racks.FindForOrderAsync(id, locationId, StatusOf(kind), selection, ct)
         : selection is null ? racks.FindUnreservedAsync(locationId, StatusOf(kind), ct) : racks.FindUnreservedAsync(locationId, StatusOf(kind), selection, ct);
 
-    /// <summary>All conditions must hold.</summary>
-    public async Task<bool> AllAsync(IEnumerable<ConditionSpec> conditions, string defaultLocationCode, RackKind kind, CancellationToken ct = default, RackSelection? selection = null, Guid? orderId = null)
+    /// <summary>All conditions must hold. CR-089: a condition about the stock of an uncontrolled station is not asked.</summary>
+    public async Task<bool> AllAsync(IEnumerable<ConditionSpec> conditions, string defaultLocationCode, RackKind kind, CancellationToken ct = default, RackSelection? selection = null, Guid? orderId = null, bool real = false)
     {
         foreach (var c in conditions)
-            if (!await EvaluateAsync(c, defaultLocationCode, kind, ct, selection, orderId)) return false;
+            if (!(IsStock(c.Type) && await UntrackedAsync(string.IsNullOrWhiteSpace(c.LocationCode) ? defaultLocationCode : c.LocationCode!, real, ct))
+                && !await EvaluateAsync(c, defaultLocationCode, kind, ct, selection, orderId)) return false;
         return true;
     }
 
@@ -101,10 +112,11 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
             var v = ModelGuard.LocationViolation(l, mc.ProcessModelId, LocationUse.Source);
             if (v is not null) { modelGuard.Report(v, $"source location {code}"); if (modelGuard.Enforcing) return false; }
         }
+        var real = mc?.Real ?? false;
         var ok = await EvaluateAsync(new ConditionSpec(ConditionType.LocationEnabled), code, kind, ct)
-                 && await EvaluateAsync(new ConditionSpec(ConditionType.RackPresent), code, kind, ct, sel, orderId)
+                 && (await UntrackedAsync(code, real, ct) || await EvaluateAsync(new ConditionSpec(ConditionType.RackPresent), code, kind, ct, sel, orderId))
                  && await PortReadyAsync(code, orderId, ct) && await PlcOnlineAsync(code, ct)
-                 && await AllAsync(extra, code, kind, ct, sel, orderId);
+                 && await AllAsync(extra, code, kind, ct, sel, orderId, real);
         // say WHY (Enforce: a rack was excluded; Warn: a rack would be excluded) - the rack query without the filter is only used to explain
         if (mc is not null && modelGuard.On && (sel is not null ? !ok : ok) && await locations.GetByCodeAsync(code, ct) is { } loc
             && await FindRackAsync(loc.Id, kind, null, orderId, ct) is { } any && ModelGuard.RackViolation(any, mc.ProcessModelId) is { } rv)
@@ -124,9 +136,10 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
         const string noRack = "No usable rack at the request location";
         var loc = await locations.GetByCodeAsync(code, ct);
         if (loc is null || !loc.Enabled) return $"The request location {code} is disabled or unknown";
-        if (loc.ReconciliationRequired) return $"The request location {code} needs inventory reconciliation";
+        var untracked = await UntrackedAsync(code, mc?.Real ?? false, ct);   // CR-089
+        if (!untracked && loc.ReconciliationRequired) return $"The request location {code} needs inventory reconciliation";
         var sel = mc is null ? null : modelGuard.SelectionFor(mc.ProcessModelId);
-        if (await FindRackAsync(loc.Id, kind, sel, orderId, ct) is null) return noRack;
+        if (!untracked && await FindRackAsync(loc.Id, kind, sel, orderId, ct) is null) return noRack;
         if (await routing.FindPortByLocationAsync(code, ct) is { } port)
         {
             if (!port.Enabled) return $"Port {port.Id} of the request location is disabled";
@@ -152,8 +165,10 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
         if (loc is null || !loc.Enabled) return Because("disabled or unknown");
         if (!loc.Accepts(kind)) return Because($"does not accept {kind} racks");
         if (!StoresRacks(loc.Type)) return Because("is a position that stores no rack");
-        if (loc.ReconciliationRequired) return Because("needs inventory reconciliation");
+        var open = await UntrackedAsync(code, mc?.Real ?? false, ct);   // CR-089: only the reservations of running orders keep an uncontrolled station
+        if (!open && loc.ReconciliationRequired) return Because("needs inventory reconciliation");
         var (occupied, reserved) = await CountsAsync(loc, ct);
+        if (open) occupied = 0;
         if (!loc.HasFreeSlot(occupied, reserved)) return Because($"no free slot ({occupied} rack(s) and {reserved} reservation(s), capacity {loc.RackCapacity})");
         if (await routing.FindPortByLocationAsync(code, ct) is { } port)
         {
@@ -163,7 +178,7 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
                     + (tx.State == StationTransactionState.HandoverCompleted ? ": confirm that the AMR has left the port" : ""));
         }
         if (!await PlcOnlineAsync(code, ct)) return Because("its PLC is offline or disabled");
-        return await AllAsync(extra, code, kind, ct, null, orderId) ? Because("not usable") : Because("a configured condition excludes it");
+        return await AllAsync(extra, code, kind, ct, null, orderId, mc?.Real ?? false) ? Because("not usable") : Because("a configured condition excludes it");
     }
 
     /// <summary>Always-on rules for a DESTINATION candidate: enabled, accepts the rack kind, free slot, port ready and PLC online.</summary>
@@ -174,14 +189,20 @@ public sealed class RouteConditionEvaluator(ILocationRepository locations, IRack
             var v = ModelGuard.LocationViolation(l, mc.ProcessModelId, LocationUse.Destination);
             if (v is not null) { modelGuard.Report(v, $"destination location {code}"); if (modelGuard.Enforcing) return false; }
         }
-        return await DestinationChecksAsync(code, kind, extra, orderId, ct);
+        return await DestinationChecksAsync(code, kind, extra, orderId, mc?.Real ?? false, ct);
     }
 
-    private async Task<bool> DestinationChecksAsync(string code, RackKind kind, IEnumerable<ConditionSpec> extra, Guid? orderId, CancellationToken ct) =>
-        await EvaluateAsync(new ConditionSpec(ConditionType.LocationEnabled), code, kind, ct)
-        && await EvaluateAsync(new ConditionSpec(ConditionType.LocationAvailable), code, kind, ct)
-        && await PortReadyAsync(code, orderId, ct) && await PlcOnlineAsync(code, ct)
-        && await AllAsync(extra, code, kind, ct, null, orderId);
+    private async Task<bool> DestinationChecksAsync(string code, RackKind kind, IEnumerable<ConditionSpec> extra, Guid? orderId, bool real, CancellationToken ct)
+    {
+        if (!await EvaluateAsync(new ConditionSpec(ConditionType.LocationEnabled), code, kind, ct)) return false;
+        if (await UntrackedAsync(code, real, ct))
+        {   // CR-089: what is recorded on the station does not count; the rack kind and one running order per slot still do
+            var station = (await locations.GetByCodeAsync(code, ct))!;
+            if (!station.Accepts(kind) || !StoresRacks(station.Type) || !station.HasFreeSlot(0, await reservations.CountActiveDestinationAsync(station.Id, ct))) return false;
+        }
+        else if (!await EvaluateAsync(new ConditionSpec(ConditionType.LocationAvailable), code, kind, ct)) return false;
+        return await PortReadyAsync(code, orderId, ct) && await PlcOnlineAsync(code, ct) && await AllAsync(extra, code, kind, ct, null, orderId, real);
+    }
 
     /// <summary>
     /// CR-073: can a rack be put down at the other station of an exchange? <paramref name="leaving"/> = racks the partner is about to take away (1 before the start, 0 afterwards),

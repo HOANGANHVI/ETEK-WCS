@@ -50,6 +50,7 @@ public class Cr046IoMapCatalogTests(DatabaseFixture fixture)
         Assert.Equal(4, Product.PlcSignals.Count(s => s is { SignalName: "HeartBit", Address: "M9200" }));
         Assert.All(new[] { "PLC_MissionRequest", "PLC_ReaddyTranfer", "PLC_MissionCompleted", "HeartBit" }, s => Assert.True(UnconfirmedSignals.Contains(s)));
         Assert.All(new[] { "AGV_RequestTranfer", "AGV_TranferCompleted", "Mission_Feedback" }, s => Assert.False(UnconfirmedSignals.Contains(s)));   // CR-086
+        Assert.Equal(["HeartBit"], Signals.Append("HeartBit").Where(UnconfirmedSignals.Labelled));                                                       // CR-090
     }
 
     [Fact]
@@ -118,7 +119,7 @@ public class Cr046IoMapCatalogTests(DatabaseFixture fixture)
             Assert.Equal("WorkbookDefault", S(p, "addressOrigin"));
             Assert.Equal("CONFIGURED", S(p, "configStatus"));                                // readable, not approved
             Assert.True(p.GetProperty("pollable").GetBoolean());                             // the two signals of one register included
-            Assert.Equal(S(p, "signalName") is "AGV_RequestTranfer" or "AGV_TranferCompleted" or "Mission_Feedback", p.GetProperty("confirmed").GetBoolean());   // CR-086
+            Assert.True(p.GetProperty("confirmed").GetBoolean());   // CR-086 (AGV signals) / CR-090 (signals read in operation): none of the six is marked
             Assert.True(p.GetProperty("inIoMap").GetBoolean());
             Assert.NotEqual(true, p.GetProperty("writeAllowed").GetBoolean());
         });

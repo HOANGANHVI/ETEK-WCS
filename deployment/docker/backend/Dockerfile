@@ -41,8 +41,8 @@ ENTRYPOINT ["./efbundle"]
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish ./
-# key ring for encrypting PLC/RCS secrets (Data Protection) lives on a volume, owned by the non-root app user
-RUN mkdir -p /keys && chown app:app /keys
+# key ring for encrypting PLC/RCS secrets (Data Protection) and the configuration backups (CR-026) live on volumes, owned by the non-root app user
+RUN mkdir -p /keys /config-backups && chown app:app /keys /config-backups
 VOLUME ["/keys"]
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_URLS=http://+:8080 \
