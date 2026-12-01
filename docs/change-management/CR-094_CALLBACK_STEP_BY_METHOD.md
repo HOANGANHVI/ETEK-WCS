@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` phương án A (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-093-simple-rcs-plans`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` phương án A (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (3c46fef, merge 8c618fa), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: dùng tên method để biết AMR đứng ngoài trạm xin vào hay đã ra. Vào: `X1_1` + `applyToAgv`; ra: `X1_1` + `release`; áp dụng tương tự cho mọi quy trình |
 
 ## Quy tắc

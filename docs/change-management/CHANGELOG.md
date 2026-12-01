@@ -1,10 +1,10 @@
 # Change Log
 
-## CR-094 Callback step by method name (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-094 Callback step by method name (2026-12-01) – MERGED INTO MAIN (3c46fef, merge 8c618fa) AND APPLIED LOCALLY 2026-12-01
 
 - applyToAgv / applyFromAgv = the AMR waits outside and asks to go in; release = it came out. A different position no longer stops the step, unless it is the other stop of the leg. No migration.
 
-## CR-093 Simpler RCS plan page (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-093 Simpler RCS plan page (2026-12-01) – MERGED INTO MAIN (3c46fef, merge 8c618fa) AND APPLIED LOCALLY 2026-12-01
 
 - One line per process; callbacks and taskSeq filled in; saved common values that differ from the defaults are shown with a reset button. Interface only.
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-093-simple-rcs-plans`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (3c46fef, merge 8c618fa), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: trang khai quá nhiều; callback AMR đã ra phải được suy sẵn; chỉ cần bật / tắt cố định AMR và nhập mã |
 
 ## Thay đổi (chỉ giao diện)
