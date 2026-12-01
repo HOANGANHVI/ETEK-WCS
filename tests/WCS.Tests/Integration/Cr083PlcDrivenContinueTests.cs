@@ -187,6 +187,19 @@ public class Cr083PlcDrivenContinueTests(DatabaseFixture fixture)
     }
 
     [Theory]
+    [InlineData(RackKind.Full)]
+    [InlineData(RackKind.Empty)]
+    public async Task A_simulated_request_picks_the_process_with_a_plan_when_others_answer_the_same_station(RackKind otherKind)
+    {
+        await using var s = await SiteAsync();
+        var (_, version) = await s.Kit.CreateProcessAsync("T-OTHER", RequestType.PickupRequest, otherKind, ["E1"], new("s1", [Move("s1", 1, "Pickup", "Request", "Candidates", "done", [Dest(1, "E2")]), Done()]));
+        await s.Kit.PublishAsync(version);                                                                     // no RCS plan: it cannot run on the real RCS
+        var (order, _) = await RequestedAsync(s);
+        Assert.Equal("T-E1E2", order.ProcessCode);
+        Assert.Equal(1, s.Rcs.Count("genAgvSchedulingTask"));
+    }
+
+    [Theory]
     [InlineData("1", "Rejected")]
     [InlineData("6", "Unknown")]   // CR-085: "request number already exists" is not a success
     public async Task A_refused_continueTask_is_held_and_a_restart_sends_nothing_again(string code, string state)
