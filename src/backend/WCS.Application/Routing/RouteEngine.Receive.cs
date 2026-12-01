@@ -33,7 +33,7 @@ public sealed partial class RouteEngine
             if (other.Id == delivery.Id || other.QueueHeld || other.WaitKind is WaitKind.QueueBehind or WaitKind.QueueScopeUndetermined) continue;
             if (other.Snapshot.Step(other.CurrentStepKey) is not { IsMovement: true, SourceMode: SourceMode.Request, DestinationMode: DestinationMode.Candidates } step) continue;
             if (!step.Destinations.Any(c => string.Equals(c.LocationCode, target, StringComparison.OrdinalIgnoreCase))) continue;
-            if (await eval.SourceUsableAsync(other.RequestLocationCode, other.RackKind, [], other.Id, ct, new ModelContext(other.Snapshot.ProductModelId))) return other;
+            if (await eval.SourceUsableAsync(other.RequestLocationCode, other.RackKind, [], other.Id, ct, new ModelContext(other.Snapshot.ProductModelId, other.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real))) return other;
         }
         return null;
     }

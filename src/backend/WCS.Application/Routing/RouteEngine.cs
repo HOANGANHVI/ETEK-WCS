@@ -341,7 +341,8 @@ public sealed partial class RouteEngine(
         var now = clock.UtcNow;
         var kind = order.RackKind;
         modelGuard.ClearFindings();
-        var mc = new ModelContext(order.Snapshot.ProductModelId);   // CR-036
+        var real = order.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real;
+        var mc = new ModelContext(order.Snapshot.ProductModelId, real);   // CR-036 / CR-089
         var sel = modelGuard.SelectionFor(mc.ProcessModelId);        // null unless Mode = Enforce
 
         if (order.ExchangeGroup is not null) return await StartExchangeAsync(order, step, ct);   // CR-073: both directions together or neither
@@ -364,7 +365,8 @@ public sealed partial class RouteEngine(
                 break;
             case SourceMode.Candidates:
                 foreach (var c in step.Sources)
-                    if (await eval.SourceUsableAsync(c.LocationCode, kind, c.Conditions, order.Id, ct, mc)) { sourceCode = c.LocationCode; break; }
+                    // CR-089: in the Real mode WCS does not know what stands on a PLC station: a station gives a rack only through its own request, never as a source another order looks for
+                    if (!await eval.UntrackedAsync(c.LocationCode, real, ct) && await eval.SourceUsableAsync(c.LocationCode, kind, c.Conditions, order.Id, ct, mc)) { sourceCode = c.LocationCode; break; }
                 if (sourceCode is null) return await NoCandidateAsync(order, step, WaitKind.SourceUnavailable, "No usable source candidate", ct);
                 break;
             case SourceMode.PreviousDestination:
@@ -391,9 +393,11 @@ public sealed partial class RouteEngine(
 
         var srcLoc = (await locations.GetByCodeAsync(sourceCode!, ct))!;
         rack ??= await racks.FindForOrderAsync(order.Id, srcLoc.Id, StatusOf(kind), sel, ct);   // CR-036: filtered only when enforcing; CR-042: never a rack another order owns
-        if (rack is null) return await NoCandidateAsync(order, step, WaitKind.SourceUnavailable, $"No unreserved {kind} rack at {sourceCode}", ct);
+        // CR-089: a requesting PLC station is served even when WCS records no rack on it; the record is made only when the leg is really created
+        var unrecorded = rack is null && step.SourceMode == SourceMode.Request && await eval.UntrackedAsync(sourceCode!, real, ct);
+        if (rack is null && !unrecorded) return await NoCandidateAsync(order, step, WaitKind.SourceUnavailable, $"No unreserved {kind} rack at {sourceCode}", ct);
 
-        if (modelGuard.Mode == ModelIsolationMode.Warn && ModelGuard.RackViolation(rack, mc.ProcessModelId) is { } warnCode) modelGuard.Report(warnCode, $"rack {rack.Id} at {sourceCode}");
+        if (rack is not null && modelGuard.Mode == ModelIsolationMode.Warn && ModelGuard.RackViolation(rack, mc.ProcessModelId) is { } warnCode) modelGuard.Report(warnCode, $"rack {rack.Id} at {sourceCode}");
 
         // CR-079: a delivery order does not fetch a rack while a waiting order is about to bring one to its station
         if (RequireReceive && step.DestinationMode == DestinationMode.Request && order.Legs.Count == 0 && await OrderBringingToAsync(order, ct) is { } bringing)
@@ -420,6 +424,14 @@ public sealed partial class RouteEngine(
         }
 
         var leg = TransportLeg.Create(order.Id, order.NextLegSequence(), step.StepKey, step.Type, sourceCode, destCode, kind, noBind, now);
+        if (rack is null)
+        {   // CR-089: the rack the station asked to have taken away
+            rack = new Rack(StatusOf(kind), srcLoc.Id, null, null, now);
+            racks.Add(rack);
+            inventoryTx.Add(new InventoryTransaction(InventoryEventType.InitialStockDeclared, rack.Id, null, srcLoc.Id, leg.Id, null, rack.Status, ConfirmationSource.WcsReconciliation, order.RequestedBy, BindOutcome.NotRequested,
+                $"CR-089: {sourceCode} asked for a {kind} rack to be taken away; the stock of a PLC station is not controlled in the Real mode", now));
+            Event(order, leg, null, "SOURCE_RACK_RECORDED", sourceCode);
+        }
         leg.BindRack(rack.Id, now);
         routing.Add(leg);
         order.Legs.Add(leg);
@@ -436,11 +448,11 @@ public sealed partial class RouteEngine(
     private async Task<(string? Code, bool NoBind)> ChooseDestinationAsync(TransportOrder order, StepSnapshot step, RackKind kind, CancellationToken ct)
     {
         if (step.DestinationMode == DestinationMode.Request)
-            return await eval.DestinationUsableAsync(order.RequestLocationCode, kind, [], order.Id, ct, new ModelContext(order.Snapshot.ProductModelId)) ? (order.RequestLocationCode, false) : (null, false);
+            return await eval.DestinationUsableAsync(order.RequestLocationCode, kind, [], order.Id, ct, new ModelContext(order.Snapshot.ProductModelId, order.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real)) ? (order.RequestLocationCode, false) : (null, false);
         foreach (var c in step.Destinations)   // already ordered by priority then order; ONLY declared candidates are ever considered
         {
             if (RequireReceive && !await ReceiveAllowedAsync(c.LocationCode, kind, ct) && !await SkipsReceiveAsync(order, ct)) continue;   // CR-079 / CR-083
-            if (await eval.DestinationUsableAsync(c.LocationCode, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId))) return (c.LocationCode, c.NoBind);
+            if (await eval.DestinationUsableAsync(c.LocationCode, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId, order.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real))) return (c.LocationCode, c.NoBind);
         }
         return (null, false);
     }
@@ -455,7 +467,7 @@ public sealed partial class RouteEngine(
         foreach (var c in candidates)
             blockers.Add(RequireReceive && step.DestinationMode == DestinationMode.Candidates && !await ReceiveAllowedAsync(c.Code, kind, ct)
                 ? (false, $"{c.Code}: the station has not asked to receive a {kind} rack")   // CR-079
-                : await eval.DestinationBlockerAsync(c.Code, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId)));
+                : await eval.DestinationBlockerAsync(c.Code, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId, order.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real)));
         if (blockers.Count == 0) return $"{headline} - no destination is configured";
         var prefix = blockers.All(b => b.PortHeld) ? RouteConditionEvaluator.PortHeld + " " : "";
         var text = $"{prefix}{headline} - {string.Join("; ", blockers.Select(b => b.Reason))}";

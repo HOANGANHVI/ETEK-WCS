@@ -65,7 +65,7 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
     private static RcsPlanDefinition Common() => new("TESTTRIP", new("", "", "applyToAgv", "", "2", "release", ""), new("", "", "applyFromAgv", "", "4", "release", ""), AmrNumbers: new() { ["77"] = 2 });
     private static RcsPlanDefinition Inherits(string mode) => new("", new("", "", "", "", "", "", ""), new("", "", "", "", "", "", ""), RealPlc: mode, UseCommon: true);
 
-    private async Task<Site> SiteAsync(string mode = RealPlcModes.Live, bool common = false)
+    private async Task<Site> SiteAsync(string mode = RealPlcModes.Live, bool common = false, int atE1 = 1)
     {
         var rcs = await MockRcsServer.StartAsync();
         var kit = await RoutingKit.CreateAsync(fixture, more: services => services.AddSingleton(WCS.Infrastructure.Plc.PlcCatalog.LoadEmbedded()),   // the product IO map, not the legacy test catalog
@@ -101,7 +101,7 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         var (_, version) = await kit.CreateProcessAsync("T-REAL", RequestType.PickupRequest, RackKind.Full, ["E1"],
             new("s1", [Move("s1", 1, "Pickup", "Request", "Candidates", "done", [Dest(1, "E2"), Dest(2, "P1")]), Done()]));
         await kit.PublishAsync(version);
-        await kit.H.StockAsync("E1", RackKind.Full, 1);
+        if (atE1 > 0) await kit.H.StockAsync("E1", RackKind.Full, atE1);
         await site.With<int>(async sp => { await sp.GetRequiredService<ConnectionConfigService>().UpdateRcsAsync(
             new UpdateRcsCommand(true, new RcsSettings("MockRCS", "127.0.0.1", rcs.Port, "http://127.0.0.1", ConnectionOptions.AuthNone, null, 1500), null, false, null, false, "test")); return 0; });
         if (common)
@@ -188,6 +188,55 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(OrderState.Completed, (await s.Order())!.State);
         var listed = await s.With(sp => sp.GetRequiredService<RcsPlanService>().ListAsync());
         Assert.Equal("T-REAL", Assert.Single(listed).ProcessCode);
+    }
+
+    // ------------------------------------------------------------------ CR-089: in the Real mode only locations without a PLC have controlled stock
+    private static Task<int> RacksAt(Site s, string code) => s.H.Db(async db => await db.Racks.CountAsync(r => r.CurrentLocationId == db.Locations.First(l => l.Code == code).Id));
+
+    [Fact]
+    public async Task A_station_that_asks_is_served_without_a_recorded_rack_and_an_occupied_receiving_station_is_still_chosen()
+    {
+        await using var s = await SiteAsync(atE1: 0);
+        await s.H.StockAsync("E2", RackKind.Full, 1);                                              // an old record at the receiving station
+        var (order, task) = await RequestedAsync(s);
+        Assert.Equal(("E1", "E2"), (order.Legs.Single().SourceLocationCode, order.Legs.Single().DestinationLocationCode));
+        Assert.Equal(1, await RacksAt(s, "E1"));                                                   // recorded when the leg was made, with its reason
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle(); await s.Plc("E1", Done, 2);
+        await s.Callback(task, "applyFromAgv", "E2_1"); await s.Cycle(); await s.Plc("E2", Ready, 2);
+        await s.Callback(task, "release", "E2_1"); await s.Cycle(); await s.Plc("E2", Done, 2);
+        Assert.Equal(OrderState.Completed, (await s.Order())!.State);
+        Assert.Equal((0, 2), (await RacksAt(s, "E1"), await RacksAt(s, "E2")));
+    }
+
+    [Fact]
+    public async Task A_buffer_stays_controlled_a_full_one_takes_no_rack()
+    {
+        await using var s = await SiteAsync(atE1: 0);
+        await s.H.StockAsync("P1", RackKind.Full, 1);                                              // the only buffer is full and E2 did not ask
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        var order = (await s.Order())!;
+        Assert.Equal(OrderState.Waiting, order.State);
+        Assert.Empty(order.Legs);
+        Assert.Equal(0, await RacksAt(s, "E1"));                                                   // nothing is recorded while the order waits
+        Assert.Equal(0, s.Rcs.Count("genAgvSchedulingTask"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_delivery_takes_a_rack_only_from_a_buffer_that_records_one_never_from_a_station_that_did_not_ask(bool bufferStocked)
+    {
+        await using var s = await SiteAsync(atE1: 1);                                              // a record at the station E1, which did not ask for anything
+        var (_, version) = await s.Kit.CreateProcessAsync("T-DEL", RequestType.DeliveryRequest, RackKind.Full, ["E2"],
+            new("s1", [Move("s1", 1, "Delivery", "Candidates", "Request", "done", [Src(1, "E1"), Src(2, "P1")]), Done()]));
+        await s.Kit.PublishAsync(version);
+        await s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-DEL", true, Plan(RealPlcModes.Live)));
+        if (bufferStocked) await s.H.StockAsync("P1", RackKind.Full, 1);
+        await s.Plc("E2", Request, 2); await s.Kit.TickAsync();
+        var order = (await s.Order())!;
+        if (!bufferStocked) { Assert.Equal(OrderState.Waiting, order.State); Assert.Empty(order.Legs); return; }
+        Assert.Equal(("P1", "E2"), (order.Legs.Single().SourceLocationCode, order.Legs.Single().DestinationLocationCode));
     }
 
     [Fact]

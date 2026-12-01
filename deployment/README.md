@@ -236,6 +236,7 @@ Trang *Cấu hình địa chỉ IO* hiển thị banner "Trạng thái ghi PLC" 
 
 Chức năng **bật sẵn** sau khi triển khai, **không cần** sửa `appsettings` hay `.env`: chỉ tài khoản **Admin** thấy trang *Hệ thống → Xuất / nhập cấu hình* và gọi được API (server kiểm tra quyền; Operator nhận 403). `WCS_CONFIG_TRANSFER_ENABLED=false` chỉ là công tắc khẩn cấp để tắt.
 
+- Nếu báo "Thư mục sao lưu chưa sẵn sàng" trên máy cài trước CR-089: `$c = docker ps --filter volume=etek_wcs_config_backups --format "{{.Names}}"; docker exec -u 0 $c chown app:app /config-backups` (chỉ đổi quyền).
 - **Thư mục lưu trữ bắt buộc:** compose gắn volume `etek_wcs_config_backups` vào `/config-backups` (`ConfigTransfer__BackupPath`). Gói tải lên và bản sao lưu trước mỗi lần áp dụng nằm ở đây, nên **không mất khi container được tạo lại**. Không đặt thư mục này ở nơi tạm (`/tmp`): hệ thống từ chối và không cho áp dụng.
 - Chạy **trực tiếp** (không dùng Docker): nếu không khai báo `ConfigTransfer:BackupPath`, hệ thống tự dùng `%LOCALAPPDATA%\ETEK-WCS\config-backups` của tài khoản chạy WCS (CR-076); trang Xuất / nhập cấu hình hiển thị thư mục đang dùng.
 - Volume này **không** bị các script xóa; hãy đưa nó vào kế hoạch sao lưu máy chủ như `etek_wcs_pgdata` và `etek_wcs_keys`.
