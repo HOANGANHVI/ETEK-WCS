@@ -117,6 +117,8 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         if (!actor.IsAdmin) throw AppException.Forbidden("RCS_DIAG_ADMIN_ONLY", "RCS plans are for Administrators only.");
         var code = (processCode ?? "").Trim().ToUpperInvariant();
         static AppException Bad(string m) => AppException.Validation("RCS_PLAN_INVALID", m);
+        // CR-095: the reason a save is refused has its own code, so the screen can say it
+        static AppException Refused(string code, string m) => AppException.Validation(code, m);
         static bool PositionType(string v) => v.Length == 2 && int.TryParse(v, out var n) && n is >= 0 and <= 13;
         static RcsPlanPhase Clean(RcsPlanPhase? p, string name, bool positionsOptional)
         {
@@ -136,7 +138,7 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         var common = code == RcsPlanDefinition.CommonCode;
         var inherits = input.UseCommon && !common;   // CR-088
         var taskTyp = input.TaskTyp?.Trim() ?? "";
-        if (taskTyp.Length > 16 || taskTyp.Length == 0 && !inherits) throw Bad("taskTyp is 1-16 characters.");
+        if (taskTyp.Length > 16 || taskTyp.Length == 0 && !inherits) throw Refused("RCS_PLAN_TASKTYP", "taskTyp is 1-16 characters.");
         var locations = new Dictionary<string, RcsPlanLocation>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, l) in input.Locations ?? [])
         {
@@ -156,7 +158,7 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         var plan = input with { TaskTyp = taskTyp, Pick = pick, Drop = drop, Locations = locations.Count == 0 ? null : locations, RealPlc = real, AmrNumbers = numbers.Count == 0 ? null : numbers };
         if (!inherits && plan.Pick.TaskSeq == plan.Drop.TaskSeq) throw Bad("The pick and the drop continue different sub tasks.");
         var agvCode = common ? null : input.AgvCode?.Trim();   // CR-092: per process only
-        if (agvCode is { Length: > 5 }) throw Bad("The AMR code is at most 5 characters (agvCode).");
+        if (agvCode is { Length: > 5 }) throw Refused("RCS_PLAN_AGV_CODE", "The AMR code is at most 5 characters (agvCode).");
         plan = plan with { UseCommon = inherits, AgvCode = string.IsNullOrEmpty(agvCode) ? null : agvCode };
         if (common) { enabled = false; plan = plan with { RealPlc = RealPlcModes.Off }; }   // the common configuration is not a process: it runs nothing by itself
 
@@ -170,22 +172,22 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
             var process = common ? null : await routing.GetProcessByCodeAsync(code, t) ?? throw AppException.NotFound("PROCESS_NOT_FOUND", $"Process {code} not found.");
             if (enabled && process is not null)
             {   // CR-086: one movement; every location it can start from or end at has an RCS position (the single fixed route of CR-083 needs no table)
-                var version = await routing.GetPublishedVersionAsync(process.Id, t) ?? throw Bad($"Process {code} has no published version.");
+                var version = await routing.GetPublishedVersionAsync(process.Id, t) ?? throw Refused("RCS_PLAN_NOT_PUBLISHED", $"Process {code} has no published version.");
                 var full = await routing.GetVersionAsync(version.Id, t);
                 var moves = full!.Steps.Where(s => s.Type != RouteStepType.ProcessCompletion).ToList();
-                if (moves.Count != 1) throw Bad($"Process {code} must have exactly one movement.");
+                if (moves.Count != 1) throw Refused("RCS_PLAN_MOVEMENTS", $"Process {code} must have exactly one movement.");
                 var used = process.TriggerLocationCodes.Concat(moves[0].Candidates.Select(c => c.LocationCode)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 if (inherits)
                 {
-                    if (await repo.GetAsync(RcsPlanDefinition.CommonCode, t) is null) throw Bad("Save the common configuration first.");
+                    if (await repo.GetAsync(RcsPlanDefinition.CommonCode, t) is null) throw Refused("RCS_PLAN_COMMON_MISSING", "Save the common configuration first.");
                 }
                 else if (plan.Locations is null)
                 {
                     if (process.TriggerLocationCodes.Count != 1 || moves[0].SourceMode != SourceMode.Request || moves[0].DestinationMode != DestinationMode.Candidates || moves[0].Candidates.Count(c => c.Role == CandidateRole.Destination) != 1)
-                        throw Bad($"Process {code} has more than one route: list the RCS position of every location ({string.Join(", ", used)}).");
+                        throw Refused("RCS_PLAN_POSITIONS_MISSING", $"Process {code} has more than one route: list the RCS position of every location ({string.Join(", ", used)}).");
                 }
                 else if (used.Where(c => plan.Location(c) is null).ToList() is { Count: > 0 } missing)
-                    throw Bad($"No RCS position for: {string.Join(", ", missing)}.");
+                    throw Refused("RCS_PLAN_POSITIONS_MISSING", $"No RCS position for: {string.Join(", ", missing)}.");
             }
             var row = await repo.GetAsync(code, t);
             if (row is null) { row = new ProcessRcsPlan(code); repo.Add(row); }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
+import { ApiRequestError } from '../api/errors'
 import type { RcsPlan, RcsPlanDefinition, RcsPlanLocation, RcsPlanPhase, RealPlcMode } from '../api/rcsPlanTypes'
 import { Button, Panel, Pill } from '../components/ui'
 import { useApi } from '../hooks/useApi'
@@ -37,6 +38,9 @@ function PhaseFields({ title, value, onChange, name, methodsOnly }: { title: str
 interface LocationRow extends RcsPlanLocation { code: string }
 interface AmrRow { robot: string; number: number }
 
+/** CR-095: the reason of a refused save; where the translation cannot name the field or the location, the server's own sentence follows it. */
+const reason = (e: unknown) => (e instanceof ApiRequestError && (e.code === 'RCS_PLAN_INVALID' || e.code === 'RCS_PLAN_POSITIONS_MISSING') ? `${describeError(e)} (${e.message})` : describeError(e))
+
 /** CR-088: one editor for the common configuration (code "*") and for the advanced settings of a process (CR-093: switch, PLC mode and AMR are set in the table; they are kept here as saved). */
 function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: boolean; plan: RcsPlanDefinition }; onSaved: () => void }) {
   const t = useT()
@@ -63,7 +67,7 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
       locations: Object.fromEntries(places.filter((r) => r.code.trim()).map((r) => [r.code.trim(), { positionCode: r.positionCode, positionType: r.positionType, waitPosition: r.waitPosition }])),
       amrNumbers: Object.fromEntries(amrs.filter((r) => r.robot.trim()).map((r) => [r.robot.trim(), r.number])),
     }
-    try { await (isCommon ? api.saveRcsCommonPlan(body) : api.saveRcsPlan(code, initial.enabled, body)); setDone(true); onSaved() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+    try { await (isCommon ? api.saveRcsCommonPlan(body) : api.saveRcsPlan(code, initial.enabled, body)); setDone(true); onSaved() } catch (e) { setError(reason(e)) } finally { setBusy(false) }
   }
   return (
     <div data-plan-editor={code}>
@@ -156,7 +160,7 @@ function PlcLog() {
 }
 
 /** CR-093: one line of a process - run on the real RCS, physical PLC mode, fixed AMR. Nothing is saved until "Save" of the line. */
-function ProcessRow({ code, title, saved, knownAmrs, onSaved, onAdvanced }: { code: string; title: string; saved: RcsPlan | undefined; knownAmrs: string[]; onSaved: () => void; onAdvanced: () => void }) {
+function ProcessRow({ code, title, published, saved, knownAmrs, onSaved, onAdvanced }: { code: string; title: string; published: boolean; saved: RcsPlan | undefined; knownAmrs: string[]; onSaved: () => void; onAdvanced: () => void }) {
   const t = useT()
   const [enabled, setEnabled] = useState(saved?.enabled ?? false)
   const [realPlc, setRealPlc] = useState<RealPlcMode>(saved?.plan.realPlc ?? 'Off')
@@ -172,13 +176,13 @@ function ProcessRow({ code, title, saved, knownAmrs, onSaved, onAdvanced }: { co
     setBusy(true); setDone(false); setError(null)
     // CR-093: a process without a plan takes the common configuration; a saved plan keeps everything the line does not show
     const base: RcsPlanDefinition = saved?.plan ?? { ...emptyPlan(), useCommon: true }
-    try { await api.saveRcsPlan(code, enabled, { ...base, realPlc, agvCode: fixed ? agv.trim() : null }); setDone(true); onSaved() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+    try { await api.saveRcsPlan(code, enabled, { ...base, realPlc, agvCode: fixed ? agv.trim() : null }); setDone(true); onSaved() } catch (e) { setError(reason(e)) } finally { setBusy(false) }
   }
   return (
     <>
       <tr data-plan-row={code}>
-        <td><strong>{title}</strong>{saved && !saved.plan.useCommon && <span className="muted small"> · {t('rcsPlan.ownSettings')}</span>}</td>
-        <td><input type="checkbox" data-field="enabled" aria-label={`${t('rcsPlan.colEnabled')} ${code}`} checked={enabled} onChange={(e) => { setEnabled(e.target.checked); changed() }} /></td>
+        <td><strong>{title}</strong>{!published && <> <Pill tone="warn">{t('rcsPlan.notPublished')}</Pill></>}{saved && !saved.plan.useCommon && <span className="muted small"> · {t('rcsPlan.ownSettings')}</span>}</td>
+        <td><input type="checkbox" data-field="enabled" aria-label={`${t('rcsPlan.colEnabled')} ${code}`} disabled={!published && !enabled} checked={enabled} onChange={(e) => { setEnabled(e.target.checked); changed() }} /></td>
         <td><select data-field="realPlc" aria-label={`${t('rcsPlan.colPlc')} ${code}`} value={realPlc} onChange={(e) => { setRealPlc(e.target.value as RealPlcMode); changed() }}>
           <option value="Off">{t('rcsPlan.plc_Off')}</option><option value="Shadow">{t('rcsPlan.plc_Shadow')}</option><option value="Live">{t('rcsPlan.plc_Live')}</option>
         </select></td>
@@ -237,7 +241,7 @@ export function RcsPlansPage() {
             <tbody>
               {!plans.loading && !processes.loading && options.map((p) => {
                 const row = list.find((x) => x.processCode === p.code)
-                return <ProcessRow key={`${p.code}:${row?.updatedAt ?? ''}`} code={p.code} title={title(p.code)} saved={row} knownAmrs={knownAmrs} onSaved={plans.reload} onAdvanced={() => setCode(p.code)} />
+                return <ProcessRow key={`${p.code}:${row?.updatedAt ?? ''}`} code={p.code} title={title(p.code)} published={p.publishedVersion != null} saved={row} knownAmrs={knownAmrs} onSaved={plans.reload} onAdvanced={() => setCode(p.code)} />
               })}
             </tbody>
           </table>
