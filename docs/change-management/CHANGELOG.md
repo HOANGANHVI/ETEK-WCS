@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-088 One common RCS configuration, positions by convention (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- Task template, callbacks, taskSeq and AMR numbers are entered once; a process only enables it and chooses its physical PLC mode. Positions follow the location code (waiting point <code>_1). No migration; saved plans unchanged.
+
 ## CR-087 Process names on the RCS plan page; simulated signals pick the planned process (2026-12-01) – MERGED INTO MAIN (88a56f9, merge ecd507f) AND APPLIED LOCALLY 2026-12-01
 
 - The plan page shows code, name and request locations. In the Real mode a simulated PLC signal only concerns processes whose enabled plan allows the simulation.

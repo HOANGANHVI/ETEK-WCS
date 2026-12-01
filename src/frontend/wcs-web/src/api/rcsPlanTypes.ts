@@ -3,7 +3,8 @@ export interface RcsPlanPhase { positionCode: string; positionType: string; arri
 export interface RcsPlanLocation { positionCode: string; positionType: string; waitPosition: string }
 export type RealPlcMode = 'Off' | 'Shadow' | 'Live'
 export interface RcsPlanDefinition { taskTyp: string; pick: RcsPlanPhase; drop: RcsPlanPhase; skipReceiveRequest: boolean; allowSimulatedPlcInReal: boolean; sendAgvCode: boolean
-  locations?: Record<string, RcsPlanLocation> | null; realPlc?: RealPlcMode; amrNumbers?: Record<string, number> | null }
+  locations?: Record<string, RcsPlanLocation> | null; realPlc?: RealPlcMode; amrNumbers?: Record<string, number> | null
+  useCommon?: boolean }
 export interface PlcSignalSeen { station: string; signal: string; value: number; changedAt: string; handled: boolean; note: string | null; orderId: string | null }
 export interface PlcPlanWrite { id: string; station: string; signal: string; value: number; state: 'Pending' | 'Sent' | 'Shadow' | 'Failed' | 'Unknown' | 'Cancelled'; attempts: number; detail: string | null; orderId: string; createdAt: string; updatedAt: string }
 export interface PlcPlanLog { signals: PlcSignalSeen[]; writes: PlcPlanWrite[] }

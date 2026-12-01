@@ -306,7 +306,7 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
     {
         if (await routing.GetLegAsync(legId, t) is not { } leg || await routing.GetOrderAsync(leg.OrderId, t) is not { } order || order.ExecutionMode != ExecutionMode.Real) return null;
         if (await repo.GetAsync(order.ProcessCode, t) is not { } row) return null;
-        var plan = RcsPlanService.Read(row);
+        if (await plans.ResolveAsync(row, t) is not { } plan) return null;
         var states = await repo.ListStatesAsync(legId, t);
         if (states.Count == 0 && !row.Enabled) return null;
         var session = await integrationRepo.GetSessionByRequestCodeAsync(leg.AgvRequestCode, t);
