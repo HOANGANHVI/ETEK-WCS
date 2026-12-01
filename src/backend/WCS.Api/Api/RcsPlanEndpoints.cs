@@ -19,6 +19,9 @@ internal static class RcsPlanEndpoints
             Signals = (await repo.ListSignalsAsync(ct)).Select(x => new { x.Station, x.Signal, x.Value, x.ChangedAt, x.Handled, x.Note, x.OrderId }),
             Writes = (await repo.RecentWritesAsync(100, ct)).Select(x => new { x.Id, x.Station, x.Signal, x.Value, State = x.State.ToString(), x.Attempts, x.Detail, x.OrderId, x.CreatedAt, x.UpdatedAt }),
         }));
+        // CR-088: the configuration every process may use
+        g.MapGet("common", async (HttpContext c, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.CommonAsync(ct)));
+        g.MapPut("common", async (HttpContext c, SaveRcsPlanRequest r, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.SaveAsync(c.Actor(), RcsPlanDefinition.CommonCode, false, r.Plan, ct)));
         g.MapPut("{processCode}", async (HttpContext c, string processCode, SaveRcsPlanRequest r, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.SaveAsync(c.Actor(), processCode, r.Enabled, r.Plan, ct)));
         g.MapGet("legs/{legId:guid}", async (HttpContext c, Guid legId, RcsPlanHandshake s, CancellationToken ct) => ApiResults.Ok(c, await s.ViewAsync(legId, ct)));
         g.MapPost("legs/{legId:guid}/{phase}/{action}", async (HttpContext c, Guid legId, string phase, string action, RcsPlanManualRequest r, RcsPlanHandshake s, CancellationToken ct) =>

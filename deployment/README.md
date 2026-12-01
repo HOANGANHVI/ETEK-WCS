@@ -251,7 +251,9 @@ WCS sẽ **ghi vào PLC thật** và cho AMR vào trạm theo tín hiệu của 
 
 1. `deploy.ps1`. Giữ PLC ở chế độ chỉ đọc được; bật kết nối PLC-04.
 2. Trang *Quy trình*: các quy trình dùng PLC thật đã Published, có phạm vi hàng đợi; trạm đã gắn vị trí (E1, E2, G1, G2).
-3. Trang *Quy trình RCS theo PLC*: với mỗi quy trình, khai `taskTyp`; callback lấy `applyToAgv` / `release`, bước `2`; thả `applyFromAgv` / `release`, bước `4`; **bảng vị trí** cho mọi trạm và buffer (ví dụ `E1` / `00` / `E1_1`); bảng AMR → AGV1-3; **PLC thật = Chạy bóng**; bật kế hoạch.
+3. Trang *Quy trình RCS theo PLC*:
+   - **Cấu hình dùng chung** (một lần, CR-088): `taskTyp`; lấy `applyToAgv` / `release`, bước `2`; thả `applyFromAgv` / `release`, bước `4`; bảng AMR → AGV1-3. Vị trí tự suy: `A1` → mã `A1`, chờ tại `A1_1`; chỉ khai **vị trí ngoại lệ** khi khác quy ước.
+   - Mỗi quy trình: chọn quy trình, giữ "dùng cấu hình chung", **PLC thật = Chạy bóng**, bật, lưu.
 4. *Mô phỏng PLC* **tắt**; chuyển chế độ vận hành **Real**.
 5. Cho PLC gửi yêu cầu. Xem bảng *Tín hiệu PLC thật* trên trang kế hoạch: tín hiệu đọc đúng trạm, đúng giá trị; các dòng "Chạy bóng" đúng giá trị WCS sẽ ghi. Trong chạy bóng WCS **tạo Task** (AMR chạy tới điểm chờ) nhưng không gửi `continueTask`; kết thúc bằng tay trên RCS rồi hủy lệnh.
 

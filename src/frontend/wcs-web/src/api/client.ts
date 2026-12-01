@@ -163,6 +163,8 @@ const realApi = {
   // CR-083: RCS plans of processes and the progress of a planned leg (Admin)
   rcsPlans: () => request<RcsPlan[]>('/api/rcs-plans'),
   saveRcsPlan: (processCode: string, enabled: boolean, plan: RcsPlanDefinition) => request<RcsPlan>(`/api/rcs-plans/${encodeURIComponent(processCode)}`, { method: 'PUT', body: JSON.stringify({ enabled, plan }) }),
+  rcsCommonPlan: () => request<RcsPlan | null>('/api/rcs-plans/common'),   // CR-088
+  saveRcsCommonPlan: (plan: RcsPlanDefinition) => request<RcsPlan>('/api/rcs-plans/common', { method: 'PUT', body: JSON.stringify({ enabled: false, plan }) }),
   rcsPlanPlc: () => request<PlcPlanLog>('/api/rcs-plans/plc'),   // CR-086
   legPlan: (legId: string) => request<LegPlan | null>(`/api/rcs-plans/legs/${legId}`),
   legPlanManual: (legId: string, phase: string, action: string, reason: string) => request<LegPlan>(`/api/rcs-plans/legs/${legId}/${phase}/${action}`, { method: 'POST', body: JSON.stringify({ reason }) }),

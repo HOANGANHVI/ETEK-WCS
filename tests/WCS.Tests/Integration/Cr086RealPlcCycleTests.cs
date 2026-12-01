@@ -61,7 +61,11 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         public async ValueTask DisposeAsync() { await Runtime.StopAsync(); await Kit.DisposeAsync(); await Rcs.DisposeAsync(); }
     }
 
-    private async Task<Site> SiteAsync(string mode = RealPlcModes.Live)
+    /// <summary>CR-088: the common configuration an Admin enters once: no position at all.</summary>
+    private static RcsPlanDefinition Common() => new("TESTTRIP", new("", "", "applyToAgv", "", "2", "release", ""), new("", "", "applyFromAgv", "", "4", "release", ""), AmrNumbers: new() { ["77"] = 2 });
+    private static RcsPlanDefinition Inherits(string mode) => new("", new("", "", "", "", "", "", ""), new("", "", "", "", "", "", ""), RealPlc: mode, UseCommon: true);
+
+    private async Task<Site> SiteAsync(string mode = RealPlcModes.Live, bool common = false)
     {
         var rcs = await MockRcsServer.StartAsync();
         var kit = await RoutingKit.CreateAsync(fixture, more: services => services.AddSingleton(WCS.Infrastructure.Plc.PlcCatalog.LoadEmbedded()),   // the product IO map, not the legacy test catalog
@@ -100,7 +104,13 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         await kit.H.StockAsync("E1", RackKind.Full, 1);
         await site.With<int>(async sp => { await sp.GetRequiredService<ConnectionConfigService>().UpdateRcsAsync(
             new UpdateRcsCommand(true, new RcsSettings("MockRCS", "127.0.0.1", rcs.Port, "http://127.0.0.1", ConnectionOptions.AuthNone, null, 1500), null, false, null, false, "test")); return 0; });
-        await site.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-REAL", true, Plan(mode)));
+        if (common)
+        {
+            await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => site.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-REAL", true, Inherits(mode))));   // no common configuration yet
+            await site.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "*", true, Common()));
+            Assert.False(await site.With(sp => sp.GetRequiredService<RcsPlanService>().AnyEnabledAsync()));                              // by itself it runs nothing
+        }
+        await site.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-REAL", true, common ? Inherits(mode) : Plan(mode)));
         kit.H.Services.GetRequiredService<IExecutionModeProvider>().Update(new ExecutionModeSnapshot(ExecutionMode.Real, true, false, null, kit.H.Clock.UtcNow, "t"));
         await kit.H.Services.GetRequiredService<IPlcRuntime>().StartAsync();
         foreach (var station in new[] { "E1", "E2" }) foreach (var signal in new[] { Request, Ready, Done }) await site.Plc(station, signal, 0);
@@ -156,6 +166,28 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         s.Rcs.TaskOf(task)!.Status = "9";                                                         // the RCS ends its task: the session closes by itself
         for (var i = 0; i < 4; i++) { s.H.Clock.Advance(TimeSpan.FromMinutes(1)); await s.H.TickAsync(); }
         Assert.Equal(RcsSessionState.Closed, (await s.H.Db(db => db.RcsTaskSessions.AsNoTracking().SingleAsync())).State);
+    }
+
+    [Fact]
+    public async Task A_process_on_the_common_configuration_runs_with_positions_taken_from_the_location_codes()
+    {
+        await using var s = await SiteAsync(common: true);
+        var (_, task) = await RequestedAsync(s, receive: false);                                   // E1 -> the buffer P1
+        var create = s.Rcs.Bodies("genAgvSchedulingTask").Single().RootElement;
+        Assert.Equal("TESTTRIP", create.GetProperty("taskTyp").GetString());
+        Assert.Equal(["E1:00", "P1:00"], create.GetProperty("positionCodePath").EnumerateArray().Select(p => p.GetProperty("positionCode").GetString() + ":" + p.GetProperty("type").GetString()));
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+        // the common configuration is not changed under a running order
+        var busy = await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "*", false, Common())));
+        Assert.Equal("RCS_PLAN_IN_USE", busy.Code);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle(); await s.Plc("E1", Done, 2);
+        await s.Callback(task, "applyFromAgv", "P1_1");                                            // no PLC at the buffer: on at once
+        Assert.Equal(2, s.Rcs.Count("continueTask"));
+        await s.Callback(task, "release", "P1_1"); await s.Cycle();
+        Assert.Equal(OrderState.Completed, (await s.Order())!.State);
+        var listed = await s.With(sp => sp.GetRequiredService<RcsPlanService>().ListAsync());
+        Assert.Equal("T-REAL", Assert.Single(listed).ProcessCode);
     }
 
     [Fact]

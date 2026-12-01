@@ -26,15 +26,21 @@ public static class RealPlcModes { public const string Off = "Off", Shadow = "Sh
 /// <param name="AllowSimulatedPlcInReal">Signals of the PLC SIMULATION may drive this process in Real mode: real AMRs then move on a person's click.</param>
 /// <param name="SendAgvCode">Send the AMR code of the WCS AGV (Legacy dispatch). false = the RCS chooses the AMR.</param>
 public sealed record RcsPlanDefinition(string TaskTyp, RcsPlanPhase Pick, RcsPlanPhase Drop, bool SkipReceiveRequest = false, bool AllowSimulatedPlcInReal = true, bool SendAgvCode = false,
-    Dictionary<string, RcsPlanLocation>? Locations = null, string RealPlc = RealPlcModes.Off, Dictionary<string, int>? AmrNumbers = null)
+    Dictionary<string, RcsPlanLocation>? Locations = null, string RealPlc = RealPlcModes.Off, Dictionary<string, int>? AmrNumbers = null, bool UseCommon = false)
 {
+    /// <summary>CR-088 (project owner): the code under which the common configuration is stored; it is not a process.</summary>
+    public const string CommonCode = "*";
+
+    /// <summary>CR-088 (project owner): at a location the AMR is sent to the position with the location's code and waits at "code_1", for a pick as for a drop.</summary>
+    public static RcsPlanLocation Convention(string code) => new(code, "00", code + "_1");
+
     public RcsPlanLocation? Location(string code) => Locations?.FirstOrDefault(x => string.Equals(x.Key, code, StringComparison.OrdinalIgnoreCase)).Value;
 
     /// <summary>The pick or drop part at one location: the methods and the sub task of the phase, the positions of the location when the plan lists it.</summary>
     public RcsPlanPhase At(LegPhase phase, string code)
     {
         var part = phase == LegPhase.Pick ? Pick : Drop;
-        return Location(code) is { } l ? part with { PositionCode = l.PositionCode, PositionType = l.PositionType, ArrivePosition = l.WaitPosition, LeftPosition = l.WaitPosition } : part;
+        return (Location(code) ?? (UseCommon ? Convention(code) : null)) is { } l ? part with { PositionCode = l.PositionCode, PositionType = l.PositionType, ArrivePosition = l.WaitPosition, LeftPosition = l.WaitPosition } : part;
     }
 }
 
@@ -68,17 +74,43 @@ public interface IRcsPlanRepository
 public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRoutingRepository routing, IClock clock, IAuditLog audit)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly RcsPlanPhase NoPhase = new("", "", "", "", "", "", "");
 
     public static RcsPlanDefinition Read(ProcessRcsPlan row) => JsonSerializer.Deserialize<RcsPlanDefinition>(row.PlanJson, Json)!;
 
-    /// <summary>The enabled plan of a process; NULL = the process runs as every other one.</summary>
+    /// <summary>The enabled plan of a process as it runs (CR-088: completed from the common configuration); NULL = the process runs as every other one.</summary>
     public async Task<RcsPlanDefinition?> EnabledAsync(string processCode, CancellationToken ct = default) =>
-        await repo.GetAsync(processCode, ct) is { Enabled: true } row ? Read(row) : null;
+        await repo.GetAsync(processCode, ct) is { Enabled: true } row ? await ResolveAsync(row, ct) : null;
 
-    public async Task<bool> AnyEnabledAsync(CancellationToken ct = default) => (await repo.ListAsync(ct)).Any(x => x.Enabled);
+    /// <summary>CR-088: a process that uses the common configuration takes everything from it, except its own physical PLC mode, an own taskTyp when given and its exception locations.</summary>
+    public async Task<RcsPlanDefinition?> ResolveAsync(ProcessRcsPlan row, CancellationToken ct = default)
+    {
+        var own = Read(row);
+        if (!own.UseCommon) return own;
+        if (await repo.GetAsync(RcsPlanDefinition.CommonCode, ct) is not { } stored) return null;
+        var common = Read(stored);
+        var places = new Dictionary<string, RcsPlanLocation>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (code, l) in common.Locations ?? []) places[code] = l;
+        foreach (var (code, l) in own.Locations ?? []) places[code] = l;
+        return common with { TaskTyp = own.TaskTyp.Length > 0 ? own.TaskTyp : common.TaskTyp, Locations = places.Count == 0 ? null : places, RealPlc = own.RealPlc, UseCommon = true };
+    }
+
+    /// <summary>The enabled plans as they run.</summary>
+    public async Task<IReadOnlyList<(string ProcessCode, RcsPlanDefinition Plan)>> EnabledPlansAsync(CancellationToken ct = default)
+    {
+        var result = new List<(string, RcsPlanDefinition)>();
+        foreach (var row in (await repo.ListAsync(ct)).Where(x => x.Enabled && x.ProcessCode != RcsPlanDefinition.CommonCode).ToList())
+            if (await ResolveAsync(row, ct) is { } plan) result.Add((row.ProcessCode, plan));
+        return result;
+    }
+
+    public async Task<RcsPlanView?> CommonAsync(CancellationToken ct = default) =>
+        await repo.GetAsync(RcsPlanDefinition.CommonCode, ct) is { } row ? new RcsPlanView(row.ProcessCode, false, Read(row), row.UpdatedAt, row.UpdatedBy) : null;
+
+    public async Task<bool> AnyEnabledAsync(CancellationToken ct = default) => (await repo.ListAsync(ct)).Any(x => x.Enabled && x.ProcessCode != RcsPlanDefinition.CommonCode);
 
     public async Task<IReadOnlyList<RcsPlanView>> ListAsync(CancellationToken ct = default) =>
-        (await repo.ListAsync(ct)).Select(x => new RcsPlanView(x.ProcessCode, x.Enabled, Read(x), x.UpdatedAt, x.UpdatedBy)).ToList();
+        (await repo.ListAsync(ct)).Where(x => x.ProcessCode != RcsPlanDefinition.CommonCode).Select(x => new RcsPlanView(x.ProcessCode, x.Enabled, Read(x), x.UpdatedAt, x.UpdatedBy)).ToList();
 
     public async Task<RcsPlanView> SaveAsync(ActorInfo actor, string processCode, bool enabled, RcsPlanDefinition input, CancellationToken ct = default)
     {
@@ -101,8 +133,10 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
             return x;
         }
         if (input is null) throw Bad("The plan is missing.");
+        var common = code == RcsPlanDefinition.CommonCode;
+        var inherits = input.UseCommon && !common;   // CR-088
         var taskTyp = input.TaskTyp?.Trim() ?? "";
-        if (taskTyp.Length is 0 or > 16) throw Bad("taskTyp is 1-16 characters.");
+        if (taskTyp.Length > 16 || taskTyp.Length == 0 && !inherits) throw Bad("taskTyp is 1-16 characters.");
         var locations = new Dictionary<string, RcsPlanLocation>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, l) in input.Locations ?? [])
         {
@@ -112,7 +146,7 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
             if (clean.PositionCode.Length is 0 or > 16 || clean.WaitPosition.Length is 0 or > 64 || !PositionType(clean.PositionType)) throw Bad($"{name}: it needs a positionCode (1-16), a type \"00\"-\"13\" and a waiting position.");
         }
         // with a location table the positions of the two parts are only fallbacks and may stay empty
-        var pick = Clean(input.Pick, "Pick", locations.Count > 0); var drop = Clean(input.Drop, "Drop", locations.Count > 0);
+        var pick = inherits ? NoPhase : Clean(input.Pick, "Pick", common || locations.Count > 0); var drop = inherits ? NoPhase : Clean(input.Drop, "Drop", common || locations.Count > 0);
         var real = new[] { RealPlcModes.Off, RealPlcModes.Shadow, RealPlcModes.Live }.FirstOrDefault(m => m.Equals(input.RealPlc?.Trim() ?? RealPlcModes.Off, StringComparison.OrdinalIgnoreCase)) ?? throw Bad("The physical PLC mode is Off, Shadow or Live.");
         var numbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, n) in input.AmrNumbers ?? [])
@@ -120,19 +154,30 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
             if (string.IsNullOrWhiteSpace(key) || n is < 1 or > 3 || !numbers.TryAdd(key.Trim(), n)) throw Bad("An AMR entry is a robot code with the number 1, 2 or 3.");
         }
         var plan = input with { TaskTyp = taskTyp, Pick = pick, Drop = drop, Locations = locations.Count == 0 ? null : locations, RealPlc = real, AmrNumbers = numbers.Count == 0 ? null : numbers };
-        if (plan.Pick.TaskSeq == plan.Drop.TaskSeq) throw Bad("The pick and the drop continue different sub tasks.");
+        if (!inherits && plan.Pick.TaskSeq == plan.Drop.TaskSeq) throw Bad("The pick and the drop continue different sub tasks.");
+        plan = plan with { UseCommon = inherits };
+        if (common) { enabled = false; plan = plan with { RealPlc = RealPlcModes.Off }; }   // the common configuration is not a process: it runs nothing by itself
 
         var saved = await uow.ExecuteAsync(async t =>
         {
-            var process = await routing.GetProcessByCodeAsync(code, t) ?? throw AppException.NotFound("PROCESS_NOT_FOUND", $"Process {code} not found.");
-            if (enabled)
+            // CR-088: nothing of a configuration changes under a running order that uses it
+            foreach (var s in await repo.OpenStatesAsync(t))
+                if (await routing.GetOrderAsync(s.OrderId, t) is { IsTerminal: false } o
+                    && (o.ProcessCode == code && await repo.GetAsync(code, t) is not null || common && await repo.GetAsync(o.ProcessCode, t) is { } used_ && Read(used_).UseCommon))
+                    throw AppException.Conflict("RCS_PLAN_IN_USE", $"Order {o.RequestKey} of {o.ProcessCode} is running; the plan is changed after it ended.");
+            var process = common ? null : await routing.GetProcessByCodeAsync(code, t) ?? throw AppException.NotFound("PROCESS_NOT_FOUND", $"Process {code} not found.");
+            if (enabled && process is not null)
             {   // CR-086: one movement; every location it can start from or end at has an RCS position (the single fixed route of CR-083 needs no table)
                 var version = await routing.GetPublishedVersionAsync(process.Id, t) ?? throw Bad($"Process {code} has no published version.");
                 var full = await routing.GetVersionAsync(version.Id, t);
                 var moves = full!.Steps.Where(s => s.Type != RouteStepType.ProcessCompletion).ToList();
                 if (moves.Count != 1) throw Bad($"Process {code} must have exactly one movement.");
                 var used = process.TriggerLocationCodes.Concat(moves[0].Candidates.Select(c => c.LocationCode)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (plan.Locations is null)
+                if (inherits)
+                {
+                    if (await repo.GetAsync(RcsPlanDefinition.CommonCode, t) is null) throw Bad("Save the common configuration first.");
+                }
+                else if (plan.Locations is null)
                 {
                     if (process.TriggerLocationCodes.Count != 1 || moves[0].SourceMode != SourceMode.Request || moves[0].DestinationMode != DestinationMode.Candidates || moves[0].Candidates.Count(c => c.Role == CandidateRole.Destination) != 1)
                         throw Bad($"Process {code} has more than one route: list the RCS position of every location ({string.Join(", ", used)}).");
@@ -140,10 +185,6 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
                 else if (used.Where(c => plan.Location(c) is null).ToList() is { Count: > 0 } missing)
                     throw Bad($"No RCS position for: {string.Join(", ", missing)}.");
             }
-            if ((await repo.OpenStatesAsync(t)).Count > 0 && await repo.GetAsync(code, t) is not null)
-                foreach (var s in await repo.OpenStatesAsync(t))
-                    if (await routing.GetOrderAsync(s.OrderId, t) is { IsTerminal: false } o && o.ProcessCode == code)
-                        throw AppException.Conflict("RCS_PLAN_IN_USE", $"Order {o.RequestKey} of {code} is running; the plan is changed after it ended.");
             var row = await repo.GetAsync(code, t);
             if (row is null) { row = new ProcessRcsPlan(code); repo.Add(row); }
             row.Save(enabled, JsonSerializer.Serialize(plan, Json), actor.Username, clock.UtcNow);

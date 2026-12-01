@@ -31,12 +31,12 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
         {
             if (await mode.ModeForNewWorkAsync(t) != ExecutionMode.Real) return [];
             var wanted = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);   // location -> shadow only
-            foreach (var p in (await plans.ListAsync(t)).Where(p => p.Enabled && p.Plan.RealPlc != RealPlcModes.Off))
+            foreach (var p in (await plans.EnabledPlansAsync(t)).Where(p => p.Plan.RealPlc != RealPlcModes.Off))
             {
                 if (await routing.GetProcessByCodeAsync(p.ProcessCode, t) is not { Enabled: true } process) continue;
-                var codes = p.Plan.Locations?.Keys.ToList() ?? [p.Plan.Pick.PositionCode, p.Plan.Drop.PositionCode];
-                if (p.Plan.Locations is null && await routing.GetPublishedVersionAsync(process.Id, t) is { } v && await routing.GetVersionAsync(v.Id, t) is { } full)
-                    codes = process.TriggerLocationCodes.Concat(full.Steps.SelectMany(s => s.Candidates.Select(c => c.LocationCode))).ToList();
+                var codes = process.TriggerLocationCodes.ToList();
+                if (await routing.GetPublishedVersionAsync(process.Id, t) is { } v && await routing.GetVersionAsync(v.Id, t) is { } full)
+                    codes.AddRange(full.Steps.SelectMany(s => s.Candidates.Select(c => c.LocationCode)));
                 foreach (var code in codes) wanted[code] = wanted.GetValueOrDefault(code, true) && p.Plan.RealPlc == RealPlcModes.Shadow;
             }
             return (await routing.ListLinkedPortsAsync(t)).Where(x => x.LocationCode is not null && wanted.ContainsKey(x.LocationCode)).Select(x => new Port(x.Id, x.PlcId, x.LocationCode!, wanted[x.LocationCode!])).ToList();
