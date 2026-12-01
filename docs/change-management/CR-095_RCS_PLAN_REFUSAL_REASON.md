@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-095-plan-error-reason`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (df6a1ac, merge ff02051), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: thông báo "Kế hoạch RCS không hợp lệ (…một điểm yêu cầu, một chặng và một đích)" không cho biết lỗi gì |
 
 ## Thay đổi

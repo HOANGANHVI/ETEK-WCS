@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-097-location-switch-signal-accept`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (5aa11c2, merge 4b9229a), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: tắt một điểm thì tác vụ liên quan không chạy, chuyển sang điểm khác được phép; trạm giữ giá trị yêu cầu mà không tạo lệnh cần nút nhận lại |
 
 ## 1. Tắt / bật điểm
