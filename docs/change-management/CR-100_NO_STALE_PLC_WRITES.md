@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-100-101-request-guard`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (ab32887, merge 3689572), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Log 2026-12-01 17:57: khi mở quyền ghi, WCS gửi dồn các `Mission_Feedback` tồn của lệnh đã kết thúc |
 
 ## Quy tắc

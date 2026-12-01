@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-100-101-request-guard`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (ab32887, merge 3689572), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01 |
 
 ## Quy tắc (PLC thật)

@@ -1,10 +1,10 @@
 # Change Log
 
-## CR-101 No duplicate orders from PLC requests (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-101 No duplicate orders from PLC requests (2026-12-01) – MERGED INTO MAIN (ab32887, merge 3689572) AND APPLIED LOCALLY 2026-12-01
 
 - One unfinished order per physical station, 5 s bounce window, a list of held requests of failed / cancelled orders (create again or not). No migration.
 
-## CR-100 No stale PLC writes (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-100 No stale PLC writes (2026-12-01) – MERGED INTO MAIN (ab32887, merge 3689572) AND APPLIED LOCALLY 2026-12-01
 
 - Only the newest value of a register is written; an ended order's Mission_Feedback older than 30 s is cancelled. No migration.
 
