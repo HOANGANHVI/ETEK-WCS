@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-087-plan-names-sim-matching`, **chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (88a56f9, merge ecd507f), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: danh sách quy trình chỉ hiện mã nên khó đọc; hỏi mô phỏng PLC có tự kích hoạt quy trình và gửi RCS không |
 | **Nền** | `main` `332b814` |
 
