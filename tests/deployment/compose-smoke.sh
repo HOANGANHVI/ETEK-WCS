@@ -123,4 +123,12 @@ if dc logs --no-log-prefix backend | grep -q 'LOG_MAINTENANCE_FAILED'; then fail
 errors="$(dc logs --no-log-prefix backend | grep -cE '"@l":"(Error|Fatal)"|\[(ERR|FTL)\]' || true)"
 echo "backend error/fatal log lines: $errors"; [ "$errors" = "0" ] && pass "no error in the backend log" || { dc logs --no-log-prefix backend | grep -E '"@l":"(Error|Fatal)"|\[(ERR|FTL)\]' | head -10; fail "errors in the log"; }
 dc ps --format '{{.Service}} {{.State}} {{.Health}}'
+# CR-091: a machine installed earlier has a backup volume owned by root. The next start must repair the owner and keep what is in it.
+dc run --rm --no-deps --entrypoint sh volume-init -c 'mkdir -p /config-backups/old && echo keep > /config-backups/old/file && chown -R root:root /config-backups' && pass "backup volume handed to root (old installation)" || fail "prepare old volume"
+dc exec -T backend sh -c 'touch /config-backups/.smoke' >/dev/null 2>&1 && fail "a root owned volume should not be writable" || pass "root owned volume is not writable by the application"
+dc rm -sf backend volume-init >/dev/null
+dc up -d --wait --wait-timeout 240
+[ "$(docker inspect -f '{{.State.ExitCode}}' "$(dc ps -a -q volume-init)")" = "0" ] && pass "volume-init exited 0" || fail "volume-init"
+dc exec -T backend sh -c 'touch /config-backups/.smoke /config-backups/old/.smoke && rm /config-backups/.smoke /config-backups/old/.smoke && grep -qx keep /config-backups/old/file' && pass "an existing backup volume is repaired and keeps its files" || fail "repair of the backup volume"
+check "healthz after the repair" health
 echo "== smoke passed"

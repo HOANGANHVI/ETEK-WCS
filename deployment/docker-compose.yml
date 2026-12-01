@@ -50,6 +50,20 @@ services:
     networks: [db_net]
     logging: *logging
 
+  # CR-091: one-shot, before the backend: the configuration backup volume belongs to the application user. An existing volume keeps its old owner (root on machines installed before
+  # CR-089), which made the configuration import answer "backup folder not ready". Only the owner is changed; nothing is deleted. It has no network.
+  volume-init:
+    image: etek-wcs-backend:${WCS_VERSION:-local}
+    pull_policy: never   # the image the backend service builds
+    user: "0:0"
+    entrypoint: ["chown", "-R", "app:app", "/config-backups"]
+    restart: "no"
+    network_mode: none
+    healthcheck: { disable: true }
+    volumes:
+      - wcs_config_backups:/config-backups
+    logging: *logging
+
   backend:
     build:
       context: ..
@@ -64,6 +78,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       migrator: { condition: service_completed_successfully }
+      volume-init: { condition: service_completed_successfully }
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080

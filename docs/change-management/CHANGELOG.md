@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-091 Backup volume owner repaired at start (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- One-shot compose service volume-init gives /config-backups to the application user before the backend starts. Existing files are kept. No migration.
+
 ## CR-092 A process can be fixed to an AMR (2026-12-01) – MERGED INTO MAIN (786689c, merge 95b2b93) AND APPLIED LOCALLY 2026-12-01
 
 - A fixed AMR code is sent as agvCode; WCS then takes no AGV of its own and does not wait for it (the RCS queues: PER_AGV no longer applies to these processes). Empty = no agvCode, as before. sendAgvCode removed. No migration.
