@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). Đã triển khai trên nhánh `feature/cr-098-early-mission-feedback`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-01). **Đã triển khai, đã merge vào `main`** (18117fa, merge 1d3abf6), áp dụng trên máy phát triển 2026-12-01 |
 | **Yêu cầu** | Chủ dự án, 2026-12-01: ghi `Mission_Feedback` khi AGV nhận nhiệm vụ; giá trị là số thứ tự AGV 1-3 (WCS tự xây dựng), lỗi ghi 10 |
 
 ## Thay đổi

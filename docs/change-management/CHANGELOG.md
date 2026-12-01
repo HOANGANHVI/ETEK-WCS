@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-098 Early Mission_Feedback, AMRs numbered by WCS (2026-12-01) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-098 Early Mission_Feedback, AMRs numbered by WCS (2026-12-01) – MERGED INTO MAIN (18117fa, merge 1d3abf6) AND APPLIED LOCALLY 2026-12-01
 
 - The AMR of an executing task is asked from the RCS and written at once; numbers 1-3 are given and kept by WCS, 10 for an error or a fourth AMR. No migration.
 
