@@ -126,3 +126,4 @@ For every CR, explicitly mark each area `AFFECTED`, `NOT_AFFECTED`, or `UNKNOWN`
 | Pass blocked orders in a queue scope (CR-099) | AFFECTED (D-13 strict first-in first-out relaxed) | AFFECTED (which request is served) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED (no migration) | Cr040, Cr042, full suite |
 | Interface wording and menu (CR-102) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (menu, tabs, texts) | NOT_AFFECTED | front end checks, browser check |
 | Heading hierarchy (CR-103) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (heading and tab styles) | NOT_AFFECTED | front end build, browser check |
+| Main tab size (CR-104) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (tab and heading styles) | NOT_AFFECTED | front end build, browser measurement |

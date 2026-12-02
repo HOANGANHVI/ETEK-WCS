@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-104 Main tab size (2026-12-02) – MERGED INTO MAIN (b848c99, merge 9325cb4) AND APPLIED LOCALLY 2026-12-02
+
+- Main tabs 20 px, page title 28 px, area title 18 px (bare h2 included), inner tabs 14 px. Interface only.
+
 ## CR-103 Heading hierarchy (2026-12-02) – MERGED INTO MAIN (9909d08, merge c1d92c5) AND APPLIED LOCALLY 2026-12-02
 
 - Page title 28 px, area title 18 px, tabs 14 px regular; one rule block at the end of the last style layer. Interface only.
