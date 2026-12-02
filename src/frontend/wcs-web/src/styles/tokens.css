@@ -33,6 +33,9 @@
   --fs-md: 15px;
   --fs-lg: 17px;
   --fs-xl: 22px;
+  /* CR-103: heading scale. Page title (h1) > area title (h2) > navigation tabs > content */
+  --fs-h1: 28px;
+  --fs-h2: 18px;
   --fs-kpi: 32px;
   --gap-1: 6px; --gap-2: 10px; --gap-3: 14px; --gap-4: 20px;
   --radius: 8px;
