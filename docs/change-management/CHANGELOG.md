@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-103 Heading hierarchy (2026-12-02) – MERGED INTO MAIN (9909d08, merge c1d92c5) AND APPLIED LOCALLY 2026-12-02
+
+- Page title 28 px, area title 18 px, tabs 14 px regular; one rule block at the end of the last style layer. Interface only.
+
 ## CR-102 Interface wording and menu (2026-12-02) – MERGED INTO MAIN (4ed42a0, merge cbe8e00) AND APPLIED LOCALLY 2026-12-02
 
 - 86 texts rewritten (VI / EN); the sidebar goes from 19 entries to 10 plus the personal page, related pages are tabs of one entry. Interface only; old URLs still work.
