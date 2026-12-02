@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-02). Đã triển khai trên nhánh `feature/cr-102-ui-wording`, **chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-02). **Đã triển khai, đã merge vào `main`** (4ed42a0, merge cbe8e00), áp dụng trên máy phát triển 2026-12-02 |
 | **Yêu cầu** | Chủ dự án, 2026-12-02: bỏ nội dung thiết kế / giải thích nội bộ, thống nhất VI/EN; gom các trang liên quan trong Sidebar |
 
 ## 1. Nội dung giao diện
