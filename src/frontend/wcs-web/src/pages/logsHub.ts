@@ -4,10 +4,10 @@ import { DEMO_MODE } from '../config'
 import type { MsgKey } from '../i18n'
 
 /**
- * Logs & Diagnostics: ONE sidebar entry with four tabs. Each tab is the existing page, unchanged (same route component, same API, same permission).
+ * Logs & Diagnostics: ONE sidebar entry with several tabs. Each tab is the existing page, unchanged (same route component, same API, same permission).
  * The roles here only decide which tabs are shown; every route and every API still enforces its role on its own.
  */
-export interface HubTab { path: 'audit' | 'system' | 'plc' | 'rcs' | 'trace'; label: MsgKey; roles: Role[]; hideInDemo?: boolean }
+export interface HubTab { path: 'audit' | 'system' | 'plc' | 'rcs' | 'trace' | 'trips'; label: MsgKey; roles: Role[]; hideInDemo?: boolean }
 
 export const HUB_BASE = '/logs-diagnostics'
 export const HUB_TABS: HubTab[] = [
@@ -16,6 +16,7 @@ export const HUB_TABS: HubTab[] = [
   { path: 'plc', label: 'nav.diagnostics', roles: ['Admin'], hideInDemo: true },
   { path: 'rcs', label: 'nav.rcsDiagnostics', roles: ['Admin'], hideInDemo: true },
   { path: 'trace', label: 'trace.tab', roles: ['Admin'], hideInDemo: true },   // CR-080
+  { path: 'trips', label: 'nav.rcsTrips', roles: ['Admin'], hideInDemo: true },   // CR-102: the RCS test trips are an RCS tool, kept next to the RCS diagnostics
 ]
 
 /** The tabs this account may use (in the demo build the two diagnostics tabs do not exist, as their old menu entries did not). */

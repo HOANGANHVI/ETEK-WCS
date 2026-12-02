@@ -2,9 +2,9 @@ import { defineMessages } from '../core'
 
 export default defineMessages({
   title: 'Chẩn đoán hệ thống',
-  description: 'Xuất gói chẩn đoán (tệp ZIP) của toàn bộ WCS hoặc riêng PLC để gửi cho kỹ sư hoặc đội hỗ trợ. Thao tác chỉ đọc: không thay đổi cấu hình, không ghi xuống PLC.',
+  description: 'Xuất gói chẩn đoán (ZIP) của toàn WCS hoặc riêng PLC để gửi kỹ sư hỗ trợ. Chỉ đọc: không đổi cấu hình, không ghi PLC.',
   sysTitle: 'Xuất gói chẩn đoán toàn hệ thống',
-  sysIntro: 'Gói gồm sự kiện chuẩn hóa của mọi module (hệ thống, cơ sở dữ liệu, RCS/AGV, Task, Routing, Station, tồn kho, đăng nhập, audit, PLC), lỗi kèm stack trace, dòng thời gian, trạng thái và cấu hình đã che bí mật. Việc xuất chạy nền.',
+  sysIntro: 'Gói gồm sự kiện của mọi module, lỗi kèm stack trace, dòng thời gian, trạng thái và cấu hình (đã che thông tin bí mật). Việc xuất chạy nền.',
   sysModeAll: 'Toàn bộ dữ liệu lưu trữ',
   sysTz: 'Múi giờ trình duyệt: {tz}. Mọi thời điểm trong gói là UTC; Manifest ghi múi giờ của máy chủ.',
   sysScope: 'Phạm vi',
@@ -45,9 +45,9 @@ export default defineMessages({
   privacy: 'Mật khẩu, token và chuỗi kết nối được che trước khi đưa vào gói.',
 }, {
   title: 'System diagnostics',
-  description: 'Export a diagnostic package (ZIP) of the whole WCS or of the PLCs only, to send to an engineer or support. Read-only: it changes no setting and writes nothing to the PLC.',
+  description: 'Export a diagnostic package (ZIP) of the whole WCS or of the PLCs only, for support. Read-only: no configuration change and no PLC write.',
   sysTitle: 'Export a whole-system diagnostic package',
-  sysIntro: 'The package holds normalised events of every module (system, database, RCS/AGV, task, routing, station, inventory, authentication, audit, PLC), errors with stack traces, a timeline, state and masked configuration. The export runs in the background.',
+  sysIntro: 'The package contains the events of every module, errors with stack traces, a timeline, status and configuration (secrets masked). The export runs in the background.',
   sysModeAll: 'All stored data',
   sysTz: 'Browser time zone: {tz}. Every timestamp in the package is UTC; the Manifest states the server time zone.',
   sysScope: 'Scope',

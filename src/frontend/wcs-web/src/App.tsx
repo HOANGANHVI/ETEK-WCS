@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { Role } from './api/authTypes'
 import { hasRole, useAuth } from './auth/AuthContext'
 import { Layout } from './components/Layout'
+import { PageTabs, type PageTab } from './components/PageTabs'
 import { EmptyState, Loading } from './components/ui'
 import { useLang, useT } from './i18n'
 import { AgvPage } from './pages/AgvPage'
@@ -44,6 +45,27 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }
   return <>{children}</>
 }
 
+// CR-102: related pages share one sidebar entry; each keeps its own URL, component and permission
+const ORDER_TABS: PageTab[] = [
+  { to: '/tasks', label: 'nav.tasks' },
+  { to: '/routing', label: 'routing.navRouting', hideInDemo: true },
+  { to: '/operations', label: 'ops.nav', hideInDemo: true },
+]
+const PROCESS_TABS: PageTab[] = [
+  { to: '/processes', label: 'routing.navProcesses', roles: ['Admin'] },
+  { to: '/rcs-plans', label: 'nav.rcsPlans', roles: ['Admin'] },
+]
+const PLC_TABS: PageTab[] = [
+  { to: '/plc/connections', label: 'nav.plcConnections', roles: ['Admin'] },
+  { to: '/plc/io-mapping', label: 'nav.plcIoMapping', roles: ['Admin'] },
+  { to: '/plc-simulation', label: 'nav.plcSimulation', roles: ['Admin'] },
+]
+const SYSTEM_TABS: PageTab[] = [
+  { to: '/config', label: 'nav.tabGeneral', roles: ['Admin'] },
+  { to: '/runtime-settings', label: 'nav.runtimeSettings', roles: ['Admin'] },
+  { to: '/config-transfer', label: 'nav.configTransfer', roles: ['Admin'] },
+]
+
 function App() {
   useLang() // re-render the whole route tree when the language changes
   const t = useT()
@@ -57,22 +79,30 @@ function App() {
       <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
         <Route path="agvs" element={<AgvPage />} />
-        <Route path="tasks" element={<TasksPage />} />
-        <Route path="operations" element={<OperationsConsolePage />} />
+        <Route element={<PageTabs menu="nav.hubOrders" tabs={ORDER_TABS} />}>
+          <Route path="tasks" element={<TasksPage />} />
+          <Route path="routing" element={<RoutingPage />} />
+          <Route path="operations" element={<OperationsConsolePage />} />
+        </Route>
         <Route path="inventory" element={<InventoryPage />} />
-        <Route path="routing" element={<RoutingPage />} />
-        <Route path="processes" element={<RequireRole roles={['Admin']}><ProcessesPage /></RequireRole>} />
+        <Route element={<PageTabs menu="nav.hubProcess" tabs={PROCESS_TABS} />}>
+          <Route path="processes" element={<RequireRole roles={['Admin']}><ProcessesPage /></RequireRole>} />
+          <Route path="rcs-plans" element={<RequireRole roles={['Admin']}><RcsPlansPage /></RequireRole>} />
+        </Route>
         <Route path="plc" element={<PlcPage />} />
-        <Route path="plc-simulation" element={<RequireRole roles={['Admin']}><PlcSimulationPage /></RequireRole>} />
-        <Route path="plc/connections" element={<RequireRole roles={['Admin']}><PlcConnectionsPage /></RequireRole>} />
-        <Route path="plc/io-mapping" element={<RequireRole roles={['Admin']}><PlcIoMappingPage /></RequireRole>} />
+        <Route element={<PageTabs menu="nav.hubPlc" tabs={PLC_TABS} />}>
+          <Route path="plc/connections" element={<RequireRole roles={['Admin']}><PlcConnectionsPage /></RequireRole>} />
+          <Route path="plc/io-mapping" element={<RequireRole roles={['Admin']}><PlcIoMappingPage /></RequireRole>} />
+          <Route path="plc-simulation" element={<RequireRole roles={['Admin']}><PlcSimulationPage /></RequireRole>} />
+        </Route>
         <Route path="account" element={<AccountPage />} />
         <Route path="account/password" element={<Navigate to="/account" replace />} />
-        <Route path="config" element={<RequireRole roles={['Admin']}><ConfigPage /></RequireRole>} />
-        <Route path="rcs-plans" element={<RequireRole roles={['Admin']}><RcsPlansPage /></RequireRole>} />
-        <Route path="rcs-trips" element={<RequireRole roles={['Admin']}><RcsTripPage /></RequireRole>} />
-        <Route path="runtime-settings" element={<RequireRole roles={['Admin']}><RuntimeSettingsPage /></RequireRole>} />
-        <Route path="config-transfer" element={<RequireRole roles={['Admin']}><ConfigTransferPage /></RequireRole>} />
+        <Route element={<PageTabs menu="nav.config" tabs={SYSTEM_TABS} />}>
+          <Route path="config" element={<RequireRole roles={['Admin']}><ConfigPage /></RequireRole>} />
+          <Route path="runtime-settings" element={<RequireRole roles={['Admin']}><RuntimeSettingsPage /></RequireRole>} />
+          <Route path="config-transfer" element={<RequireRole roles={['Admin']}><ConfigTransferPage /></RequireRole>} />
+        </Route>
+        <Route path="rcs-trips" element={<LegacyHubRedirect tab="trips" />} />
         <Route path="users" element={<RequireRole roles={['Admin']}><UsersPage /></RequireRole>} />
         {/* Logs & Diagnostics: one menu entry, four tabs (each tab is the existing page). The old routes redirect to their tab. */}
         <Route path="logs-diagnostics" element={<LogsHubPage />}>
@@ -82,6 +112,7 @@ function App() {
           <Route path="plc" element={<RequireRole roles={['Admin']}><DiagnosticsPage /></RequireRole>} />
           <Route path="rcs" element={<RequireRole roles={['Admin']}><RcsDiagnosticsPage /></RequireRole>} />
           <Route path="trace" element={<RequireRole roles={['Admin']}><TracePage /></RequireRole>} />
+          <Route path="trips" element={<RequireRole roles={['Admin']}><RcsTripPage /></RequireRole>} />
         </Route>
         <Route path="audit" element={<LegacyHubRedirect tab="audit" />} />
         <Route path="logs" element={<LegacyHubRedirect tab="system" />} />

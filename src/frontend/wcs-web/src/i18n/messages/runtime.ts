@@ -3,7 +3,7 @@ import { defineMessages } from '../core'
 /** CR-081: the page "Real operation settings". */
 export default defineMessages({
   title: 'Cấu hình chạy thật',
-  intro: 'Các công tắc trước đây đặt trong tệp .env. Lưu chỉ thay đổi cấu hình: không gửi lệnh tới RCS và không ghi PLC. Chuyển sang AGV thật vẫn thực hiện tại trang Vận hành.',
+  intro: 'Lưu chỉ thay đổi cấu hình: không gửi lệnh tới RCS và không ghi PLC. Chuyển sang AGV thật thực hiện ở trang Vận hành.',
   fromDeployment: 'Đang dùng giá trị của bản triển khai (chưa lưu trên giao diện)',
   savedBy: 'Lưu lúc {at} bởi {by}',
   reason: 'Lý do thay đổi',
@@ -39,7 +39,7 @@ export default defineMessages({
   legHint: 'Để trống taskTyp nghĩa là không gửi được chặng nào tới RCS thật.',
   callbackTitle: 'Callback từ RCS',
   callbackPath: 'RCS gọi tới đường dẫn',
-  callbackOpen: 'Callback được nhận không cần xác thực và luôn bật; WCS trả lời {"code":"0","message":"Done","reqCode":""}. Đường dẫn /agvcallteam cũng được nhận. Hãy dùng firewall để chỉ RCS tới được cổng web.',
+  callbackOpen: 'Callback được nhận không cần xác thực; WCS trả lời {"code":"0","message":"Done","reqCode":""}. Chấp nhận cả đường dẫn /agvcallteam. Dùng firewall để chỉ RCS truy cập cổng web.',
   networkTitle: 'Mạng và đội xe',
   probe: 'Cho phép kiểm tra kết nối bằng cách mở cổng TCP (không gửi lệnh)',
   fleet: 'Nguồn danh sách AMR khi ở chế độ Simulator',
@@ -53,7 +53,7 @@ export default defineMessages({
   plcRestart: 'Lưu mục này sẽ đóng và mở lại kết nối PLC.',
 }, {
   title: 'Real operation settings',
-  intro: 'The switches formerly set in the .env file. Saving changes the configuration only: nothing is sent to the RCS and no PLC is written. Switching to real AGVs is still done on the Operations page.',
+  intro: 'Saving only changes the configuration: no command is sent to the RCS and nothing is written to the PLC. Switching to real AGV mode is done on the Operations page.',
   fromDeployment: 'Values of the deployment are in use (nothing saved in the UI yet)',
   savedBy: 'Saved {at} by {by}',
   reason: 'Reason for the change',
@@ -89,7 +89,7 @@ export default defineMessages({
   legHint: 'An empty taskTyp means no leg can be sent to the real RCS.',
   callbackTitle: 'Callback from the RCS',
   callbackPath: 'The RCS calls the path',
-  callbackOpen: 'Callbacks are received without authentication and are always on; WCS answers {"code":"0","message":"Done","reqCode":""}. The path /agvcallteam is received too. Use a firewall so that only the RCS reaches the web port.',
+  callbackOpen: 'Callbacks are accepted without authentication; WCS answers {"code":"0","message":"Done","reqCode":""}. The path /agvcallteam is accepted too. Use a firewall so that only the RCS can reach the web port.',
   networkTitle: 'Network and fleet',
   probe: 'Allow the connection check to open a TCP port (sends no command)',
   fleet: 'AMR list source in Simulator mode',
