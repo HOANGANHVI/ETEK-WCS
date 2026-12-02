@@ -208,6 +208,8 @@ table.grid tbody tr.selected { background: var(--navy-50); box-shadow: inset 3px
 .main h1, .page-header h1 { font-size: var(--fs-h1); font-weight: 750; line-height: 1.2; letter-spacing: -.01em; color: var(--heading); }
 .main > h1, .rs-page > h1 { margin-bottom: 14px; }
 .panel-head h2 { font-size: var(--fs-h2); font-weight: 650; line-height: 1.25; color: var(--heading); }
-.hub-tab, .tab { font-size: var(--fs-sm); font-weight: 500; }
+.tab { font-size: var(--fs-sm); font-weight: 500; }
+/* CR-104: main tabs: see hub.css (loaded after this file). A bare h2 of a page takes the area-title size; any class keeps its own size */
+:where(.main) h2 { font-size: var(--fs-h2); font-weight: 650; line-height: 1.25; color: var(--heading); }
 .hub-tab.active, .tab.active { font-weight: 600; }
 .tab { height: 36px; }
