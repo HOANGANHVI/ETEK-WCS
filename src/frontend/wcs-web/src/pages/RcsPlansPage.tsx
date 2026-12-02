@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { ApiRequestError } from '../api/errors'
 import type { RcsPlan, RcsPlanDefinition, RcsPlanLocation, RcsPlanPhase, RealPlcMode } from '../api/rcsPlanTypes'
-import { Button, Panel, Pill } from '../components/ui'
-import { HubTabsHere } from '../components/hubContext'
+import { Button, Panel, Pill, PageTitle } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -273,9 +272,8 @@ export function RcsPlansPage() {
   const commonPlan = common.data?.plan
   return (
     <div className="rs-page">
-      <h1>{t('rcsPlan.title')}</h1>
+      <PageTitle>{t('rcsPlan.title')}</PageTitle>
       <p className="muted">{t('rcsPlan.intro')}</p>
-      <HubTabsHere />
       <PendingRequests />
       <Panel title={t('rcsPlan.common')}>
         <p className="muted small">{t('rcsPlan.commonHint')}</p>

@@ -1,21 +1,8 @@
-import { createContext, useContext, useId, useLayoutEffect, type ReactNode } from 'react'
+import { createContext, useContext } from 'react'
 
 /**
- * CR-105: the link between a hub (PageTabs / LogsHubPage) and the title block of the page inside it. Kept free of any other import so the shared page parts stay light.
- * The hub provides the tab strip as an element; the page's title block (PageHeader, or HubTabsHere after a bare h1) draws it right below the title.
+ * CR-106: true for a page shown inside a hub (a menu entry with tabs). The hub draws ONE fixed header - the menu title (h1) and the tab strip - so the strip never moves when a tab changes.
+ * The page keeps its own title and description, drawn below the strip as the heading of the tab. Kept free of any other import so the shared page parts stay light.
  */
-export interface HubScopeValue { node: ReactNode; owner: string | null; claim: (id: string) => void; release: (id: string) => void }
-export const HubContext = createContext<HubScopeValue | null>(null)
-
-/** The tab strip of the hub the page is in, drawn where this is placed (right below the page title). Nothing outside a hub. */
-export function HubTabsHere() {
-  const hub = useContext(HubContext)
-  const id = useId()
-  const claim = hub?.claim, release = hub?.release
-  useLayoutEffect(() => {
-    if (!claim || !release) return
-    claim(id)
-    return () => release(id)
-  }, [claim, release, id])
-  return hub && hub.owner === id ? <>{hub.node}</> : null
-}
+export const InHubContext = createContext(false)
+export const useInHub = () => useContext(InHubContext)

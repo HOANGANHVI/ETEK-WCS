@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { taskStage } from './taskStage'
 import { IconInbox } from './icons'
-import { HubTabsHere } from './hubContext'
+import { useInHub } from './hubContext'
 import { useT, type MsgKey } from '../i18n'
 import type { ApiState } from '../hooks/useApi'
 import type { TaskState, TransportTask } from '../api/types'
@@ -12,18 +12,21 @@ import {
 
 /* ------------------------------------------------------------------ page structure */
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+  const inHub = useInHub()   // CR-106: inside a hub the page title is the heading of the tab (h2); the hub draws the page title (h1)
   return (
-    <>
-      <div className="page-header">
-        <div>
-          <h1>{title}</h1>
-          {description && <p>{description}</p>}
-        </div>
-        {actions && <div className="page-actions">{actions}</div>}
+    <div className="page-header">
+      <div>
+        {inHub ? <h2>{title}</h2> : <h1>{title}</h1>}
+        {description && <p>{description}</p>}
       </div>
-      <HubTabsHere />
-    </>
+      {actions && <div className="page-actions">{actions}</div>}
+    </div>
   )
+}
+
+/** CR-106: the title of a page that writes its own heading block: h1 on its own, h2 inside a hub. */
+export function PageTitle({ children }: { children: ReactNode }) {
+  return useInHub() ? <h2 className="page-title-sub">{children}</h2> : <h1>{children}</h1>
 }
 
 /** A quiet group title above a set of cards (dashboard zones, form areas). Presentation only. */

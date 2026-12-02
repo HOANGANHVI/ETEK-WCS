@@ -213,10 +213,11 @@ table.grid tbody tr.selected { background: var(--navy-50); box-shadow: inset 3px
 /* CR-105: the main tab strip sits right below the page title (title block first). Here, in the last layer, because the component no longer imports hub.css */
 .hub-tab { font-size: var(--fs-tab-main); font-weight: 600; padding: 8px 18px; }
 .hub-tab.active { font-weight: 650; }
-.hub-tabs { margin: 0 0 16px; }
-.page-header + .hub-tabs, h1 + .hub-tabs, p.muted + .hub-tabs { margin-top: -6px; }
-.page-header:has(+ .hub-tabs) { margin-bottom: 8px; }
-.main > h1:has(+ .hub-tabs), .rs-page > h1:has(+ .hub-tabs) { margin-bottom: 8px; }
+/* CR-106: the hub header (menu title + tab strip) depends on the hub alone, so it never moves; the page of the tab follows */
+.hub-head { margin-bottom: 16px; }
+.hub-head h1 { margin-bottom: 6px; }
+.hub-head .hub-tabs { margin: 0; }
+.page-title-sub { margin-bottom: 6px; }
 :where(.main) h2 { font-size: var(--fs-h2); font-weight: 650; line-height: 1.25; color: var(--heading); }
 .hub-tab.active, .tab.active { font-weight: 600; }
 .tab { height: 36px; }
