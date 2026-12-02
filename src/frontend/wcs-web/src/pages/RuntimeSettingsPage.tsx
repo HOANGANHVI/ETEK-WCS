@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { PlcModeName, ProcessMapping, RealRcsSettings, RuntimeSettingsView, SettingsGroup } from '../api/runtimeSettingsTypes'
 import { Async, Button, Panel } from '../components/ui'
+import { HubTabsHere } from '../components/hubContext'
 import { useApi } from '../hooks/useApi'
 import { useT } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -200,6 +201,7 @@ export function RuntimeSettingsPage() {
     <div className="rs-page">
       <h1>{t('runtime.title')}</h1>
       <p className="muted">{t('runtime.intro')}</p>
+      <HubTabsHere />
       <Async state={view} empty={{ title: t('runtime.title') }}>
         {(v: RuntimeSettingsView) => (
           <>

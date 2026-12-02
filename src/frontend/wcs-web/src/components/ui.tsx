@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { taskStage } from './taskStage'
 import { IconInbox } from './icons'
+import { HubTabsHere } from './hubContext'
 import { useT, type MsgKey } from '../i18n'
 import type { ApiState } from '../hooks/useApi'
 import type { TaskState, TransportTask } from '../api/types'
@@ -12,13 +13,16 @@ import {
 /* ------------------------------------------------------------------ page structure */
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="page-header">
-      <div>
-        <h1>{title}</h1>
-        {description && <p>{description}</p>}
+    <>
+      <div className="page-header">
+        <div>
+          <h1>{title}</h1>
+          {description && <p>{description}</p>}
+        </div>
+        {actions && <div className="page-actions">{actions}</div>}
       </div>
-      {actions && <div className="page-actions">{actions}</div>}
-    </div>
+      <HubTabsHere />
+    </>
   )
 }
 
