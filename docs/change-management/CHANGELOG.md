@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-105 Header order: title above the tabs (2026-12-02) – MERGED INTO MAIN (ff72606, merge 0d37b39) AND APPLIED LOCALLY 2026-12-02
+
+- The page title block draws the tab strip right below the title on all 17 tabbed pages. Interface only.
+
 ## CR-104 Main tab size (2026-12-02) – MERGED INTO MAIN (b848c99, merge 9325cb4) AND APPLIED LOCALLY 2026-12-02
 
 - Main tabs 20 px, page title 28 px, area title 18 px (bare h2 included), inner tabs 14 px. Interface only.

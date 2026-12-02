@@ -127,3 +127,4 @@ For every CR, explicitly mark each area `AFFECTED`, `NOT_AFFECTED`, or `UNKNOWN`
 | Interface wording and menu (CR-102) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (menu, tabs, texts) | NOT_AFFECTED | front end checks, browser check |
 | Heading hierarchy (CR-103) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (heading and tab styles) | NOT_AFFECTED | front end build, browser check |
 | Main tab size (CR-104) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (tab and heading styles) | NOT_AFFECTED | front end build, browser measurement |
+| Header order (CR-105) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (title block, tab strip) | NOT_AFFECTED | front end checks, browser measurement |
