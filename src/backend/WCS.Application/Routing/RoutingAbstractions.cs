@@ -26,6 +26,12 @@ public sealed class RouteEngineOptions
     /// </summary>
     public bool RequireReceiveRequest { get; set; } = true;
 
+    /// <summary>
+    /// CR-099 (project owner, decides OQ-58): true (default) = a request that waits only for a source rack or a destination does NOT hold back the younger requests of its Queue Ordering Scope: they are
+    /// served when they can be, and the older one is looked at first in every pass, so it is served first as soon as its resource is there. false = strict first-in first-out as in CR-040 (D-13).
+    /// </summary>
+    public bool PassOrdersBlockedForResources { get; set; } = true;
+
     /// <summary>CR-101 (project owner): a station that raises its request again within this time of the last counted one is not counted (a bouncing signal).</summary>
     public int RequestRepeatSeconds { get; set; } = 5;
 
@@ -93,7 +99,9 @@ public interface IRoutingRepository
     /// <summary>CR-040: the next value of the database queue sequence.</summary>
     Task<long> NextQueueSequenceAsync(CancellationToken ct = default);
     /// <summary>CR-040: the oldest open request of the scope, older than <paramref name="sequence"/>, that still has to be given a resource (not dispatched yet, between two legs, or a leg without destination).</summary>
-    Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct = default, Guid? except = null);
+    Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct = default, Guid? except = null, bool passBlocked = false);
+    /// <summary>CR-099: an older request of the scope that waits only for a source rack or a destination (so a younger one may pass it).</summary>
+    Task<IReadOnlyList<TransportOrder>> ListOlderBlockedForResourcesInScopeAsync(string scope, long sequence, CancellationToken ct = default, Guid? except = null);
     // CR-079: receive requests of stations
     /// <summary>The oldest delivery order of the station that has not started (it is the station's request to receive a rack of that kind).</summary>
     Task<TransportOrder?> FindWaitingDeliveryOrderAsync(string locationCode, RackKind kind, CancellationToken ct = default);

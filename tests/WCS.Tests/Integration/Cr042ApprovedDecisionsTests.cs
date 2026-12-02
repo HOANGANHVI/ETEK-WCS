@@ -154,9 +154,9 @@ public class Cr042ApprovedDecisionsTests(DatabaseFixture fixture)
 
         kit.H.Clock.Advance(TimeSpan.FromMinutes(2)); await kit.TickAsync(); await kit.TickAsync();
         var alert = Assert.Single(await Alerts());
-        Assert.Equal((head.Id, "S", 1), (alert.OrderId, alert.Scope, alert.Behind)); Assert.True(alert.Minutes >= 10);
+        Assert.Equal((head.Id, "S", 0), (alert.OrderId, alert.Scope, alert.Behind)); Assert.True(alert.Minutes >= 10);   // CR-099: the request with a free destination is not behind it
         Assert.Equal(1, await Events());
-        Assert.Empty((await kit.OrderAsync(head.Id)).Legs); Assert.Empty((await kit.OrderAsync(behind.Id)).Legs);   // information only
+        Assert.Empty((await kit.OrderAsync(head.Id)).Legs); Assert.Single((await kit.OrderAsync(behind.Id)).Legs);   // information only for the head
     }
 
     /// <summary>
@@ -164,7 +164,7 @@ public class Cr042ApprovedDecisionsTests(DatabaseFixture fixture)
     /// in two scopes the newer one runs.
     /// </summary>
     [Theory]
-    [InlineData("ONE", "ONE", false)]
+    [InlineData("ONE", "ONE", true)]   // CR-099: the older request waits only for a slot, so the newer one that frees it is no longer held back
     [InlineData("OUT", "BACK", true)]
     public async Task Opposite_directions_block_each_other_in_one_scope(string first, string second, bool secondRuns)
     {

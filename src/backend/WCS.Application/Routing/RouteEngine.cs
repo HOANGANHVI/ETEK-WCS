@@ -314,9 +314,45 @@ public sealed partial class RouteEngine(
             order.PinQueueScope(declared, clock.UtcNow);
         }
         await routing.LockQueueAsync(order.QueueScope!, ct);
-        if (await routing.FindOlderWaitingInScopeAsync(order.QueueScope!, position, ct, exchangePartner) is { } older)
+        var pass = routeOptions.Value.PassOrdersBlockedForResources;
+        if (await routing.FindOlderWaitingInScopeAsync(order.QueueScope!, position, ct, exchangePartner, pass) is { } older)
             return (WaitKind.QueueBehind, $"Waiting behind request {older.RequestKey} (position {older.QueueSequence}) of queue scope {order.QueueScope}.");
+        // CR-099: an older request that lacks only a source or a destination is passed - unless its resource is there NOW and it only has not been looked at yet (a request that arrives right after a
+        // slot or a rack became free must not take it): then this request waits, and the older one takes it in its own pass
+        if (pass)
+        {
+            var blocked = await routing.ListOlderBlockedForResourcesInScopeAsync(order.QueueScope!, position, ct, exchangePartner);
+            foreach (var other in blocked)
+                if (await CouldProceedNowAsync(other, ct))
+                    return (WaitKind.QueueBehind, $"Waiting behind request {other.RequestKey} (position {other.QueueSequence}) of queue scope {order.QueueScope}: its resource is free and it is served first.");
+            if (blocked.Count > 0 && (order.State is OrderState.Created or OrderState.Accepted || order.WaitKind == WaitKind.QueueBehind))
+                Event(order, null, null, "QUEUE_PASSED_BLOCKED", $"Looked at before request {blocked[0].RequestKey} (position {blocked[0].QueueSequence}): that one waits for a source or a destination and is served first as soon as it has one.");
+        }
         return null;
+    }
+
+    /// <summary>CR-099: the source rack and a destination of an older, waiting order are usable now (nothing is reserved or changed here).</summary>
+    private async Task<bool> CouldProceedNowAsync(TransportOrder other, CancellationToken ct)
+    {
+        if (other.Snapshot.Step(other.CurrentStepKey) is not { IsMovement: true } step) return false;
+        var real = other.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real;
+        var mc = new ModelContext(other.Snapshot.ProductModelId, real);
+        var kind = other.RackKind;
+        var source = step.SourceMode switch
+        {
+            SourceMode.Request => await eval.SourceUsableAsync(other.RequestLocationCode, kind, [], other.Id, ct, mc),
+            SourceMode.Candidates => await AnyAsync(step.Sources, async c => !await eval.UntrackedAsync(c.LocationCode, real, ct) && await eval.SourceUsableAsync(c.LocationCode, kind, c.Conditions, other.Id, ct, mc)),
+            _ => false,
+        };
+        if (!source) return false;
+        if (step.Resolution != DestinationResolution.BeforePick && !(RequireReceive && step.DestinationMode == DestinationMode.Candidates)) return true;
+        return (await ChooseDestinationAsync(other, step, kind, ct)).Code is not null;
+    }
+
+    private static async Task<bool> AnyAsync<T>(IEnumerable<T> items, Func<T, Task<bool>> test)
+    {
+        foreach (var item in items) if (await test(item)) return true;
+        return false;
     }
 
     private async Task<bool> EvaluateStepConditionsAsync(StepSnapshot step, TransportOrder order, CancellationToken ct)
