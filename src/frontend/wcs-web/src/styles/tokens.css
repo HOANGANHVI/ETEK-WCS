@@ -36,6 +36,7 @@
   /* CR-103: heading scale. Page title (h1) > area title (h2) > navigation tabs > content */
   --fs-h1: 28px;
   --fs-h2: 18px;
+  --fs-tab-main: 20px;   /* CR-104: the main tabs of a menu entry: above the titles inside the tab, below the page title */
   --fs-kpi: 32px;
   --gap-1: 6px; --gap-2: 10px; --gap-3: 14px; --gap-4: 20px;
   --radius: 8px;
