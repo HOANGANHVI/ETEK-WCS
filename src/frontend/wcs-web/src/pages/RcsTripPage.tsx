@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Trip, TripStep, TripTemplate, TripTemplateInput } from '../api/rcsTripTypes'
-import { Button, Panel, Pill } from '../components/ui'
-import { HubTabsHere } from '../components/hubContext'
+import { Button, Panel, Pill, PageTitle } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -247,8 +246,7 @@ export function RcsTripPage() {
   const chosen = list.find((x) => x.id === templateId) ?? list[0]
   return (
     <div className="rs-page">
-      <h1>{t('trip.title')}</h1>
-      <HubTabsHere />
+      <PageTitle>{t('trip.title')}</PageTitle>
       <div className="notice notice-warn" role="note">{t('trip.intro')} <strong>{t('trip.safety')}</strong></div>
 
       <LogExport />
