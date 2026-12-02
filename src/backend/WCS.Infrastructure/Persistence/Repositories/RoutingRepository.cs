@@ -145,9 +145,17 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
     public Task<bool> HasOpenExchangeAsync(CancellationToken ct) => db.TransportOrders.AnyAsync(o => o.ExchangeId != null
         && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled, ct);
 
-    public Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct, Guid? except) =>
+    /// <summary>CR-099: nothing has been sent or reserved (no leg), and the only thing missing is a source rack or a destination.</summary>
+    private static readonly System.Linq.Expressions.Expression<Func<TransportOrder, bool>> BlockedForResources = o => o.State == OrderState.Waiting && o.LegCount == 0
+        && (o.WaitKind == WaitKind.SourceUnavailable || o.WaitKind == WaitKind.DestinationUnavailable);
+
+    public async Task<IReadOnlyList<TransportOrder>> ListOlderBlockedForResourcesInScopeAsync(string scope, long sequence, CancellationToken ct, Guid? except) =>
+        await OlderInScope(scope, sequence).Where(o => except == null || o.Id != except).Where(BlockedForResources).OrderBy(o => o.QueueSequence).AsNoTracking().ToListAsync(ct);
+
+    public Task<TransportOrder?> FindOlderWaitingInScopeAsync(string scope, long sequence, CancellationToken ct, Guid? except, bool passBlocked) =>
         OlderInScope(scope, sequence)
             .Where(o => except == null || o.Id != except)
+            .Where(o => !passBlocked || !(o.State == OrderState.Waiting && o.LegCount == 0 && (o.WaitKind == WaitKind.SourceUnavailable || o.WaitKind == WaitKind.DestinationUnavailable)))
             .Where(o => o.LegCount == 0
                 || !o.Legs.Any(l => l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled)
                 || o.Legs.Any(l => l.DestinationLocationCode == null && l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled))

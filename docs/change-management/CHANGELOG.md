@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-099 Orders blocked for resources are passed in a queue scope (2026-12-02) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- Decides OQ-58: an older request with no leg that lacks only a source or a destination no longer holds back the younger ones; it is looked at first and served first when its resource is there. Switch: RouteEngine:PassOrdersBlockedForResources. No migration.
+
 ## CR-101 No duplicate orders from PLC requests (2026-12-01) – MERGED INTO MAIN (ab32887, merge 3689572) AND APPLIED LOCALLY 2026-12-01
 
 - One unfinished order per physical station, 5 s bounce window, a list of held requests of failed / cancelled orders (create again or not). No migration.

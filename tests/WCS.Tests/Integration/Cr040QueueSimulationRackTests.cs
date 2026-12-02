@@ -133,7 +133,7 @@ public class Cr040QueueSimulationRackTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task A_blocked_head_makes_the_rest_of_its_scope_wait_even_when_they_could_run_while_another_scope_runs()
+    public async Task A_head_that_lacks_only_a_destination_is_passed_by_the_rest_of_its_scope_which_can_run()   // CR-099 (was: the rest waited, OQ-58)
     {
         await using var kit = await KitAsync();
         await ProcessAsync(kit, "Q-1", "A1", "S", false, "C1");
@@ -145,13 +145,28 @@ public class Cr040QueueSimulationRackTests(DatabaseFixture fixture)
         var other = await RequestAsync(kit, "other", "B1", "Q-3");
         await kit.TickAsync();
         Assert.Equal(0, await LegsAsync(kit, head.Id));
-        Assert.Equal(0, await LegsAsync(kit, second.Id));
-        Assert.Equal(WaitKind.QueueBehind, (await kit.OrderAsync(second.Id)).WaitKind);
+        Assert.Equal(1, await LegsAsync(kit, second.Id));                                           // free destination: it runs
         Assert.Equal(1, await LegsAsync(kit, other.Id));
+    }
 
-        await kit.With(sp => sp.GetRequiredService<IRouteEngine>().CancelAsync(head.Id, "test", "admin"));   // a cancelled head leaves the queue
-        await kit.TickAsync();
-        Assert.Equal(1, await LegsAsync(kit, second.Id));
+    [Fact]
+    public async Task A_head_that_lacks_a_source_is_passed_and_is_served_first_when_the_rack_arrives_and_the_switch_off_restores_the_strict_order()
+    {
+        foreach (var pass in new[] { true, false })
+        {
+            await using var kit = await WithoutPlcPermissionAsync(await RoutingKit.CreateAsync(fixture, seedPorts: false, extraConfig: new Dictionary<string, string?>(Queue) { ["RouteEngine:PassOrdersBlockedForResources"] = pass.ToString() }));
+            await ProcessAsync(kit, "Q-1", "A1", "S", false, "C1");
+            await ProcessAsync(kit, "Q-2", "A2", "S", false, "F1");
+            await kit.H.StockAsync("A2", RackKind.Full, 1);                                              // A1 has no rack: the older request lacks a source
+            var older = await RequestAsync(kit, "older", "A1", "Q-1");
+            var newer = await RequestAsync(kit, "newer", "A2", "Q-2");
+            await kit.TickAsync();
+            Assert.Equal(0, await LegsAsync(kit, older.Id));
+            Assert.Equal(pass ? 1 : 0, await LegsAsync(kit, newer.Id));
+            await kit.H.StockAsync("A1", RackKind.Full, 1); await kit.TickAsync();
+            Assert.Equal(1, await LegsAsync(kit, older.Id));                                             // the older one takes its rack as soon as it is there
+            Assert.Equal(1, await LegsAsync(kit, newer.Id));
+        }
     }
 
     [Fact]
