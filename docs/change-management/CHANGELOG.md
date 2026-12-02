@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-106 Fixed hub header (2026-12-02) – MERGED INTO MAIN (b3d0843, merge b4d548f) AND APPLIED LOCALLY 2026-12-02
+
+- Each menu entry with tabs draws one fixed header (title, tab strip); the page of the tab follows with its own title as a sub-heading. The strip no longer moves when a tab changes. Interface only.
+
 ## CR-105 Header order: title above the tabs (2026-12-02) – MERGED INTO MAIN (ff72606, merge 0d37b39) AND APPLIED LOCALLY 2026-12-02
 
 - The page title block draws the tab strip right below the title on all 17 tabbed pages. Interface only.
