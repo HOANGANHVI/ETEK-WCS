@@ -20,21 +20,20 @@ import { IconAgv, IconPanelLeftClose, IconPanelLeftOpen, IconUser, IconLog, Icon
 
 const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim()
 
+// CR-102: related pages are tabs of one entry (see App.tsx); an entry is active on any of its pages (`match`)
 const NAV: NavItem[] = [
   { to: '/', label: 'nav.dashboard', end: true, icon: <IconOverview /> },
   { to: '/agvs', label: 'nav.agv', icon: <IconAgv /> },
-  { to: '/tasks', label: 'nav.tasks', icon: <IconTasks /> },
-  ...(DEMO_MODE ? [] : [{ to: '/operations', label: 'ops.nav' as MsgKey, icon: <IconAgv /> }]),   // CR-036 (A.4) operations console for the real RCS
+  { to: '/tasks', label: 'nav.hubOrders', match: ['/tasks', '/routing', '/operations'], icon: <IconTasks /> },
   { to: '/inventory', label: 'nav.inventory', icon: <IconWarehouse /> },
-  ...(DEMO_MODE ? [] : [{ to: '/routing', label: 'routing.navRouting' as MsgKey, icon: <IconTasks /> }]),   // CR-010 (not part of the browser-only simulation)
   { to: '/plc', label: 'nav.plcMonitor', end: true, icon: <IconPlc /> },
 ]
 
-// PLC configuration (CR-004). Admin only; the API enforces the same rule.
+// Configuration. Admin only; the API enforces the same rule.
 const NAV_PLC: NavItem[] = [
-  ...(DEMO_MODE ? [] : [{ to: '/processes', label: 'routing.navProcesses' as MsgKey, icon: <IconSettings /> }]),   // CR-010 route configuration
-  { to: '/plc/connections', label: 'nav.plcConnections', icon: <IconSettings /> },
-  { to: '/plc/io-mapping', label: 'nav.plcIoMapping', icon: <IconPlc /> },
+  ...(DEMO_MODE ? [] : [{ to: '/processes', label: 'nav.hubProcess' as MsgKey, match: ['/processes', '/rcs-plans'], icon: <IconSettings /> }]),   // CR-010 route configuration (not part of the browser-only simulation)
+  { to: '/plc/connections', label: 'nav.hubPlc', match: ['/plc/connections', '/plc/io-mapping', '/plc-simulation'], icon: <IconPlc /> },
+  { to: '/config', label: 'nav.config', match: ['/config', '/runtime-settings', '/config-transfer'], icon: <IconSettings /> },
 ]
 
 // Shown to Admin only. Hiding them is a convenience: the API and the routes enforce the same rule independently.
@@ -44,17 +43,11 @@ const NAV_PERSONAL: NavItem[] = [
 ]
 
 const NAV_SYSTEM: NavItem[] = [
-  { to: '/config', label: 'nav.config', icon: <IconSettings /> },
-  { to: '/rcs-plans', label: 'nav.rcsPlans', icon: <IconSettings /> },   // CR-083
-  { to: '/rcs-trips', label: 'nav.rcsTrips', icon: <IconSettings /> },   // CR-082
-  { to: '/runtime-settings', label: 'nav.runtimeSettings', icon: <IconSettings /> },   // CR-081
-  { to: '/config-transfer', label: 'nav.configTransfer', icon: <IconSettings /> },   // CR-026
-  { to: '/plc-simulation', label: 'nav.plcSimulation', icon: <IconSettings /> },   // CR-035 (Admin): manual PLC simulation, real RCS
   { to: '/users', label: 'nav.users', icon: <IconUsers /> },
-  { to: '/logs-diagnostics', label: 'nav.logsDiagnostics', icon: <IconLog /> },   // Operation logs, System logs, PLC diagnostics, RCS diagnostics: tabs of one page (Admin)
+  { to: '/logs-diagnostics', label: 'nav.logsDiagnostics', match: ['/logs-diagnostics'], icon: <IconLog /> },   // logs, diagnostics, trace and RCS test trips: tabs of one page (Admin)
 ]
 
-interface NavItem { to: string; label: MsgKey; end?: boolean; icon: ReactNode }
+interface NavItem { to: string; label: MsgKey; end?: boolean; match?: string[]; icon: ReactNode }
 function TopBar() {
   const t = useT()
   const now = useClock()
@@ -109,6 +102,7 @@ function SideBar() {
   const narrow = useNarrowScreen()
   const collapsed = preferCollapsed || narrow
   const [tip, setTip] = useState<Tip | null>(null)
+  const { pathname } = useLocation()
   const tone = status === 'connected' || status === 'demo' ? 'ok' : status === 'disconnected' ? 'bad' : 'warn'
 
   // Collapsed menu items show a tooltip placed with fixed coordinates, so the scrolling sidebar can never clip it.
@@ -120,8 +114,9 @@ function SideBar() {
   const hideTip = () => setTip(null)
   const toggleLabel = t(collapsed ? 'account.expandSidebar' : 'account.collapseSidebar')
 
+  const inGroup = (n: NavItem) => !!n.match?.some((p) => pathname === p || pathname.startsWith(p + '/'))
   const item = (n: NavItem) => (
-    <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+    <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => (isActive || inGroup(n) ? 'nav-link active' : 'nav-link')}
       aria-label={t(n.label)} title={collapsed ? undefined : t(n.label)}
       onMouseEnter={showTip(t(n.label))} onMouseLeave={hideTip} onFocus={showTip(t(n.label))} onBlur={hideTip}>
       {n.icon}<span>{t(n.label)}</span>

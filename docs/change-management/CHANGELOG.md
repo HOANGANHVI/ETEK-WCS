@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-102 Interface wording and menu (2026-12-02) – IMPLEMENTED ON A BRANCH, NOT MERGED
+
+- 86 texts rewritten (VI / EN); the sidebar goes from 19 entries to 10 plus the personal page, related pages are tabs of one entry. Interface only; old URLs still work.
+
 ## CR-099 Orders blocked for resources are passed in a queue scope (2026-12-02) – MERGED INTO MAIN (82c694a, merge 6bc1425) AND APPLIED LOCALLY 2026-12-02
 
 - Decides OQ-58: an older request with no leg that lacks only a source or a destination no longer holds back the younger ones; it is looked at first and served first when its resource is there. Switch: RouteEngine:PassOrdersBlockedForResources. No migration.
