@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Trip, TripStep, TripTemplate, TripTemplateInput } from '../api/rcsTripTypes'
 import { Button, Panel, Pill } from '../components/ui'
+import { HubTabsHere } from '../components/hubContext'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -247,6 +248,7 @@ export function RcsTripPage() {
   return (
     <div className="rs-page">
       <h1>{t('trip.title')}</h1>
+      <HubTabsHere />
       <div className="notice notice-warn" role="note">{t('trip.intro')} <strong>{t('trip.safety')}</strong></div>
 
       <LogExport />

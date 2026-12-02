@@ -210,6 +210,13 @@ table.grid tbody tr.selected { background: var(--navy-50); box-shadow: inset 3px
 .panel-head h2 { font-size: var(--fs-h2); font-weight: 650; line-height: 1.25; color: var(--heading); }
 .tab { font-size: var(--fs-sm); font-weight: 500; }
 /* CR-104: main tabs: see hub.css (loaded after this file). A bare h2 of a page takes the area-title size; any class keeps its own size */
+/* CR-105: the main tab strip sits right below the page title (title block first). Here, in the last layer, because the component no longer imports hub.css */
+.hub-tab { font-size: var(--fs-tab-main); font-weight: 600; padding: 8px 18px; }
+.hub-tab.active { font-weight: 650; }
+.hub-tabs { margin: 0 0 16px; }
+.page-header + .hub-tabs, h1 + .hub-tabs, p.muted + .hub-tabs { margin-top: -6px; }
+.page-header:has(+ .hub-tabs) { margin-bottom: 8px; }
+.main > h1:has(+ .hub-tabs), .rs-page > h1:has(+ .hub-tabs) { margin-bottom: 8px; }
 :where(.main) h2 { font-size: var(--fs-h2); font-weight: 650; line-height: 1.25; color: var(--heading); }
 .hub-tab.active, .tab.active { font-weight: 600; }
 .tab { height: 36px; }

@@ -1,21 +1,14 @@
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useT } from '../i18n'
+import { useMemo } from 'react'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { HubScope, type PageTab } from '../components/PageTabs'
 import { HUB_BASE, useAllowedTabs, type HubTab } from './logsHub'
-import '../styles/hub.css'
 
 /** The tab is part of the URL (/logs-diagnostics/<tab>): a link opens that tab directly, a refresh keeps it and Back / Forward move between tabs. */
 export function LogsHubPage() {
-  const t = useT()
   const tabs = useAllowedTabs()
+  const strip = useMemo(() => ({ menu: 'nav.logsDiagnostics' as const, tabs: tabs.map<PageTab>((x) => ({ to: `${HUB_BASE}/${x.path}`, label: x.label })) }), [tabs])
   if (tabs.length === 0) return <Navigate to="/" replace state={{ denied: 'nav.denied' }} />
-  return (
-    <>
-      <nav className="hub-tabs" aria-label={t('nav.logsDiagnostics')}>
-        {tabs.map((x) => <NavLink key={x.path} to={`${HUB_BASE}/${x.path}`} className={({ isActive }) => (isActive ? 'hub-tab active' : 'hub-tab')}>{t(x.label)}</NavLink>)}
-      </nav>
-      <Outlet />
-    </>
-  )
+  return <HubScope strip={strip}><Outlet /></HubScope>   // CR-105: the title of the tab's page comes first, the tabs right below it
 }
 
 /** /logs-diagnostics (no tab): the first tab the account may use. */
