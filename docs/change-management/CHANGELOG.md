@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-099 Orders blocked for resources are passed in a queue scope (2026-12-02) – IMPLEMENTED ON A BRANCH, NOT MERGED
+## CR-099 Orders blocked for resources are passed in a queue scope (2026-12-02) – MERGED INTO MAIN (82c694a, merge 6bc1425) AND APPLIED LOCALLY 2026-12-02
 
 - Decides OQ-58: an older request with no leg that lacks only a source or a destination no longer holds back the younger ones; it is looked at first and served first when its resource is there. Switch: RouteEngine:PassOrdersBlockedForResources. No migration.
 

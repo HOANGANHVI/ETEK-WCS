@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-02). Đã triển khai trên nhánh `feature/cr-099-pass-blocked-order`, **chưa commit / merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-02). **Đã triển khai, đã merge vào `main`** (82c694a, merge 6bc1425), áp dụng trên máy phát triển 2026-12-02 |
 | **Yêu cầu** | Log 2026-12-01: lệnh `E2` thiếu rack đứng đầu phạm vi 10 hơn hai giờ, chặn mọi lệnh sau |
 | **Nền** | CR-040 (D-13: hàng đợi tuần tự nghiêm ngặt trong một phạm vi), OQ-58 (không vượt khi lệnh đầu bị chặn) |
 
