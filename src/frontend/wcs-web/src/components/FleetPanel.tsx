@@ -6,7 +6,7 @@ import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { taskCode } from '../i18n/vi'
 import type { Tone } from '../i18n/vi'
-import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, NO_FILTER, type FleetFilter } from '../lib/fleetModel'
+import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, NO_FILTER, reportedAmrs, type FleetFilter } from '../lib/fleetModel'
 import { classifyStatus, type StatusCategory } from '../lib/rcsStatus'
 import '../styles/fleet.css'
 
@@ -207,8 +207,10 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const setViewSaved = (v: 'cards' | 'list') => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* the choice is only a convenience */ } }
 
   const kpi = useMemo(() => computeKpis(fleet), [fleet])
-  const maps = useMemo(() => distinctMaps(fleet.amrs), [fleet.amrs])
-  const shown = useMemo(() => filterAmrs(fleet.amrs, filter), [fleet.amrs, filter])
+  const reported = useMemo(() => reportedAmrs(fleet), [fleet])
+  const maps = useMemo(() => distinctMaps(reported), [reported])
+  // CR-109: an AMR that left the last RCS answer is only listed when the "Missing" data filter asks for it
+  const shown = useMemo(() => filterAmrs(filter.data === 'Missing' ? fleet.amrs : reported, filter), [fleet.amrs, reported, filter])
   const open = openCode ? fleet.amrs.find((a) => a.robotCode === openCode) ?? null : null
   const filtered = filter.text !== '' || filter.category !== '' || filter.map !== '' || filter.data !== ''
 
@@ -217,7 +219,7 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const err = fleet.lastErrorCode ? `${errKey && hasMessage(errKey) ? t(errKey) : fleet.lastErrorCode} (${fleet.lastErrorCode}${fleet.lastErrorMessage ? ': ' + fleet.lastErrorMessage : ''})` : null
 
   return (
-    <Panel title={t('agv.fleetTitle')} subtitle={t('agv.fleetSub', { n: fleet.count, fresh: fleet.freshCount })} className="mb"
+    <Panel title={t('agv.fleetTitle')} subtitle={t('agv.fleetSub', { n: reported.length, fresh: fleet.freshCount })} className="mb"
       actions={<><Pill tone={fleet.simulatedData ? 'warn' : 'info'} dot={false}>{fleet.simulatedData ? t('agv.fleetSimulated') : t('agv.fleetReal')}</Pill><Pill tone={connTone}>{t(`agv.fleetConn_${fleet.connection}` as MsgKey)}</Pill></>}>
       {fleet.simulatedData && <div className="notice notice-warn" role="note">{t('agv.fleetSimulatedNote')}</div>}
       {fleet.dispatchModePending && <div className="notice notice-warn" role="alert">{t('agv.mgdPending', { mode: fleet.dispatchModePending })}</div>}
@@ -266,7 +268,7 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
                 <option value="">{t('agv.filterData')}: {t('agv.filterAll')}</option>
                 {(['Fresh', 'Stale', 'Missing'] as const).map((s) => <option key={s} value={s}>{t(`agv.fleetState_${s}` as MsgKey)}</option>)}
               </select>
-              <span className="muted small fleet-count">{t('agv.filterShown', { shown: shown.length, total: fleet.amrs.length })}</span>
+              <span className="muted small fleet-count">{t('agv.filterShown', { shown: shown.length, total: filter.data === 'Missing' ? fleet.amrs.length : reported.length })}</span>
               {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilter(NO_FILTER)}>{t('agv.filterClear')}</button>}
               <span className="fleet-view" role="group">
                 <button type="button" className={`btn btn-sm ${view === 'cards' ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={view === 'cards'} onClick={() => setViewSaved('cards')}>{t('agv.viewCards')}</button>

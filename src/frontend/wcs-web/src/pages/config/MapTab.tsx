@@ -7,6 +7,7 @@ import { mismatches } from '../../lib/mapData'
 import { Button, Loading, Panel, Pill } from '../../components/ui'
 import { useApi } from '../../hooks/useApi'
 import { useFleet } from '../../fleet/fleetState'
+import { reportedAmrs } from '../../lib/fleetModel'
 import { useT } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { describeError } from '../../i18n/vi'
@@ -124,7 +125,7 @@ function Calibration({ info, onSaved, onError }: { info: RcsMapInfo; onSaved: (m
   const [codes, setCodes] = useState(info.rcsMapCodes.join(', '))
   const [confirmed, setConfirmed] = useState(!!info.confirmedAt)
   const [busy, setBusy] = useState(false)
-  const reported = [...new Set((fleet.data?.amrs ?? []).map((a) => a.mapCode).filter((c): c is string => !!c))]
+  const reported = [...new Set(reportedAmrs(fleet.data).map((a) => a.mapCode).filter((c): c is string => !!c))]
   const save = async () => {
     setBusy(true)
     try {

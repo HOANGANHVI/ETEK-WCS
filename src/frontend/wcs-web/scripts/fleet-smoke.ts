@@ -2,7 +2,7 @@
 import { approachOffset, bodyAngle, distanceAt, headingAt, nextOffset, passed, pointAt, turnTowards, type Point } from '../src/lib/track.ts'
 import { boundsOf, dataPositions, mapCodesOf, placeAmr } from '../src/lib/rcsMap'
 import { classifyStatus, DOCUMENTED_STATUS } from '../src/lib/rcsStatus.ts'
-import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, NO_FILTER } from '../src/lib/fleetModel.ts'
+import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, isWaiting, isWorking, NO_FILTER, reportedAmrs } from '../src/lib/fleetModel.ts'
 import type { FleetAmr, FleetView } from '../src/api/fleetTypes.ts'
 
 const results: string[] = []
@@ -34,8 +34,11 @@ const list = [
   amr({ robotCode: '4', status: null, battery: 'x', state: 'Missing' }),
 ]
 const k = computeKpis(fleet(list))
-check('total', k.total === 5)
-check('updating = fresh only, old = stale + missing', k.updating === 3 && k.old === 2)
+check('CR-109: total = the AMRs of the last RCS answer (the missing one is not counted)', k.total === 4)
+check('updating = fresh only, old = stale (CR-109: missing is not counted)', k.updating === 3 && k.old === 1)
+check('CR-109: reportedAmrs leaves out the AMRs that left the RCS answer', reportedAmrs(fleet(list)).map((a) => a.robotCode).join() === '22445,1,2,3' && reportedAmrs(null).length === 0)
+check('CR-109: working = RCS working status or a linked task; waiting = fresh, idle or done, no task',
+  isWorking(list[1]) && !isWorking(list[2]) && isWorking({ ...list[2], activeTaskId: 'x' }) && isWaiting(list[2]) && !isWaiting(list[1]) && !isWaiting(list[0]) && !isWaiting({ ...list[2], state: 'Stale' }))
 check('moving counted from speed of fresh AMRs', k.moving === 1)
 check('abnormal = unknown (246) + documented fault (16)', k.abnormal === 2 && k.unknownStatus === 1)
 check('average battery uses only valid values', k.avgBattery === 75 && k.batterySamples === 3, String(k.avgBattery))

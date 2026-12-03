@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-109 AGV counts from the RCS (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-109-fleet-count 2026-12-03 (not merged yet)
+
+- Dashboard total / working / waiting AGVs come from the RCS fleet query (RCS simulator when simulated). AMRs that left the last RCS answer are neither counted nor shown (still listed through the "Missing" filter of AMR monitoring; rows kept). Front end only, no migration, API unchanged.
+
 ## CR-108 A task only while both stations still ask (2026-12-03) – MERGED INTO MAIN (29bef08, merge 6fd3d58) AND APPLIED LOCALLY 2026-12-03
 
 - A waiting order of a physical PLC request is cancelled when its station no longer asks for 5 s (nothing was sent); a withdrawn request to receive a rack is closed; right before dispatch both stations are checked again. Flag RouteEngine:CancelWaitingOnWithdraw. No migration.

@@ -9,6 +9,7 @@ import { BarChart, ChartEmpty, Donut, LineChart } from '../components/charts'
 import { IconAgv, IconClock, IconTasks, IconWarehouse } from '../components/icons'
 import { linkText, plcView, rcsView } from '../components/linkStatus'
 import { useFleet } from '../fleet/fleetState'
+import { isWaiting, isWorking, reportedAmrs } from '../lib/fleetModel'
 import { useAuth } from '../auth/AuthContext'
 import { Async, EmptyState, Kpi, PageHeader, Panel, Pill, SectionHeader, TaskStatePill } from '../components/ui'
 import { useApi } from '../hooks/useApi'
@@ -91,17 +92,18 @@ export function DashboardPage() {
     }
   }, [finished.data, range, minute])
 
+  // CR-109 (project owner): the AMRs are the ones of the last answer of the RCS fleet query - the RCS simulator when the simulation is on, the real RCS otherwise
+  const amrs = useMemo(() => reportedAmrs(fleet.data), [fleet.data])
   const kpi = useMemo(() => {
-    const online = agvList?.filter((a) => a.connectionStatus === 'Online') ?? []
-    const busy = (a: NonNullable<typeof agvList>[number]) => a.busy || workOfAgv(sent, a).some(isWithRcs)
+    const withRcs = (a: (typeof amrs)[number]) => isWorking(a) || sent.some((w) => w.robotCode === a.robotCode && isWithRcs(w))   // also a step the RCS runs for it
     return {
-      totalAgv: agvList?.length ?? 0,
-      working: agvList?.filter(busy).length ?? 0,
-      waiting: online.filter((a) => !busy(a)).length,
+      totalAgv: amrs.length,
+      working: amrs.filter(withRcs).length,
+      waiting: amrs.filter((a) => isWaiting(a) && !withRcs(a)).length,
       running: (taskItems?.filter(isActive).length ?? 0) + (orderItems?.filter(isRunningOrder).length ?? 0),
       racks: rackList?.length ?? 0,
     }
-  }, [agvList, taskItems, orderItems, sent, rackList])
+  }, [amrs, sent, taskItems, orderItems, rackList])
 
   const stock = useMemo(() => {
     const l = locList ?? []
@@ -194,9 +196,9 @@ export function DashboardPage() {
 
       <SectionHeader title={t('dashboard.secFleet')} />
       <div className="kpi-row dash-kpis">
-        <Kpi label={t('dashboard.kpiTotalAgv')} value={agvList ? kpi.totalAgv : '—'} hint="AGV1 · AGV2" icon={<IconAgv />} />
-        <Kpi label={t('dashboard.kpiWorking')} value={agvList ? kpi.working : '—'} hint={t('dashboard.kpiWorkingHint')} tone="ok" icon={<IconAgv />} />
-        <Kpi label={t('dashboard.kpiWaiting')} value={agvList ? kpi.waiting : '—'} hint={t('dashboard.kpiWaitingHint')} tone="warn" icon={<IconClock />} />
+        <Kpi label={t('dashboard.kpiTotalAgv')} value={fleet.data ? kpi.totalAgv : '—'} hint={fleet.data ? t(fleet.data.simulatedData ? 'dashboard.kpiTotalAgvSim' : 'dashboard.kpiTotalAgvReal') : undefined} icon={<IconAgv />} />
+        <Kpi label={t('dashboard.kpiWorking')} value={fleet.data ? kpi.working : '—'} hint={t('dashboard.kpiWorkingHint')} tone="ok" icon={<IconAgv />} />
+        <Kpi label={t('dashboard.kpiWaiting')} value={fleet.data ? kpi.waiting : '—'} hint={t('dashboard.kpiWaitingHint')} tone="warn" icon={<IconClock />} />
         <Kpi label={t('dashboard.kpiRunning')} value={taskItems && orderItems ? kpi.running : '—'} hint={t('dashboard.kpiRunningHint')} tone="info" icon={<IconTasks />} />
       </div>
       <SectionHeader title={t('dashboard.secPerformance')} hint={periodText} />
@@ -290,7 +292,7 @@ export function DashboardPage() {
             <div className="live-link"><i className={`led ${rtTone}`} /><strong>{t('dashboard.liveRealtime')}</strong><span>{t(`nav.rt${realtime[0].toUpperCase()}${realtime.slice(1)}` as 'nav.rtConnected')}</span></div>
             {simulator && <div className="live-link"><i className="led warn" /><span>{t('dashboard.liveSimulator')}</span></div>}
           </div>
-          {managed ? <p className="muted">{t('dashboard.liveFleet', { n: fleet.data?.count ?? 0, w: fleet.data?.tasksAwaitingAssignment ?? 0 })}</p> : <Async state={agvs} isEmpty={(d) => d.length === 0} empty={{ title: t('agv.emptyTitle'), hint: t('agv.emptyHint') }}>
+          {managed ? <p className="muted">{t('dashboard.liveFleet', { n: amrs.length, w: fleet.data?.tasksAwaitingAssignment ?? 0 })}</p> : <Async state={agvs} isEmpty={(d) => d.length === 0} empty={{ title: t('agv.emptyTitle'), hint: t('agv.emptyHint') }}>
             {(list) => (
               <div className="live-agvs">
                 {list.map((a) => { const cur = tasksByAgv(a.id); const own = workOfAgv(sent, a); return <AgvCard key={a.id} agv={a} task={cur.current} lastTask={cur.last} code={codes.loc} now={now} compact leg={own.find((w) => w.kind === 'OrderLeg' && isWithRcs(w)) ?? null} lastWorkAt={own[0]?.updatedAt ?? null} /> })}
