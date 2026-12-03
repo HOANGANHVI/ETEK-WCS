@@ -7,6 +7,7 @@ import { useApi } from '../hooks/useApi'
 import { useT } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { describeError } from '../i18n/vi'
+import { describeReason } from '../i18n/reasons'
 import '../styles/runtimeSettings.css'
 
 const TYPES = Array.from({ length: 14 }, (_, i) => String(i).padStart(2, '0'))
@@ -93,7 +94,7 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
       <Origin group={view.realRcs} />
       <p className="small">{t('runtime.rcsConnection')} <Link to="/config">{t('runtime.rcsConnectionLink')}</Link>.</p>
       {view.problems.length > 0
-        ? <div className="notice notice-warn" data-problems={view.problems.length}><strong>{t('runtime.problems')}</strong><ul>{view.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>
+        ? <div className="notice notice-warn" data-problems={view.problems.length}><strong>{t('runtime.problems')}</strong><ul>{view.problems.map((p) => <li key={p} title={p}>{describeReason(p)}</li>)}</ul></div>
         : <div className="notice notice-ok">{t('runtime.noProblems')}</div>}
       <div className="rs-grid">
         <Text label={t('runtime.port')} type="number" value={general.port} onChange={set('port')} />

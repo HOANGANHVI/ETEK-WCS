@@ -5,6 +5,7 @@ import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { flowInfo, taskCode } from '../i18n/vi'
 import { LEG_STATE_LABEL } from '../i18n/routing'
+import { describeReason } from '../i18n/reasons'
 import { orderCode, RCS_STATE_TONE, workLink } from '../lib/work'
 import { Pill, TaskStatePill } from './ui'
 
@@ -26,7 +27,7 @@ export function RcsWorkTable({ rows }: { rows: RcsWork[] }) {
               <td className="mono nowrap">{w.source ?? '—'} → {w.destination ?? '?'}</td>
               <td className="mono">{w.robotCode ?? '—'}{w.agvCode ? <div className="muted small">{w.agvCode}</div> : null}</td>
               <td className="mono">{w.rcsTaskCode ?? '—'}<div className="muted small">{w.rcsRequestCode}</div></td>
-              <td><Pill tone={RCS_STATE_TONE[w.rcsState]}>{t(`linked.rcsState_${w.rcsState}` as MsgKey)}</Pill>{w.detail && w.rcsState !== 'Completed' ? <div className="muted small">{w.detail}</div> : null}</td>
+              <td><Pill tone={RCS_STATE_TONE[w.rcsState]}>{t(`linked.rcsState_${w.rcsState}` as MsgKey)}</Pill>{w.detail && w.rcsState !== 'Completed' ? <div className="muted small" title={w.detail}>{describeReason(w.detail)}</div> : null}</td>
               <td>{w.kind === 'Task' ? <TaskStatePill state={w.workState as TaskState} /> : LEG_STATE_LABEL[w.workState] ?? w.workState}</td>
               <td className="nowrap num">{w.sentAt ? formatDateTime(w.sentAt) : '—'}</td>
               <td className="nowrap num">{formatDateTime(w.updatedAt)}</td>

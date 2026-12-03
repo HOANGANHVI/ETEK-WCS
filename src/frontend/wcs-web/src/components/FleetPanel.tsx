@@ -4,6 +4,7 @@ import type { FleetAmr, FleetView } from '../api/fleetTypes'
 import { EmptyState, Panel, Pill } from './ui'
 import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
+import { describeFleetError } from '../i18n/logCatalog'
 import { taskCode } from '../i18n/vi'
 import type { Tone } from '../i18n/vi'
 import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, NO_FILTER, reportedAmrs, type FleetFilter } from '../lib/fleetModel'
@@ -95,8 +96,8 @@ function AmrDrawer({ a, fleet, onClose }: { a: FleetAmr; fleet: FleetView; onClo
   }, [onClose])
   const nd = <span className="muted">{t('agv.noData')}</span>
   const c = classifyStatus(a.status)
-  const errKey = fleet.lastErrorCode ? (`agv.fleetErr_${fleet.lastErrorCode.split(':')[0]}` as MsgKey) : null
-  const err = fleet.lastErrorCode ? `${errKey && hasMessage(errKey) ? t(errKey) : fleet.lastErrorCode} (${fleet.lastErrorCode}${fleet.lastErrorMessage ? ': ' + fleet.lastErrorMessage : ''})` : null
+  const fe = describeFleetError(fleet.lastErrorCode, fleet.lastErrorMessage)   // CR-120: the server's English sentence is only the tooltip
+  const err = fe?.text ?? null
   return (
     <div className="amr-drawer-overlay" onClick={onClose}>
       <aside className="amr-drawer" role="dialog" aria-modal="true" aria-label={a.robotCode} onClick={(e) => e.stopPropagation()}>
@@ -153,7 +154,7 @@ function AmrDrawer({ a, fleet, onClose }: { a: FleetAmr; fleet: FleetView; onClo
               <Field label={t('agv.fPollOk')}>{fleet.lastSuccessAt ? formatDateTime(fleet.lastSuccessAt) : nd}</Field>
               <Field label={t('agv.fPollEvery')}>{t('agv.fPollEverySec', { n: fleet.intervalSeconds })}</Field>
               <Field label={t('agv.fStaleAfter')}>{t('agv.fPollEverySec', { n: fleet.staleAfterSeconds })}</Field>
-              <Field label={t('agv.fPollError')}>{err ?? t('agv.fPollNone')}</Field>
+              <Field label={t('agv.fPollError')}><span title={fe?.title}>{err ?? t('agv.fPollNone')}</span></Field>
               <Field label={t('agv.fPollFail')}>{fleet.consecutiveFailures}</Field>
             </dl>
           </section>
@@ -215,8 +216,8 @@ export function FleetPanel({ fleet }: { fleet: FleetView }) {
   const filtered = filter.text !== '' || filter.category !== '' || filter.map !== '' || filter.data !== ''
 
   const connTone: Tone = fleet.connection === 'Connected' ? 'ok' : fleet.connection === 'Degraded' ? 'warn' : fleet.connection === 'Disconnected' ? 'bad' : 'muted'
-  const errKey = fleet.lastErrorCode ? (`agv.fleetErr_${fleet.lastErrorCode.split(':')[0]}` as MsgKey) : null
-  const err = fleet.lastErrorCode ? `${errKey && hasMessage(errKey) ? t(errKey) : fleet.lastErrorCode} (${fleet.lastErrorCode}${fleet.lastErrorMessage ? ': ' + fleet.lastErrorMessage : ''})` : null
+  const fe = describeFleetError(fleet.lastErrorCode, fleet.lastErrorMessage)   // CR-120: the server's English sentence is only the tooltip
+  const err = fe?.text ?? null
 
   return (
     <Panel title={t('agv.fleetTitle')} subtitle={t('agv.fleetSub', { n: reported.length, fresh: fleet.freshCount })} className="mb"

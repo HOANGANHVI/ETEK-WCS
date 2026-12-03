@@ -12,6 +12,7 @@ import { getLang, type Params } from './core'
 import { hasMessage, t, type MsgKey } from './index'
 import { SYSTEM_LOG_TEMPLATES } from './systemLogTemplates'
 import { MISSING_PARAM_VI } from './plc'
+import { describeReason } from './reasons'
 import { AUDIT_ACTION_VI, errorTextForCode, LEG_VI, TASK_STATE_VI } from './vi'
 
 const key = (k: string) => k as MsgKey
@@ -99,7 +100,7 @@ export const auditActionLabel = (action: string) => AUDIT_ACTION_VI[action] ?? a
  * be identified reliably) the original text is returned unchanged. The same function serves entries written before and after codes existed.
  */
 export function describeHistory(code: string | null | undefined, args: Record<string, string> | null | undefined, raw: string | null | undefined): string {
-  if (!code || !hasMessage(key(`taskHistory.d_${code}`))) return raw ?? ''
+  if (!code || !hasMessage(key(`taskHistory.d_${code}`))) return describeReason(raw)   // CR-120: a backend sentence without a code, in the chosen language when known
   const p = str(args)
   if (typeof p.leg === 'string') p.leg = LEG_VI[p.leg] ?? p.leg
   if (typeof p.state === 'string') p.state = TASK_STATE_VI[p.state as keyof typeof TASK_STATE_VI] ?? p.state
@@ -197,10 +198,24 @@ export function localizeLog(e: LogLike): LocalizedLog {
     const tpl = SYSTEM_LOG_TEMPLATES[e.messageTemplate]
     if (tpl) {
       const params: Params = { ...str(details), Device: e.device ?? '' }
-      if (typeof params.Reason === 'string') params.Reason = describeReasonCode(params.Reason)   // a reason that is a known code is shown in words
-      const sentence = (getLang() === 'en' ? tpl.en : tpl.vi).replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m))
+      if (typeof params.Reason === 'string') params.Reason = describeReason(describeReasonCode(params.Reason))   // a reason that is a known code is shown in words (CR-120: a known sentence too)
+      if (typeof params.ErrorMessage === 'string') params.ErrorMessage = describeReason(params.ErrorMessage)   // CR-120
+      // CR-120: a value the entry does not carry (null, empty) is shown as '—', never as the bare placeholder "{Endpoint}"; a format suffix (":l", ":O") is dropped
+      const sentence = (getLang() === 'en' ? tpl.en : tpl.vi).replace(/\{(\w+)(?::\w+)?\}/g, (_m, k: string) => (k in params && String(params[k]) !== '' ? String(params[k]) : '—'))
       if (!(getLang() === 'en' && VIETNAMESE.test(sentence))) return { text: sentence.trim(), translated: true }
     }
   }
   return raw
+}
+
+/* ------------------------------------------------------------------ RCS fleet errors */
+/**
+ * CR-120: the last RCS fleet error. A known code is shown in words with the code; the server's English sentence is only the tooltip (`title`), so the chosen
+ * language is not mixed with an English sentence. An unknown code is shown as it is, its sentence also only as the tooltip.
+ */
+export function describeFleetError(code: string | null | undefined, message: string | null | undefined): { text: string; title?: string } | null {
+  if (!code) return null
+  const k = key(`agv.fleetErr_${code.split(':')[0]}`)
+  if (hasMessage(k)) return { text: `${t(k)} (${code})`, title: message ?? undefined }
+  return { text: code, title: message ?? undefined }
 }

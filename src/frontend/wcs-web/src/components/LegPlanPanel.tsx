@@ -5,6 +5,7 @@ import { Button, Pill } from './ui'
 import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { describeError } from '../i18n/vi'
+import { describeReason } from '../i18n/reasons'
 
 type PlanAction = 'arrived' | 'left' | 'retry' | 'trigger' | 'continue' | 'cancel' | 'reset'
 
@@ -36,7 +37,7 @@ function Phase({ plan, p, open, onPlan, reload }: { plan: LegPlan; p: LegPlanPha
         <li>{t('rcsPlan.continueLine', { seq: p.taskSeq, state: p.continueState ?? t('rcsPlan.continueNotSent') })}{p.continueMessage && ` · ${p.continueMessage}`}{p.continueBlocked && ` · ${p.continueBlocked}`}</li>
         {p.leftAt && <li>{t('rcsPlan.left', { at: formatDateTime(p.leftAt), by: p.leftBy ?? '' })}</li>}
         {p.completedAt && <li>{t('rcsPlan.completed', { at: formatDateTime(p.completedAt) })}</li>}
-        {p.note && <li>{p.note}</li>}
+        {p.note && <li title={p.note}>{describeReason(p.note)}</li>}
       </ul>
       {open && (action || held || extra) && (
         <div className="btn-row">

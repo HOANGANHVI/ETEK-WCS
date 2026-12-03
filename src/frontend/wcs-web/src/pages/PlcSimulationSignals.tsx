@@ -7,6 +7,7 @@ import { useApi } from '../hooks/useApi'
 import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { describeError } from '../i18n/vi'
+import { describeReason } from '../i18n/reasons'
 import { HANDSHAKE_SIGNALS, REGISTER_SIGNALS, canEvaluate, lastEntry, resultTone, waitingStations } from '../lib/plcHandshake'
 
 /**
@@ -32,7 +33,7 @@ export function PlcSimulationSignals({ active, real, onResult }: { active: boole
     try { await fn() } catch (e) { setMessage(describeError(e)) } finally { setBusy(false); stations.reload(); monitor.reload(); history.reload() }
   }
   const m: SimMonitor = monitor.data ?? { stations: [], history: [] }
-  const detailOf = (e: SimSignalEntry) => { const key = `linked.hs_${e.code}` as MsgKey; return hasMessage(key) ? t(key) : e.detail }
+  const detailOf = (e: SimSignalEntry) => { const key = `linked.hs_${e.code}` as MsgKey; return hasMessage(key) ? t(key) : describeReason(e.detail) }
 
   return (
     <div className="card pad stack">
@@ -143,7 +144,7 @@ export function PlcSimulationSignals({ active, real, onResult }: { active: boole
                     <tr data-detail={e.id}><td colSpan={6}>
                       <div>{detailOf(e)}</div>
                       <div className="muted small mono">{e.code}{e.expected ? ` · ${t('linked.hsExpected', { value: e.expected })}` : ''}{e.step ? ` · ${e.step}` : ''}{e.requestId ? ` · Request_ID (${t('linked.hsInternal')}) ${e.requestId}` : ''}</div>
-                      <div className="muted small">{e.detail}</div>
+                      <div className="muted small" title={e.detail ?? undefined}>{describeReason(e.detail)}</div>
                       {e.orderId && <Link to={`/routing?order=${e.orderId}`}>{t('linked.hsOpenOrder')}</Link>}
                     </td></tr>
                   )}
@@ -167,7 +168,7 @@ export function PlcSimulationSignals({ active, real, onResult }: { active: boole
                     <td>{x.actor ?? '—'}</td>
                     <td className="mono">{x.action}</td>
                     <td className="mono">{x.targetId ?? '—'}</td>
-                    <td>{x.result}{x.afterJson ? <div className="muted small mono">{x.afterJson}</div> : null}{x.detail ? <div className="muted small">{x.detail}</div> : null}</td>
+                    <td>{x.result}{x.afterJson ? <div className="muted small mono">{x.afterJson}</div> : null}{x.detail ? <div className="muted small" title={x.detail}>{describeReason(x.detail)}</div> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -188,7 +189,7 @@ function StationState({ h, run }: { h: SimHandshakeStation | undefined; run: Amr
     <dl className="kv2" data-station-state={s?.stage ?? 'order'}>
       <dt>{t('linked.hsStep')}</dt><dd>{s ? <><strong>{s.operation}</strong> · {t(`linked.hsStage_${s.stage}` as MsgKey)}</> : '—'}</dd>
       <dt>{t('linked.hsWaitFor')}</dt><dd>{s?.waitingSignal ? <><span className="mono">{s.waitingSignal} = {s.expected}</span> · {t('linked.hsSince', { since: formatDateTime(s.since) })}</> : '—'}{s?.problem ? <div className="text-bad">{t('linked.hsFailed')}</div> : null}</dd>
-      <dt>{t('linked.hsOrder')}</dt><dd>{o ? <><Link to={`/routing?order=${o.orderId}`}>{o.processCode}</Link> · {o.state}{o.stateReason ? ` · ${o.stateReason}` : ''}</> : '—'}</dd>
+      <dt>{t('linked.hsOrder')}</dt><dd>{o ? <><Link to={`/routing?order=${o.orderId}`}>{o.processCode}</Link> · {o.state}{o.stateReason ? ` · ${describeReason(o.stateReason)}` : ''}</> : '—'}</dd>
       <dt>Request_ID ({t('linked.hsInternal')})</dt><dd className="mono">{o?.requestId ?? '—'}</dd>
       <dt>AMR</dt><dd><span className="mono">{run?.robotCode ?? o?.robotCode ?? '—'}</span>{run ? ` · ${t(`agv.simAction_${run.action}` as MsgKey)}` : ''}</dd>
       <dt>{t('linked.hsRack')}</dt><dd><span className="mono">{o?.rackCode ?? '—'}</span>{o?.rackOnAmr ? ` · ${t('routing.rackOnAmr')}` : ''}{o ? ` · ${o.source ?? '—'} → ${o.destination ?? '…'}` : ''}</dd>

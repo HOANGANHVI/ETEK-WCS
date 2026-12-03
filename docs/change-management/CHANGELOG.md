@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-120 Bilingual backend reasons (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-120-bilingual-reasons 2026-12-03 (not merged yet)
+
+- Frontend: backend sentences (reasons, event details, signal results, notes, problems) are shown in Vietnamese from a template catalog (`reasonTemplates.ts`, `describeReason`); the stored text stays in the tooltip. Log values that are null show '—'. RCS fleet errors show the translated code, the English sentence only as tooltip. `i18n:check` section 3h. No backend, database or API change.
+
 ## CR-119 Application resource usage (2026-12-03) – IMPLEMENTED 2026-12-03; MERGED into main (merge 6097225, commit 09b8798)
 
 - The resource monitoring gains a "WCS application" tab: CPU / RAM / threads / uptime of the backend process, storage of the installed code and the database (every 5 minutes), the largest tables with their automatic clean-up, and database size thresholds (5 / 20 GB, configurable). API: additive fields only. No migration.

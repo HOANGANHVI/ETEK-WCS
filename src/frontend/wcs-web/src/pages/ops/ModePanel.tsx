@@ -5,6 +5,7 @@ import { Button, Pill } from '../../components/ui'
 import { useT, type MsgKey } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { describeError } from '../../i18n/vi'
+import { describeReason } from '../../i18n/reasons'
 import { canConfirmSwitch, hasWarnings, modeState, modeTag, newRequestId, otherMode, applyTransition, sendTransition, type TransitionState } from '../../lib/modeConsole'
 
 /** The server calls the panel makes (the page passes the real client, the tests a fake). The panel never chooses a dispatcher: it asks, and the server decides. */
@@ -43,7 +44,7 @@ function Conditions({ r }: { r: ModeReadiness }) {
           <p><strong>{t('ops.modeBlockingTitle')}</strong></p>
           <ul>
             {r.blockingWork.map((w) => (
-              <li key={`${w.kind}-${w.id}`}>{w.kind === 'Task' ? <Link to={`/operations?task=${w.id}`}>{w.code}</Link> : w.code} · {w.state} · <span className="muted">{w.reason}</span></li>
+              <li key={`${w.kind}-${w.id}`}>{w.kind === 'Task' ? <Link to={`/operations?task=${w.id}`}>{w.code}</Link> : w.code} · {w.state} · <span className="muted" title={w.reason ?? undefined}>{describeReason(w.reason)}</span></li>
             ))}
           </ul>
         </>

@@ -8,6 +8,7 @@ import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { processName } from '../i18n/processNames'
 import { describeError } from '../i18n/vi'
+import { describeReason } from '../i18n/reasons'
 import '../styles/runtimeSettings.css'
 
 const phase = (code: string): RcsPlanPhase => ({ positionCode: code, positionType: '00', arriveMethod: '', arrivePosition: '', taskSeq: '', leftMethod: '', leftPosition: '' })
@@ -162,7 +163,7 @@ function Attention() {
             <tbody>{rows.map((a) => <tr key={`${a.legId}:${a.phase}`} data-attention={a.kind}>
               <td>{a.station} · {t(`rcsPlan.phase_${a.phase}` as MsgKey, { station: '' })}</td><td>{a.processCode}<div className="muted small mono">{a.requestKey}</div></td>
               <td><Pill tone={a.kind === 'Overdue' || a.kind === 'ManualTrigger' ? 'warn' : 'bad'}>{t(`rcsPlan.attention_${a.kind}` as MsgKey, { s: a.waitSeconds ?? 0 })}</Pill></td>
-              <td className="small">{a.note}</td>
+              <td className="small" title={a.note ?? undefined}>{describeReason(a.note)}</td>
               <td className="btn-row">
                 {a.kind === 'ManualTrigger' && btn(a, 'trigger', 'rcsPlan.manualTrigger', 'primary')}
                 {a.kind === 'RequestLost' && btn(a, 'continue', 'rcsPlan.manualContinue', 'primary')}
@@ -199,7 +200,7 @@ function PendingRequests() {
             <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.process')}</th><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.note')}</th><th /></tr></thead>
             <tbody>{pending.map((p) => <tr key={p.station} data-pending={p.station}>
               <td>{p.station}</td><td>{p.value}</td><td>{p.processCode}</td><td>{formatDateTime(p.at)}</td>
-              <td><Pill tone={p.state === 'Manual' ? 'warn' : 'bad'}>{t(p.state === 'Manual' ? 'rcsPlan.pendingManual' : p.state === 'Cancelled' ? 'rcsPlan.pendingCancelled' : 'rcsPlan.pendingFailed')}</Pill> <span className="muted small">{p.reason}</span></td>
+              <td><Pill tone={p.state === 'Manual' ? 'warn' : 'bad'}>{t(p.state === 'Manual' ? 'rcsPlan.pendingManual' : p.state === 'Cancelled' ? 'rcsPlan.pendingCancelled' : 'rcsPlan.pendingFailed')}</Pill> <span className="muted small" title={p.reason ?? undefined}>{describeReason(p.reason)}</span></td>
               <td>{p.state === 'Manual' && asking !== p.station
                 ? <><Button size="sm" variant="primary" data-manual-create={p.station} onClick={() => setAsking(p.station)}>{t('rcsPlan.manualCreate')}</Button>{' '}<Button size="sm" data-dismiss onClick={() => void act(p.station, false)}>{t('rcsPlan.dismiss')}</Button></>
                 : asking === p.station
@@ -238,7 +239,7 @@ function PlcLog() {
       <div className="rs-scroll">
         <table className="rs-table" data-table="plc-signals">
           <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.signal')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.note')}</th><th /></tr></thead>
-          <tbody>{data.signals.map((s) => <tr key={s.station + s.signal} data-signal={`${s.station}:${s.signal}`}><td>{s.station}</td><td className="mono">{s.signal}</td><td>{s.value}</td><td>{formatDateTime(s.changedAt)}</td><td>{s.note}</td>
+          <tbody>{data.signals.map((s) => <tr key={s.station + s.signal} data-signal={`${s.station}:${s.signal}`}><td>{s.station}</td><td className="mono">{s.signal}</td><td>{s.value}</td><td>{formatDateTime(s.changedAt)}</td><td title={s.note ?? undefined}>{describeReason(s.note)}</td>
             <td>{s.signal === 'PLC_MissionRequest' && s.value !== 0 && <Button size="sm" data-accept={s.station} onClick={() => { setMessage(null); setAsking(s.station) }}>{t('rcsPlan.accept')}</Button>}</td></tr>)}</tbody>
         </table>
       </div>
@@ -246,7 +247,7 @@ function PlcLog() {
         <table className="rs-table" data-table="plc-writes">
           <thead><tr><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.signal')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.writeState')}</th><th>{t('rcsPlan.note')}</th></tr></thead>
           <tbody>{data.writes.map((w) => <tr key={w.id} data-write={w.state}><td>{formatDateTime(w.updatedAt)}</td><td>{w.station}</td><td className="mono">{w.signal}</td><td>{w.value}</td>
-            <td><Pill tone={w.state === 'Sent' ? 'ok' : w.state === 'Failed' || w.state === 'Unknown' ? 'bad' : 'muted'}>{t(`rcsPlan.write_${w.state}` as MsgKey)}</Pill></td><td>{w.detail}</td></tr>)}</tbody>
+            <td><Pill tone={w.state === 'Sent' ? 'ok' : w.state === 'Failed' || w.state === 'Unknown' ? 'bad' : 'muted'}>{t(`rcsPlan.write_${w.state}` as MsgKey)}</Pill></td><td title={w.detail ?? undefined}>{describeReason(w.detail)}</td></tr>)}</tbody>
         </table>
       </div>
     </Panel>

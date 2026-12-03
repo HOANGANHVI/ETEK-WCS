@@ -4,6 +4,7 @@ import { Pill } from '../../components/ui'
 import { linkText, rcsView } from '../../components/linkStatus'
 import { useT, type MsgKey } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
+import { describeFleetError } from '../../i18n/logCatalog'
 import type { Gate } from '../../lib/opsConsole'
 import { reportedAmrs } from '../../lib/fleetModel'
 
@@ -43,7 +44,7 @@ export function ConnectionStrip({ health, fleet, loadFailed, gate }: Props) {
         <dt>{t('ops.connLastAttempt')}</dt>
         <dd>{fleet?.lastAttemptAt ? formatDateTime(fleet.lastAttemptAt) : never}</dd>
         {fleet && fleet.consecutiveFailures > 0 && (<><dt>{t('ops.connFailures')}</dt><dd>{fleet.consecutiveFailures}</dd></>)}
-        {fleet?.lastErrorCode && (<><dt>{t('ops.connLastError')}</dt><dd>{fleet.lastErrorCode}{fleet.lastErrorMessage ? ` · ${fleet.lastErrorMessage}` : ''}</dd></>)}
+        {fleet?.lastErrorCode && (<><dt>{t('ops.connLastError')}</dt><dd title={fleet.lastErrorMessage ?? undefined}>{describeFleetError(fleet.lastErrorCode, fleet.lastErrorMessage)?.text}</dd></>)}
         <dt>AMR</dt>
         <dd>{fleet ? `${amrs.length} · ${fleet.freshCount} / ${amrs.length} ${t('ops.connFresh')} · ${active} ${t('ops.connActive')}` : t('ops.noValue')}</dd>
       </dl>

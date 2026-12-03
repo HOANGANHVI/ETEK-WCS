@@ -7,6 +7,7 @@ import { DEMO_MODE } from '../config'
 import { useApi } from '../hooks/useApi'
 import { useT } from '../i18n'
 import { describeError } from '../i18n/vi'
+import { describeReason } from '../i18n/reasons'
 import { PlcSimulationSignals as SignalPanel } from './PlcSimulationSignals'
 import { AmrSimulatorPanel } from './AmrSimulatorPanel'
 import { processName } from '../i18n/processNames'
@@ -127,7 +128,7 @@ function Screen() {
               <strong>{t('linked.psStep3')}</strong>
               {o.items.map((order) => (
                 <div key={order.id} className="stack">
-                  <div><strong>{order.processCode} v{order.processVersion}</strong> · {order.state}{order.stateReason ? ` (${order.stateReason})` : ''} · {order.requestKey}</div>
+                  <div><strong>{order.processCode} v{order.processVersion}</strong> · {order.state}{order.stateReason ? ` (${describeReason(order.stateReason)})` : ''} · {order.requestKey}</div>
                   {order.legs.map((l) => (
                     <div key={l.id} className="muted">
                       {t('linked.psLeg', { n: l.sequence, from: l.sourceLocationCode ?? '—', to: l.destinationLocationCode ?? '—', state: l.state, task: l.agvTaskCode ?? t('linked.psNoTask'), amr: l.robotCode ?? '—' })}
