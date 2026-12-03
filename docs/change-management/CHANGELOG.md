@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-110 Adaptive dashboard (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-110-adaptive-dashboard 2026-12-03 (not merged yet)
+
+- Reusable adaptive widget grid (lib/adaptiveLayout, components/AdaptiveGrid, styles/adaptive.css). Empty charts are hidden and named in one line, rows refill the width, panels of a row share one height, the log fits its row, compact loading / error states, a start guide when there is no operational data, fleet KPIs tell "no RCS data" and "RCS link lost" apart. Front end only, no migration, API unchanged.
+
 ## CR-109 AGV counts from the RCS (2026-12-03) – MERGED INTO MAIN (a12fac5, merge f69428b) AND APPLIED LOCALLY 2026-12-03
 
 - Dashboard total / working / waiting AGVs come from the RCS fleet query (RCS simulator when simulated). AMRs that left the last RCS answer are neither counted nor shown (still listed through the "Missing" filter of AMR monitoring; rows kept). Front end only, no migration, API unchanged.
