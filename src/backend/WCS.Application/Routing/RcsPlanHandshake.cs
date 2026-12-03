@@ -161,7 +161,7 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         {   // CR-107: the AMR reached the door of a paused step: the PLC is asked as usual, the AMR is let in only after the operator lets the step go on
             state.ArrivedWhilePaused(by, clock.UtcNow);
             var at = Station(r.Leg, state.Phase);
-            if (plc) Output(r, at, RequestValue(state.Phase), state.Phase, PlcSignalNames.RequestTransfer);
+            if (plc) { Output(r, at, RequestValue(state.Phase), state.Phase, PlcSignalNames.RequestTransfer); await ArrivalFeedbackAsync(r, at, state.Phase, by, t); }
             Event(r, "RCS_PLAN_ARRIVED", $"{at} {state.Phase}: AMR arrived while the step is paused (the station dropped its request)", by);
             return new(true, $"{state.Phase}: arrived; the step is paused");
         }
@@ -176,8 +176,28 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
             return new(true, $"{state.Phase}: arrived, the AMR may go on");
         }
         Output(r, station, RequestValue(state.Phase), state.Phase, PlcSignalNames.RequestTransfer);
+        await ArrivalFeedbackAsync(r, station, state.Phase, by, t);
         Event(r, "RCS_PLAN_ARRIVED", $"{station} {state.Phase}: AMR arrived; AGV_RequestTranfer = {RequestValue(state.Phase)}, waiting for PLC_ReaddyTranfer = {ReadyValue(state.Phase)}", by);
         return new(true, $"{state.Phase}: arrived, waiting for the PLC");
+    }
+
+    /// <summary>
+    /// CR-122 (project owner, "as the sample code", WCS-Test HandshakeCoordinator: HandleAgvArrivingAtDoorAsync / ActivateDualPhaseDropAsync): when the AMR reaches the door of ANY PLC station - the
+    /// station that made the request or not (a station that only asked to receive a rack, the other stop of a leg) - WCS writes Mission_Feedback = the number of the AMR together with AGV_RequestTranfer
+    /// 1 / 4. Project owner 2026-12-03: the AMR is the one the process's RCS plan declares (fixed AGV) when it declares one, otherwise the AMR the RCS reported; its number is taken from the table of
+    /// AMR numbers. An AMR without a number in the table: left empty - nothing is written and no number is given (an event says so).
+    /// </summary>
+    private async Task ArrivalFeedbackAsync(Running r, string station, LegPhase phase, string by, CancellationToken t)
+    {
+        var robot = !string.IsNullOrWhiteSpace(r.Plan.AgvCode) ? r.Plan.AgvCode.Trim() : r.Leg.RobotCode;
+        if (string.IsNullOrWhiteSpace(robot)) return;
+        if (await plans.KnownAmrNumberAsync(r.Order.ProcessCode, robot, t) is not { } number)
+        {
+            Event(r, "RCS_PLAN_FEEDBACK", $"{station} {phase}: AMR {robot} has no number in the AMR number table; Mission_Feedback is not written", by);
+            return;
+        }
+        Output(r, station, number, phase, PlcSignalNames.Feedback);
+        Event(r, "RCS_PLAN_FEEDBACK", $"{station} {phase}: Mission_Feedback = {number} (AMR {robot})", by);
     }
 
     private async Task<PlanCallbackResult> LeftCoreAsync(Running r, LegTriggerState state, string by, bool plc, CancellationToken t)
