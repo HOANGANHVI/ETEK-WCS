@@ -79,7 +79,8 @@ export function OperationsConsolePage() {
       <ModePanel view={mode.data} loadFailed={!!mode.error} isAdmin={isAdmin} api={modeApi} onChanged={() => { mode.reload(); health.reload() }} />
       <ConnectionStrip health={health.data} fleet={fleet.data} loadFailed={!!(health.error || fleet.error)} gate={gate} />
       {processes.error && !processes.data && <div className="notice notice-bad" role="alert">{t('ops.createProcessesFailed')} {processes.error}</div>}
-      <Async state={flows} isEmpty={(d) => d.length === 0} empty={{ title: t('ops.createLoadFailed') }}>
+      {/* CR-116: no Phase 1 flow exists any more; the form is shown for the published processes (an empty list is not a load failure) */}
+      <Async state={flows} isEmpty={(d) => d.length === 0 && !processes.data?.length} empty={{ title: t('ops.createLoadFailed') }}>
         {(list) => <CreateRequest flows={list} processes={processes.data ?? []} processApi={processCreateApi} gate={gate} api={createApi} onCreated={(x) => { tasks.reload(); select(x.id) }} />}
       </Async>
       <Async state={tasks} empty={{ title: t('ops.monNone') }}>

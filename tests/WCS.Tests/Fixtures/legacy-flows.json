@@ -1,0 +1,113 @@
+{
+  "_comment": "CR-116: the Phase 1 flow definitions BP-01..BP-06 (BP-04 never existed), removed from the product configuration on 2026-12-03. Test-only: the tests of the Phase 1 task engine still use them.",
+  "ProcessFlows": {
+    "Flows": {
+      "Bp01": {
+        "RackKind": "Full",
+        "AllowedRequestStations": [
+          "A1",
+          "A2"
+        ],
+        "SourceMode": "Request",
+        "DestinationMode": "Search",
+        "DestinationGroups": [
+          [
+            "B1",
+            "B2"
+          ],
+          [
+            "F1",
+            "F2"
+          ],
+          [
+            "F5"
+          ]
+        ],
+        "NoBindDropLocations": [
+          "B1",
+          "B2"
+        ]
+      },
+      "Bp02": {
+        "RackKind": "Empty",
+        "AllowedRequestStations": [
+          "A1",
+          "A2"
+        ],
+        "SourceMode": "Search",
+        "SourceGroups": [
+          [
+            "B1",
+            "B2"
+          ],
+          [
+            "F3",
+            "F4"
+          ]
+        ],
+        "DestinationMode": "Request",
+        "NoBindDropLocations": []
+      },
+      "Bp03": {
+        "RackKind": "Empty",
+        "AllowedRequestStations": [
+          "B1",
+          "B2"
+        ],
+        "SourceMode": "Request",
+        "DestinationMode": "Search",
+        "DestinationGroups": [
+          [
+            "A1",
+            "A2"
+          ],
+          [
+            "F3",
+            "F4"
+          ]
+        ],
+        "NoBindDropLocations": [
+          "A1",
+          "A2"
+        ]
+      },
+      "Bp05": {
+        "RackKind": "Full",
+        "AllowedRequestStations": [
+          "F5"
+        ],
+        "SourceMode": "Search",
+        "SourceGroups": [
+          [
+            "F1",
+            "F2"
+          ]
+        ],
+        "DestinationMode": "Request",
+        "NoBindDropLocations": []
+      },
+      "Bp06": {
+        "RackKind": "Empty",
+        "AllowedRequestStations": [
+          "F5"
+        ],
+        "SourceMode": "Request",
+        "DestinationMode": "Search",
+        "DestinationGroups": [
+          [
+            "A1",
+            "A2"
+          ],
+          [
+            "F3",
+            "F4"
+          ]
+        ],
+        "NoBindDropLocations": [
+          "A1",
+          "A2"
+        ]
+      }
+    }
+  }
+}

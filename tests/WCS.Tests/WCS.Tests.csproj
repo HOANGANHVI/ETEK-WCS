@@ -36,6 +36,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Fixtures\legacy-plc-io-catalog.json" />
+    <!-- CR-116: the Phase 1 flow definitions BP-01..BP-06, removed from the product configuration, kept for the tests of the Phase 1 task engine -->
+    <Content Include="Fixtures\legacy-flows.json" Link="legacy-flows.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\backend\WCS.Api\appsettings.json" Link="api.appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\src\backend\WCS.Api\appsettings.Development.json" Link="api.appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

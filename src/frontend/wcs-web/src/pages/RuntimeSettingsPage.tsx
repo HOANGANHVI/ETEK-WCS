@@ -9,9 +9,7 @@ import { formatDateTime } from '../i18n/format'
 import { describeError } from '../i18n/vi'
 import '../styles/runtimeSettings.css'
 
-const FLOWS = ['Bp01', 'Bp02', 'Bp03', 'Bp05', 'Bp06']
 const TYPES = Array.from({ length: 14 }, (_, i) => String(i).padStart(2, '0'))
-const FLOW_PATHS = ['Source,Request', 'Source', 'Request', 'Request,Source']
 const LEG_PATHS = ['Source,Destination', 'Source', 'Destination', 'Destination,Source']
 const emptyMapping = (path: string): ProcessMapping => ({ taskTyp: '', positionPath: path.split(','), podDir: '', podTyp: '', priority: '', taskMode: '' })
 
@@ -68,16 +66,9 @@ interface Row { code: string; positionCode: string; type: string }
 
 function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsView; locationCodes: string[]; onSaved: () => void }) {
   const t = useT()
-  // CR-115: the Phase 1 flows are retired: their RCS mapping table is shown only while the server still offers them (the saved values are kept)
-  const legacy = useApi(useCallback(() => api.flows(), []))
-  const legacyFlows = (legacy.data?.length ?? 0) > 0
   const v = view.realRcs.values
   const [general, setGeneral] = useState({ servicePath: v.servicePath, clientCode: v.clientCode, cancelMode: v.cancelMode, port: String(v.port), timeoutSeconds: String(v.timeoutSeconds), statusCheckSeconds: String(v.statusCheckSeconds) })
   const [rows, setRows] = useState<Row[]>(() => Object.entries(v.locations).map(([code, m]) => ({ code, positionCode: m.positionCode, type: m.type })).sort((a, b) => a.code.localeCompare(b.code)))
-  const [flows, setFlows] = useState<Record<string, ProcessMapping>>(() => Object.fromEntries(FLOWS.map((f) => {
-    const found = Object.entries(v.processes).find(([k]) => k.toLowerCase().replace(/[^a-z0-9]/g, '') === f.toLowerCase())
-    return [f, found ? found[1] : emptyMapping(FLOW_PATHS[0])]
-  })))
   const [leg, setLeg] = useState<ProcessMapping>(v.legTemplate ?? emptyMapping(LEG_PATHS[0]))
   const set = (key: keyof typeof general) => (value: string) => setGeneral({ ...general, [key]: value })
   const row = (i: number, patch: Partial<Row>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...patch } : r)))
@@ -90,7 +81,7 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
       servicePath: general.servicePath, clientCode: general.clientCode, cancelMode: general.cancelMode,
       port: Number(general.port) || 0, timeoutSeconds: Number(general.timeoutSeconds), statusCheckSeconds: Number(general.statusCheckSeconds),
       locations: Object.fromEntries(rows.filter((r) => r.code.trim() && r.positionCode.trim()).map((r) => [r.code.trim(), { positionCode: r.positionCode, type: r.type }])),
-      processes: Object.fromEntries(Object.entries(flows).filter(([, m]) => m.taskTyp.trim())),
+      processes: v.processes,   // CR-116: the BP-01..BP-06 mapping is no longer edited here; whatever was saved before is kept unchanged
       legTemplate: leg.taskTyp.trim() ? leg : null,
     }
     await api.saveRealRcsSettings({ settings, reason })
@@ -133,16 +124,6 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
         <Button onClick={() => setRows([...rows, { code: '', positionCode: '', type: '00' }])}>{t('runtime.addRow')}</Button>
         {missing.length > 0 && <Button onClick={() => setRows([...rows, ...missing.map((code) => ({ code, positionCode: '', type: '00' }))])}>{t('runtime.fillLocations')}</Button>}
       </div>
-
-      {legacyFlows && <>
-      <h3>{t('runtime.processes')}</h3>
-      <div className="rs-scroll">
-        <table className="rs-table" data-table="flows">
-          <MappingHead first={<th>{t('runtime.flow')}</th>} />
-          <tbody>{FLOWS.map((f) => <tr key={f} data-flow={f}><th scope="row">{f}</th><MappingFields value={flows[f]} paths={FLOW_PATHS} onChange={(m) => setFlows({ ...flows, [f]: m })} /></tr>)}</tbody>
-        </table>
-      </div>
-      </>}
 
       <h3>{t('runtime.legTitle')}</h3>
       <p className="muted small">{t('runtime.legHint')}</p>
