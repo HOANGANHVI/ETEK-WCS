@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-121 Exchange A3/A4-D1/D2 with one-way trips (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-121-exchange-one-way 2026-12-03 (not merged yet)
+
+- PH2-05/PH2-06: when no exchange can start and a destination station asks to receive a rack (2), the rack goes there alone (one AMR, destination reserved before the pick, the receive request closed at the drop). Both stations giving a rack still exchange (preferred). No migration, no API change.
+
 ## CR-119 Application resource usage (2026-12-03) – IMPLEMENTED 2026-12-03; MERGED into main (merge 6097225, commit 09b8798)
 
 - The resource monitoring gains a "WCS application" tab: CPU / RAM / threads / uptime of the backend process, storage of the installed code and the database (every 5 minutes), the largest tables with their automatic clean-up, and database size thresholds (5 / 20 GB, configurable). API: additive fields only. No migration.

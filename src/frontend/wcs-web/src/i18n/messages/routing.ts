@@ -57,7 +57,7 @@ export default defineMessages({
   // wait kinds
   waitNone: '—',
   waitHolding: 'Chưa có đích – AMR vẫn đang giữ rack',
-  waitExchange: 'Chờ đủ điều kiện đổi rack hai chiều',
+  waitExchange: 'Chờ trạm đối ứng: đổi rack hai chiều, hoặc trạm bên kia báo nhận rack',
   currentCode: '(mã hiện tại: {code})',
   rowExchange: 'Nhóm đổi rack',
   exchangeWaiting: '{group}: chưa ghép được với lệnh chiều ngược lại',
@@ -287,7 +287,7 @@ export default defineMessages({
 
   waitNone: '—',
   waitHolding: 'No destination yet – the AMR still holds the rack',
-  waitExchange: 'Waiting until both directions of the rack exchange can start',
+  waitExchange: 'Waiting for the other station: a rack exchange, or the other station asking to receive a rack',
   currentCode: '(code today: {code})',
   rowExchange: 'Exchange group',
   exchangeWaiting: '{group}: not yet paired with the opposite request',

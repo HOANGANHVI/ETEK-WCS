@@ -59,7 +59,8 @@ Các mục bên dưới nói đích được chọn "sau Pick" theo tồn kho kh
 ### 0A.2 Đổi rack trực tiếp A3/A4 ↔ D1/D2 (PH2-05 + PH2-06)
 
 - Điều kiện: A3/A4 có rack đầy (cần nhận rack rỗng); D1/D2 có rack rỗng (cần nhận rack đầy). **Không dùng buffer.**
-- Hai quy trình mang cùng `ExchangeGroup = A3A4-D1D2`. Một lệnh **không bao giờ chạy một mình**, kể cả khi trạm nhận đang trống.
+- Hai quy trình mang cùng `ExchangeGroup = A3A4-D1D2`. Một lệnh **không bao giờ chạy một mình** khi không trạm nào báo nhận.
+- **CR-121 (chủ dự án 2026-12-03):** A3/A4 = 1 + D1/D2 = 1 → đổi rack (ưu tiên); A3/A4 = 1 + D1/D2 = 2 → chuyến một chiều rack đầy A3/A4 → D1/D2; D1/D2 = 1 + A3/A4 = 2 → chuyến một chiều rack rỗng D1/D2 → A3/A4 (một AMR, đích giữ chỗ trước khi lấy rack, đóng yêu cầu nhận khi thả). Chỉ một bên báo → chờ. `PLC_ReaddyTranfer` theo quy tắc chung (1 Pick, 2 Drop, 10 lỗi). Chi tiết: [CR-121](../../change-management/CR-121_EXCHANGE_ONE_WAY_BY_RECEIVE_REQUEST.md).
 - Ghép cặp **đổi chéo đúng cặp**: A3 đầy → D1 và D1 rỗng → A3 (lệnh PH2-05 tại X chỉ ghép với lệnh PH2-06 tại Y khi Y là đích hợp lệ của PH2-05 và X là đích hợp lệ của PH2-06). Nhiều lệnh chờ: lệnh cũ nhất được xét trước.
 - **Một Exchange Group chạy tại một thời điểm** trên toàn hệ thống.
 
