@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Tôi chỉ cần xóa các luồng quy trình và BP-01 đến BP-06 thôi"; những phần liên quan đến vận hành PH2-01…PH2-15 không được đụng vào). **Đã triển khai trên nhánh `feature/cr-116-remove-bp-flows`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Tôi chỉ cần xóa các luồng quy trình và BP-01 đến BP-06 thôi"; những phần liên quan đến vận hành PH2-01…PH2-15 không được đụng vào). **Đã triển khai và merge vào `main` 2026-12-03 (merge 9cd8c84, commit 395bf5d)** |
 | **Phạm vi** | Chỉ định nghĩa các luồng BP-01, BP-02, BP-03, BP-05, BP-06 (BP-04 chưa bao giờ được triển khai) và phần giao diện chỉ dùng cho chúng. Không xóa bộ máy tác vụ Phase 1, không xóa dữ liệu, không thay đổi file nào của PH2 |
 
 ## Thay đổi

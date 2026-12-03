@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "RCS liên tục polling để check số AMR, nếu có feedback thì cái này phải thành OK"; "Duyệt CR-118"). **Đã triển khai trên nhánh `feature/cr-118-rcs-check-uses-polling`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "RCS liên tục polling để check số AMR, nếu có feedback thì cái này phải thành OK"; "Duyệt CR-118"). **Đã triển khai và merge vào `main` 2026-12-03 (merge 085516c, commit 70d5f09)** |
 | **Phạm vi** | Chỉ bài kiểm tra kết nối RCS (`ConnectionConfigService.TestAsync`) và bản dịch thông báo. Không đổi việc polling, không gửi thêm gì tới RCS, không đụng luồng PH2 |
 
 ## Hiện trạng trước CR-118

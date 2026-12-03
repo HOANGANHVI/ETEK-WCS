@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "bổ sung thêm thông tin tổng dung lượng mà ứng dụng đang sử dụng bao gồm code và dữ liệu trong database… CPU / RAM ứng dụng chiếm dụng"; "Duyệt CR-119", ngưỡng mặc định). **Đã triển khai trên nhánh `feature/cr-119-app-resources`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "bổ sung thêm thông tin tổng dung lượng mà ứng dụng đang sử dụng bao gồm code và dữ liệu trong database… CPU / RAM ứng dụng chiếm dụng"; "Duyệt CR-119", ngưỡng mặc định). **Đã triển khai và merge vào `main` 2026-12-03 (merge 6097225, commit 09b8798)** |
 | **Phạm vi** | Thêm số liệu (chỉ đọc). Không có chức năng xóa dữ liệu – việc đặt thời hạn lưu cho các bảng lớn là một CR riêng khi chủ dự án quyết định |
 
 ## Thay đổi

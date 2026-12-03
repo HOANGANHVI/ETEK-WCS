@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: bỏ BP khỏi bản demo, demo chỉ để xem). **Đã triển khai trên nhánh `feature/cr-117-demo-without-bp`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: bỏ BP khỏi bản demo, demo chỉ để xem). **Đã triển khai và merge vào `main` 2026-12-03 (merge 5d417f1, commit a57a7f8)** |
 | **Phạm vi** | Chỉ bản demo (`VITE_DEMO_MODE=true`, `npm run build:demo`): thư mục `src/demo/` và bản dịch của demo. Không đụng bản chạy thật, backend, file PH2 |
 
 ## Thay đổi

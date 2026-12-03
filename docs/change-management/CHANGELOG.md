@@ -1,15 +1,18 @@
 # Change Log
 
-## CR-119 Application resource usage (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-119-app-resources 2026-12-03 (not merged yet)
+## CR-119 Application resource usage (2026-12-03) – IMPLEMENTED 2026-12-03; MERGED into main (merge 6097225, commit 09b8798)
 
 - The resource monitoring gains a "WCS application" tab: CPU / RAM / threads / uptime of the backend process, storage of the installed code and the database (every 5 minutes), the largest tables with their automatic clean-up, and database size thresholds (5 / 20 GB, configurable). API: additive fields only. No migration.
-## CR-118 RCS check uses the polling (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-118-rcs-check-uses-polling 2026-12-03 (not merged yet)
+
+## CR-118 RCS check uses the polling (2026-12-03) – IMPLEMENTED 2026-12-03; MERGED into main (merge 085516c, commit 70d5f09)
 
 - When the TCP port is open, the RCS connection check reads the stored state of the real queryAgvStatus polling: a fresh answer reports OK (protocol and authentication confirmed), polling without a fresh answer reports a failure with the last error. Without real polling the TCP result stays. Nothing is sent to the RCS; no migration.
-## CR-117 Demo without the BP flows (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-117-demo-without-bp 2026-12-03 (not merged yet)
+
+## CR-117 Demo without the BP flows (2026-12-03) – IMPLEMENTED 2026-12-03; MERGED into main (merge 5d417f1, commit a57a7f8)
 
 - The demo build (VITE_DEMO_MODE) no longer defines, seeds or runs the BP flows; its scenario buttons are removed. The demo is for viewing the pages and the sample data. Demo files only.
-## CR-116 BP-01..BP-06 flow definitions removed (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-116-remove-bp-flows 2026-12-03 (not merged yet)
+
+## CR-116 BP-01..BP-06 flow definitions removed (2026-12-03) – IMPLEMENTED 2026-12-03; MERGED into main (merge 9cd8c84, commit 395bf5d)
 
 - `ProcessFlows:Flows` is removed from appsettings.json (the tests keep the definitions in a fixture). The UI tables made only for these flows are removed; saved RCS values are kept. The operations console offers the published processes again (its create form had depended on the Phase 1 flows since CR-115). No migration, no API change, no Phase 2 file changed.
 
