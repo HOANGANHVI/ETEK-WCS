@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (yêu cầu chủ dự án 2026-12-03: thiết kế lại Dashboard với bố cục thích ứng theo dữ liệu). **Đã triển khai trên nhánh `feature/cr-110-adaptive-dashboard`, chưa merge** |
+| **Trạng thái** | `APPROVED` (yêu cầu chủ dự án 2026-12-03: thiết kế lại Dashboard với bố cục thích ứng theo dữ liệu). **Đã triển khai, đã merge vào `main`** (2789527, merge bafb7d6), áp dụng trên máy phát triển 2026-12-03 |
 | **Phạm vi** | Chỉ giao diện trang Tổng quan. Không đổi backend, API, database, PLC, RCS, quy tắc nghiệp vụ hay cách tính số liệu |
 
 ## Vấn đề
