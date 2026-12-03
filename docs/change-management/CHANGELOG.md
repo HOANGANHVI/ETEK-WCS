@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-124 Cancel an order together with its RCS task (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-124-cancel-with-rcs 2026-12-03 (not merged yet)
+## CR-124 Cancel an order together with its RCS task (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (926703f)
 
 - The "Cancel order" button of a Real order with an RCS task sends cancelTask first (each direction of an exchange). Not yet let in: cancelled only when the RCS accepts, stations told 0 / 0; refused or unknown: the order stays, error RCS_CANCEL_NOT_ACCEPTED. AMR in a station or rack on the AMR: reconciliation. No migration.
 

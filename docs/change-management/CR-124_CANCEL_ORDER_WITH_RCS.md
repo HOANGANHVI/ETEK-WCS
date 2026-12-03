@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "cần đồng bộ hủy task trên WCS và cũng sẽ hủy task trên RCS"; "Duyệt CR-124"; "Chiều ngược lại, chưa xem xét ở đây"). **Đã triển khai trên nhánh `feature/cr-124-cancel-with-rcs`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "cần đồng bộ hủy task trên WCS và cũng sẽ hủy task trên RCS"; "Duyệt CR-124"; "Chiều ngược lại, chưa xem xét ở đây"). **Đã triển khai, merge vào main (926703f)** |
 | **Phạm vi** | Chỉ chiều WCS → RCS (nút "Hủy lệnh" của Admin). Chiều RCS → WCS và việc chặn xác nhận lấy/thả thủ công: ngoài phạm vi |
 
 ## Vấn đề
