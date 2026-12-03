@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-116 BP-01..BP-06 flow definitions removed (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-116-remove-bp-flows 2026-12-03 (not merged yet)
+
+- `ProcessFlows:Flows` is removed from appsettings.json (the tests keep the definitions in a fixture). The UI tables made only for these flows are removed; saved RCS values are kept. The operations console offers the published processes again (its create form had depended on the Phase 1 flows since CR-115). No migration, no API change, no Phase 2 file changed.
+
 ## CR-115 Phase 1 flows retired (2026-12-03) – IMPLEMENTED and MERGED to main 2026-12-03 (5000898, merge 49c84e6)
 
 - New switch `ProcessFlows:LegacyEnabled` (default false): the BP flows are not loaded, `/api/flows` is empty, a BP task is refused (`LEGACY_FLOWS_RETIRED`), station requests of the task engine are not taken, and the flows no longer take part in the Real-mode readiness, the RCS location list or the location warnings. The configuration shows the deployed Phase 2 processes with links to the process page. No migration; rollback = switch on.

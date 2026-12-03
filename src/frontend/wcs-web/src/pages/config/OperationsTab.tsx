@@ -7,8 +7,8 @@ import type { OperationsView, SaveLocationBody } from '../../api/configTypes'
 import { Async, Button, Panel, Pill } from '../../components/ui'
 import { useApi } from '../../hooks/useApi'
 import { t, useT } from '../../i18n'
-import { MODE_VI, NO_SOURCE_VI } from '../../i18n/config'
-import { ALLOWED_KIND_VI, flowInfo, LOCATION_TYPE_VI, RACK_KIND_VI, TASK_STATE_VI, AGV_ROLE_VI } from '../../i18n/vi'
+import { NO_SOURCE_VI } from '../../i18n/config'
+import { ALLOWED_KIND_VI, LOCATION_TYPE_VI, TASK_STATE_VI, AGV_ROLE_VI } from '../../i18n/vi'
 import type { TaskState } from '../../api/types'
 import { Field, Switch } from './FormKit'
 import { HistorySettingsPanel } from './HistorySettingsPanel'
@@ -28,7 +28,6 @@ export function OperationsTab() {
 }
 
 const approval = (ok: boolean) => ok ? <Pill tone="ok">{t('config.approved')}</Pill> : <Pill tone="warn">{t('config.notConfirmed')}</Pill>
-const groups = (g: string[][]) => g.length === 0 ? '—' : g.map((x) => x.join(' / ')).join('  ›  ')
 
 function OperationsView({ ops, onChanged }: { ops: OperationsView; onChanged: () => void }) {
   const tr = useT()
@@ -60,29 +59,8 @@ function OperationsView({ ops, onChanged }: { ops: OperationsView; onChanged: ()
 
       <HistorySettingsPanel />
 
-      {/* CR-115: the processes really deployed (Phase 2); the retired Phase 1 flows appear only while ProcessFlows:LegacyEnabled is switched on again */}
+      {/* CR-115 / CR-116: the processes really deployed (Phase 2); the Phase 1 flows BP-01..BP-06 are removed */}
       <DeployedProcessesPanel />
-
-      {ops.flows.length > 0 && <Panel title={tr('config.legacyFlowsPanel')} flush>
-        <div className="table-wrap">
-          <table className="grid">
-            <thead><tr><th>{tr('config.flowCol')}</th><th>{tr('config.flowRack')}</th><th>{tr('config.flowAgv')}</th><th>{tr('config.flowStations')}</th><th>{tr('config.flowSource')}</th><th>{tr('config.flowDestination')}</th><th>{tr('config.flowNoBind')}</th></tr></thead>
-            <tbody>
-              {ops.flows.map((f) => (
-                <tr key={f.flow}>
-                  <td><strong>{flowInfo(f.flow).code}</strong> <span className="muted">{flowInfo(f.flow).label}</span></td>
-                  <td>{(RACK_KIND_VI[f.rackKind] ?? f.rackKind).replace(/^./, (c) => c.toUpperCase())}</td>
-                  <td>{AGV_ROLE_VI[f.agvRole] ?? f.agvRole}</td>
-                  <td>{f.stations.join(', ')}</td>
-                  <td>{f.sourceMode === 'Request' ? MODE_VI.Request : groups(f.sourceGroups)}</td>
-                  <td>{f.destinationMode === 'Request' ? MODE_VI.Request : groups(f.destinationGroups)}</td>
-                  <td>{f.noBindDropLocations.length ? f.noBindDropLocations.join(', ') : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>}
 
       <Panel title={tr('config.agvPanel')} flush>
         <div className="table-wrap">
