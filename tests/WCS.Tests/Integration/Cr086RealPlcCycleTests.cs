@@ -633,6 +633,55 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(OrderState.Cancelled, (await s.Order())!.State);
     }
 
+    private static Task<OrderDto> CancelOrder(Site s, Guid order) => s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().CancelOrderAsync(order, "not needed", "root"));
+
+    [Fact]
+    public async Task CR124_cancel_before_the_AMR_is_let_in_sends_cancelTask_first_and_cancels_the_order_when_the_RCS_accepts()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        Assert.Equal(1, await s.Register("E1", Ask));                                               // the station was told the AMR arrived
+        var dto = await CancelOrder(s, order.Id);
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal("Cancelled", dto.State);
+        Assert.Equal("5", s.Rcs.TaskOf(s.Rcs.Bodies("cancelTask")[0].RootElement.GetProperty("taskCode").GetString()!)!.Status);
+        await s.Cycle(); await s.Cycle();
+        Assert.Equal((0, 0), (await s.Register("E1", Ask), await s.Register("E1", Feedback)));    // CR-107: AGV_ / Mission_Feedback = 0
+        Assert.Equal(0, await s.H.Db(db => db.Reservations.CountAsync(r => r.Status == ReservationStatus.Active)));
+        Assert.NotNull(await s.Kit.RackAtAsync("E1"));                                               // no rack moved, no inventory change
+    }
+
+    [Fact]
+    public async Task CR124_when_the_RCS_refuses_the_cancel_the_order_is_not_cancelled_in_WCS()
+    {
+        await using var s = await SiteAsync();
+        var (order, _) = await RequestedAsync(s);
+        s.Rcs.ForceNextCode = "1";
+        var refused = await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => CancelOrder(s, order.Id));
+        Assert.Equal("RCS_CANCEL_NOT_ACCEPTED", refused.Code);
+        var kept = (await s.Order())!;
+        Assert.False(kept.IsTerminal); Assert.NotEqual(OrderState.ReconciliationRequired, kept.State);
+        Assert.True(await HasEvent(s, "ORDER_CANCEL_REFUSED"));
+        Assert.Equal("Cancelled", (await CancelOrder(s, order.Id)).State);                          // the operator tries again: accepted
+        Assert.Equal(2, s.Rcs.Count("cancelTask"));
+    }
+
+    [Fact]
+    public async Task CR124_cancel_after_the_AMR_was_let_in_sends_cancelTask_and_the_order_needs_reconciliation()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle(); await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));                                                // the AMR is let into E1
+        var dto = await CancelOrder(s, order.Id);
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal("ReconciliationRequired", dto.State);
+        await s.Cycle(); await s.Cycle();
+        Assert.Equal(0, await s.Register("E1", Ask));
+        Assert.NotNull(await s.Kit.RackAtAsync("E1"));                                               // inventory unchanged: a person checks
+    }
+
     [Fact]
     public async Task CR107_without_the_last_left_callback_the_RCS_task_status_9_counts_as_the_AMR_having_left()
     {

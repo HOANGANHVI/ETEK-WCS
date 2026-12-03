@@ -23,9 +23,9 @@ public class Cr073RackExchangeTests(DatabaseFixture fixture)
     private Task<RoutingKit> ReadyKitAsync() => ReadyKitAsync(fixture);
 
     /// <summary>CR-121: shared with the one-way tests, which run with the receive rule of the deployment.</summary>
-    internal static async Task<RoutingKit> ReadyKitAsync(DatabaseFixture fixture, IReadOnlyDictionary<string, string?>? config = null)
+    internal static async Task<RoutingKit> ReadyKitAsync(DatabaseFixture fixture, IReadOnlyDictionary<string, string?>? config = null, Action<IServiceCollection>? more = null)
     {
-        var kit = await RoutingKit.CreateAsync(fixture, seedPorts: false, extraConfig: config);
+        var kit = await RoutingKit.CreateAsync(fixture, seedPorts: false, more: more, extraConfig: config);
         await kit.H.Db(async db => { db.Locations.RemoveRange(await db.Locations.ToListAsync()); await db.SaveChangesAsync(); return 0; });
         await kit.With(sp => sp.GetRequiredService<WcsDataSeeder>().SeedDefaultLocationsAsync());
         await kit.With(sp => sp.GetRequiredService<DefaultProcessSeeder>().SeedAsync());
@@ -163,6 +163,37 @@ public class Cr073RackExchangeTests(DatabaseFixture fixture)
 
         await kit.PickAsync(d.Id); await kit.ExitAsync(d.Id, "D1"); await kit.TickAsync();   // the Admin resolved the pick
         Assert.Equal("D1", (await kit.OrderAsync(full.Id)).Legs.Single().DestinationLocationCode);
+    }
+
+    /// <summary>TEST stand-in of the RCS API: records every cancelTask and accepts it. Nothing else is called by the cancel.</summary>
+    private sealed class CancelRecorder : WCS.Application.Abstractions.IRcsClient
+    {
+        public List<string> Cancelled { get; } = [];
+        public Task<WCS.Application.Abstractions.RcsCallResult> CancelTaskAsync(string requestCode, string? rcsTaskCode, CancellationToken ct = default)
+        { lock (Cancelled) Cancelled.Add(requestCode); return Task.FromResult(new WCS.Application.Abstractions.RcsCallResult(WCS.Application.Abstractions.RcsCallOutcome.Accepted, rcsTaskCode, null)); }
+        public Task<WCS.Application.Abstractions.RcsCallResult> CreateTaskAsync(WCS.Application.Abstractions.RcsCreateTaskRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WCS.Application.Abstractions.RcsCallResult> ContinueTaskAsync(string requestCode, string? rcsTaskCode, string destinationLocationCode, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<(WCS.Application.Abstractions.RcsTaskStatus Status, string? RcsTaskCode)> QueryTaskStatusAsync(string requestCode, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WCS.Application.Abstractions.RcsAgvStatus?> QueryAgvStatusAsync(string robotCode, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task CR124_cancelling_an_exchange_sends_cancelTask_for_both_tasks_and_cancels_both_directions()
+    {
+        var rcs = new CancelRecorder();
+        await using var kit = await ReadyKitAsync(fixture, more: s => s.AddSingleton<WCS.Application.Abstractions.IRcsClient>(rcs));
+        await StockAsync(kit);
+        var alone = await FullAsync(kit);
+        var other = await EmptyAsync(kit);
+        var full = await kit.OrderAsync(alone.Id);
+        Assert.All(full.Legs.Concat(other.Legs), l => Assert.NotNull(l.AgvTaskCode));
+        await kit.H.Db(db => db.Database.ExecuteSqlRawAsync("UPDATE transport_orders SET \"ExecutionMode\" = 'Real'"));   // TEST: the orders stand for orders of the real RCS
+        var dto = await kit.With(sp => sp.GetRequiredService<RcsPlanHandshake>().CancelOrderAsync(other.Id, "test", "admin"));
+        Assert.Equal("Cancelled", dto.State);
+        Assert.Equal(OrderState.Cancelled, (await kit.OrderAsync(full.Id)).State);                         // both directions together
+        Assert.Equal(full.Legs.Concat(other.Legs).Select(l => l.AgvRequestCode).Order(), rcs.Cancelled.Order());   // one cancelTask per task
+        Assert.Equal(0, await kit.H.Db(db => db.Reservations.CountAsync(r => r.Status == ReservationStatus.Active)));
+        Assert.NotNull(await kit.RackAtAsync("A3")); Assert.NotNull(await kit.RackAtAsync("D1"));      // nothing moved
     }
 
     [Fact]

@@ -78,6 +78,9 @@ export const REASON_VI: Record<string, string> = {
   '{} {} by {}: {}': '{0} {1} bởi {2}: {3}',
   '{} brings a {} rack to {}': '{0} đang mang rack {1} tới {2}',
   '{} by {}': '{0} bởi {1}',
+  // CR-124
+  'Cancelled by operator': 'Người vận hành hủy lệnh',
+  '{} by {}: {}; the order is NOT cancelled': '{0} bởi {1}: {2}; lệnh KHÔNG bị hủy',
   '{} by {} (with {}, same exchange)': '{0} bởi {1} (cùng {2}, cùng lần đổi rack)',
   '{} does not accept {} racks': '{0} không nhận rack {1}',
   '{} has no free slot ({} rack(s), {} reservation(s), capacity {})': '{0} hết chỗ ({1} rack, {2} giữ chỗ, sức chứa {3})',

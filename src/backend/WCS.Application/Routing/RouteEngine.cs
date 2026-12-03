@@ -27,6 +27,8 @@ public interface IRouteEngine
     Task<OrderDto> CancelAsync(Guid orderId, string reason, string? user, CancellationToken ct = default);
     /// <summary>CR-107: ends an order after its RCS task was cancelled by a PLC failure or an operator. cancel = nothing was picked (cancelled); otherwise the rack position is unknown (reconciliation).</summary>
     Task AbortPlannedAsync(Guid orderId, bool cancel, string reason, string actor, CancellationToken ct = default);
+    /// <summary>CR-124: ends the orders (one, or both directions of an exchange) after the operator cancelled their RCS tasks: cancel = every task cancelled before the AMR was let in; otherwise reconciliation.</summary>
+    Task EndAfterRcsCancelAsync(IReadOnlyList<Guid> orderIds, bool cancel, string reason, string actor, CancellationToken ct = default);
     /// <summary>CR-108: the station that created a waiting order no longer asks.</summary>
     Task<bool> WithdrawRequestAsync(Guid orderId, string station, int value, CancellationToken ct = default);
     /// <summary>CR-042 (OQ-42-08): an Admin confirms that the racks a FAILED order moved may be used again. Moves nothing and changes no inventory.</summary>
@@ -1027,6 +1029,25 @@ public sealed partial class RouteEngine(
             return 0;
         }, ct);
         await notifier.PublishAsync([new WcsEvent("OrderChanged", new { orderId })], ct);
+    }
+
+    public async Task EndAfterRcsCancelAsync(IReadOnlyList<Guid> orderIds, bool cancel, string reason, string actor, CancellationToken ct = default)
+    {
+        if (orderIds.Count == 0) return;
+        using var _frame = DiagnosticContext.Begin(await CorrelationOfOrderAsync(orderIds[0], ct));
+        await uow.ExecuteAsync(async t =>
+        {
+            foreach (var id in orderIds)
+            {
+                if (await routing.GetOrderAsync(id, t) is not { IsTerminal: false } order) continue;
+                if (cancel) { await CancelPlannedCoreAsync(order, reason, actor, t); continue; }
+                if (order.State == OrderState.ReconciliationRequired) continue;
+                order.TransitionTo(OrderState.ReconciliationRequired, reason, WaitKind.None, clock.UtcNow);   // the AMR may hold or have put down the rack: a person checks where it is
+                Event(order, null, null, "RECONCILIATION_REQUIRED", $"{reason} ({actor})");
+            }
+            return 0;
+        }, ct);
+        await notifier.PublishAsync([.. orderIds.Select(id => new WcsEvent("OrderChanged", new { orderId = id }))], ct);
     }
 
     private async Task CancelPlannedCoreAsync(TransportOrder order, string reason, string actor, CancellationToken t)

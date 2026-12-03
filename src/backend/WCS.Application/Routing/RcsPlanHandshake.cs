@@ -524,6 +524,85 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         await engine.AbortPlannedAsync(x.OrderId, cancelOrder && cancel.Outcome == RcsCallOutcome.Accepted, note, by, ct);
     }
 
+    // ================================================================================ CR-124 (project owner 2026-12-03)
+    private sealed record CancelTarget(Guid OrderId, Guid LegId, string RequestCode, string? TaskId);
+
+    /// <summary>
+    /// CR-124: the one "Cancel order" button. No RCS task (or a simulator order): cancelled in WCS as before. An RCS task (each direction of an exchange): cancelTask is sent first.
+    /// The AMR was not let into a station and holds no rack: cancelled in WCS only when the RCS accepted every cancelTask (reservations released, stations told 0 / 0);
+    /// refused or unknown: nothing changes in WCS and the caller gets the error. The AMR was let in or holds the rack: after cancelTask the order goes to reconciliation.
+    /// </summary>
+    public async Task<OrderDto> CancelOrderAsync(Guid orderId, string reason, string user, CancellationToken ct = default)
+    {
+        var why = string.IsNullOrWhiteSpace(reason) ? "Cancelled by operator" : reason.Trim();
+        var by = "Admin " + user;
+        var found = await uow.ExecuteAsync<(List<Guid> Orders, List<CancelTarget> Tasks, bool InStation)?>(async t =>
+        {
+            var order = await routing.GetOrderAsync(orderId, t) ?? throw AppException.NotFound("ORDER_NOT_FOUND", "Transport Task not found.");
+            if (order.IsTerminal) return null;
+            var group = new List<TransportOrder> { order };
+            if (order.ExchangeId is { } exchange && await routing.GetExchangePartnerAsync(exchange, order.Id, t) is { IsTerminal: false } partner) group.Add(partner);
+            var tasks = new List<CancelTarget>();
+            var inStation = false;
+            foreach (var o in group.Where(o => o.ExecutionMode == ExecutionMode.Real))   // the simulator keeps the cancel of before
+                foreach (var leg in o.Legs.Where(l => !l.IsTerminal && l.AgvTaskCode is not null))
+                {
+                    var states = await repo.ListStatesAsync(leg.Id, t);
+                    inStation |= leg.RackOnAgv || leg.PickConfirmedAt is not null || states.Any(s => s.PermittedAt is not null && s.Stage != LegTriggerStage.Completed);
+                    tasks.Add(new(o.Id, leg.Id, leg.AgvRequestCode, (await integrationRepo.GetSessionByRequestCodeAsync(leg.AgvRequestCode, t))?.RcsTaskId));
+                }
+            return (group.Select(o => o.Id).ToList(), tasks, inStation);
+        }, ct);
+        if (found is not { } f) return await OrderDtoAsync(orderId, ct);
+        if (f.Tasks.Count == 0) return await engine.CancelAsync(orderId, why, user, ct);   // nothing was sent to the RCS: as before
+
+        var results = new List<(CancelTarget Task, RcsCallResult Result)>();
+        foreach (var x in f.Tasks)
+            results.Add((x, guard.Check().Allowed ? await rcsClient.CancelTaskAsync(x.RequestCode, x.TaskId, ct) : new RcsCallResult(RcsCallOutcome.Unknown, null, guard.Check().Code)));
+        string Summary() => string.Join("; ", results.Select(r => $"{r.Task.RequestCode}: cancelTask {r.Result.Outcome}{(r.Result.Message is { Length: > 0 } m ? " - " + m : "")}"));
+        var accepted = results.Count(r => r.Result.Outcome == RcsCallOutcome.Accepted);
+        if (!f.InStation && accepted == 0)
+        {   // the RCS did not cancel anything: WCS keeps the order as it is
+            await uow.ExecuteAsync(async t =>
+            {
+                foreach (var id in f.Orders) routing.Add(new RoutingEvent(id, null, null, "ORDER_CANCEL_REFUSED", Cut($"{why} by {user}: {Summary()}; the order is NOT cancelled", 1000), by, clock.UtcNow));
+                return 0;
+            }, ct);
+            logger.LogWarning("Cancel of order {OrderId} by {User} refused: {Detail}. {EventCode}", orderId, user, Summary(), "ORDER_CANCEL_REFUSED");
+            throw AppException.Rejected("RCS_CANCEL_NOT_ACCEPTED", $"The RCS did not accept the cancellation ({Summary()}). The order is not cancelled in WCS.");
+        }
+        // every task cancelled and no AMR in a station: cancelled; otherwise (AMR in a station, rack on the AMR, or only part of an exchange cancelled) a person checks
+        var cancel = !f.InStation && accepted == results.Count;
+        var note = $"{(cancel ? "CANCELLED" : "CANCEL_RECONCILE")} by {user}: {why}";
+        await uow.ExecuteAsync(async t =>
+        {
+            foreach (var x in f.Tasks)
+            {
+                if (await RunningAsync(x.LegId, t) is not { } r) continue;
+                foreach (var s in await repo.ListStatesAsync(x.LegId, t))
+                {
+                    if (s.Stage is LegTriggerStage.Completed or LegTriggerStage.Failed) continue;
+                    var station = Station(r.Leg, s.Phase);
+                    if (s.ArrivedAt is not null && await HasPlcAsync(station, t)) Clear(r, station, s.Phase, 0);   // CR-107: the station that was told is cleared
+                    s.Fail(note, clock.UtcNow);
+                }
+                Event(r, "RCS_PLAN_ABORTED", $"{note}; {Summary()}; AGV_ / Mission_Feedback = 0", by);
+            }
+            return 0;
+        }, ct);
+        logger.LogWarning("Order {OrderId} cancelled by {User} with the RCS: {Detail}; {Result}. {EventCode}", orderId, user, Summary(), cancel ? "cancelled" : "reconciliation", "ORDER_CANCEL_WITH_RCS");
+        await engine.EndAfterRcsCancelAsync(f.Orders, cancel, Cut($"{note} ({Summary()})", 900), by, ct);
+        return await OrderDtoAsync(orderId, ct);
+    }
+
+    private static string Cut(string text, int max) => text.Length > max ? text[..max] : text;
+
+    private Task<OrderDto> OrderDtoAsync(Guid id, CancellationToken ct) => uow.ExecuteAsync(async t =>
+    {
+        var o = await routing.GetOrderAsync(id, t) ?? throw AppException.NotFound("ORDER_NOT_FOUND", "Transport Task not found.");
+        return o.ToDto(await routing.ListTransactionsAsync(false, null, id, 50, t));
+    }, ct);
+
     /// <summary>
     /// A new PLC_MissionRequest of a station (PHYSICAL PLC). A step that has not let the AMR in yet is paused when the station no longer asks for what started it (1 at the station the rack is taken
     /// from, 2 at a station that asked for a rack); an operator lets it go on or cancels it. Nothing is sent here.

@@ -77,9 +77,9 @@ public static class RoutingEndpoints
                 () => engine.StartAsync(new StartOrderCommand(r.RequestKey, r.LocationCode, type, kind, r.ProcessCode, c.Actor().Username), ct), x => new { x.Order.Id, x.Order.ProcessCode, x.Created });
             return ApiResults.Ok(c, res, res.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK);
         });
-        orders.MapPost("orders/{id:guid}/cancel", async (HttpContext c, Guid id, CancelOrderRequest r, IRouteEngine engine, CancellationToken ct) =>
+        orders.MapPost("orders/{id:guid}/cancel", async (HttpContext c, Guid id, CancelOrderRequest r, RcsPlanHandshake handshake, CancellationToken ct) =>   // CR-124: the RCS task is cancelled first
             ApiResults.Ok(c, await Audited.RunAsync(c, "ROUTING_ORDER_CANCEL", "TransportOrder", id.ToString(), null,
-                () => engine.CancelAsync(id, r.Reason ?? "Cancelled by operator", c.Actor().Username, ct), x => new { x.State }))).RequireAuthorization(admin);
+                () => handshake.CancelOrderAsync(id, r.Reason ?? "Cancelled by operator", c.Actor().Username, ct), x => new { x.State }))).RequireAuthorization(admin);
 
         // CR-042 (OQ-42-08): the confirmed release of the racks a failed order still owns
         orders.MapPost("orders/{id:guid}/release-racks", async (HttpContext c, Guid id, CancelOrderRequest r, IRouteEngine engine, CancellationToken ct) =>
