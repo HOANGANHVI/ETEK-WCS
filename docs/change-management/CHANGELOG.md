@@ -1,5 +1,13 @@
 # Change Log
 
+## CR-108 A task only while both stations still ask (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-107-app-test-alignment 2026-12-03 (not merged yet)
+
+- A waiting order of a physical PLC request is cancelled when its station no longer asks for 5 s (nothing was sent); a withdrawn request to receive a rack is closed; right before dispatch both stations are checked again. Flag RouteEngine:CancelWaitingOnWithdraw. No migration.
+
+## CR-107 PLC handshake as the test app (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-107-app-test-alignment 2026-12-03 (not merged yet)
+
+- WCS clears AGV_ / Mission_Feedback to 0 after each station cycle; PLC error 10 latches the station (0 / 10); PLC_MissionCompleted = 1 cancels the RCS task before the AMR is let in, latches with a safety warning while it is inside, and asks for reconciliation after it left; a lost request pauses the step; RCS task status 9 counts as the AMR having left; wait warnings (AMR 30 s, PLC 10 s); manual trigger mode. No migration.
+
 ## CR-106 Fixed hub header (2026-12-02) – MERGED INTO MAIN (b3d0843, merge b4d548f) AND APPLIED LOCALLY 2026-12-02
 
 - Each menu entry with tabs draws one fixed header (title, tab strip); the page of the tab follows with its own title as a sub-heading. The strip no longer moves when a tab changes. Interface only.

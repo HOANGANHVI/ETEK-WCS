@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<RcsIntegration.RcsIntegrationPump>();
         services.AddScoped<Routing.RcsPlanService>();   // CR-083
         services.AddSingleton<Routing.PlcActivationState>();   // CR-101
+        services.AddSingleton<Routing.PlanRuntimeMemory>();   // CR-107
         services.AddScoped<Routing.RcsPlanHandshake>();
         services.AddScoped<Routing.RealPlcCycle>();   // CR-086
         services.AddScoped<RcsTrips.RcsTripService>();   // CR-082: hand-driven RCS test trips

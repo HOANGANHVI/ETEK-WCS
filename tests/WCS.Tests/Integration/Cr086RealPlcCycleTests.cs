@@ -161,7 +161,9 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         var done = (await s.Order())!;
         Assert.Equal(OrderState.Completed, done.State);
         Assert.All(await s.Writes(), w => Assert.Equal(PlcWriteState.Sent, w.State));
-        Assert.DoesNotContain(await s.Writes(), w => w.Value == 0 && w.Signal != Feedback);       // WCS never clears a register: the PLC does
+        // CR-107 (as the test app): the cycle of each station ends with AGV_ = 0 and Mission_Feedback = 0, written by WCS
+        foreach (var station in new[] { "E1", "E2" }) { Assert.Equal(0, await s.Register(station, Ask)); Assert.Equal(0, await s.Register(station, Feedback)); }
+        Assert.Contains(await s.Writes(), w => w.Station == "E1" && w.Signal == Feedback && w.Value == 2);
 
         s.Rcs.TaskOf(task)!.Status = "9";                                                         // the RCS ends its task: the session closes by itself
         for (var i = 0; i < 4; i++) { s.H.Clock.Advance(TimeSpan.FromMinutes(1)); await s.H.TickAsync(); }
@@ -454,7 +456,8 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(OrderState.Completed, (await s.Order())!.State);
         Assert.DoesNotContain(await s.Writes(), w => w.Station == "P1");
         var fed = await s.Register("E1", Feedback); var o = (await s.Order())!;
-        Assert.True(fed == 2, $"feedback {fed}; robot {o.Legs.Single().RobotCode}; writes {string.Join(" ", (await s.Writes()).Select(w => $"{w.Station}/{w.Signal}={w.Value}:{w.State}:{w.Detail}"))}");   // robot 77 is AMR 2
+        Assert.Contains(await s.Writes(), w => w.Station == "E1" && w.Signal == Feedback && w.Value == 2);                       // robot 77 is AMR 2
+        Assert.True(fed == 0, $"feedback {fed}; robot {o.Legs.Single().RobotCode}; writes {string.Join(" ", (await s.Writes()).Select(w => $"{w.Station}/{w.Signal}={w.Value}:{w.State}:{w.Detail}"))}");   // robot 77 is AMR 2
     }
 
     [Fact]
@@ -506,5 +509,206 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         await s.Plc("E1", Request, 1);
         Assert.Null(await s.Order());
         Assert.Empty(await s.Writes());
+    }
+
+    // ================================================================================ CR-107: as the test app
+    private Task<LegPlanView?> View(Site s, Guid leg) => s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().ViewAsync(leg));
+    private Task<LegPlanView> Act(Site s, Guid leg, LegPhase phase, string action) => s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().ManualAsync(Admin, leg, phase, action, "checked on site"));
+    private static Task<bool> HasEvent(Site s, string kind) => s.H.Db(db => db.RoutingEvents.AnyAsync(x => x.Kind == kind));
+
+    [Fact]
+    public async Task CR107_PLC_failure_before_the_AMR_is_let_in_cancels_the_RCS_task_and_clears_the_station()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        Assert.Equal(1, await s.Register("E1", Ask));
+        await s.Plc("E1", Done, 1);
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal(0, s.Rcs.Count("continueTask"));
+        Assert.Equal(OrderState.Cancelled, (await s.Order())!.State);                              // nothing was picked
+        Assert.Equal(0, await s.Register("E1", Ask)); Assert.Equal(0, await s.Register("E1", Feedback));
+        Assert.True(await HasEvent(s, "RCS_PLAN_ABORTED"));
+    }
+
+    [Fact]
+    public async Task CR107_PLC_error_10_latches_the_station_until_an_Admin_resets_it()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        var leg = order.Legs.Single().Id;
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 10);
+        Assert.Equal(0, await s.Register("E1", Ask)); Assert.Equal(10, await s.Register("E1", Feedback));
+        Assert.Equal(0, s.Rcs.Count("continueTask"));
+        var att = await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().AttentionAsync());
+        Assert.Contains(att, a => a.Kind == "Fault" && a.Station == "E1" && !a.Safety);
+        await Act(s, leg, LegPhase.Pick, "reset"); await s.Cycle();
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal(0, await s.Register("E1", Feedback));
+        Assert.True((await s.Order())!.IsTerminal || (await s.Order())!.State == OrderState.ReconciliationRequired);
+    }
+
+    [Fact]
+    public async Task CR107_PLC_failure_while_the_AMR_is_in_the_station_latches_with_a_safety_warning()
+    {
+        await using var s = await SiteAsync();
+        var (_, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+        await s.Plc("E1", Done, 1);
+        Assert.Equal(0, await s.Register("E1", Ask)); Assert.Equal(10, await s.Register("E1", Feedback));
+        Assert.Equal(0, s.Rcs.Count("cancelTask"));                                               // the AMR is inside: nothing is cancelled by itself
+        Assert.True(await HasEvent(s, "PLC_SAFETY_FAULT"));
+        Assert.Contains(await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().AttentionAsync()), a => a.Safety);
+    }
+
+    [Fact]
+    public async Task CR107_failed_PLC_evaluation_after_the_AMR_left_clears_to_0_0_and_asks_for_reconciliation()
+    {
+        await using var s = await SiteAsync();
+        var (_, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle();
+        Assert.Equal(3, await s.Register("E1", Left));
+        await s.Plc("E1", Done, 1);
+        Assert.Equal(0, await s.Register("E1", Ask)); Assert.Equal(0, await s.Register("E1", Feedback));   // never 10
+        Assert.Equal(OrderState.ReconciliationRequired, (await s.Order())!.State);
+        Assert.Null((await s.Order())!.Legs.Single().PickConfirmedAt);
+    }
+
+    [Fact]
+    public async Task CR107_a_request_lost_before_the_AMR_is_let_in_pauses_the_step_until_the_operator_continues()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        var leg = order.Legs.Single().Id;
+        await s.Plc("E1", Request, 0);
+        Assert.Equal("Paused", (await View(s, leg))!.Phases[0].Stage);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        await s.Plc("E1", Ready, 1);
+        Assert.Equal(0, s.Rcs.Count("continueTask"));                                             // not let in while paused
+        Assert.Contains(await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().AttentionAsync()), a => a.Kind == "RequestLost");
+        await Act(s, leg, LegPhase.Pick, "continue"); await s.Cycle();
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+    }
+
+    [Fact]
+    public async Task CR107_a_request_lost_can_be_cancelled_by_the_operator()
+    {
+        await using var s = await SiteAsync();
+        var (order, _) = await RequestedAsync(s);
+        await s.Plc("E1", Request, 0);
+        await Act(s, order.Legs.Single().Id, LegPhase.Pick, "cancel");
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal(OrderState.Cancelled, (await s.Order())!.State);
+    }
+
+    [Fact]
+    public async Task CR107_without_the_last_left_callback_the_RCS_task_status_9_counts_as_the_AMR_having_left()
+    {
+        await using var s = await SiteAsync();
+        var (_, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle(); await s.Plc("E1", Done, 2);
+        await s.Callback(task, "ApplyFromAgv", "E2_1"); await s.Cycle(); await s.Plc("E2", Ready, 2);
+        Assert.Equal(2, s.Rcs.Count("continueTask"));
+        await s.Cycle();
+        Assert.NotEqual(6, await s.Register("E2", Left));                                         // not yet: the RCS still runs the task
+        s.Rcs.TaskOf(task)!.Status = "9";
+        s.H.Clock.Advance(TimeSpan.FromSeconds(6)); await s.Cycle(); await s.Cycle();
+        Assert.Equal(6, await s.Register("E2", Left));
+        Assert.True(await HasEvent(s, "RCS_PLAN_LEFT_BY_STATUS"));
+        await s.Plc("E2", Done, 2);
+        Assert.Equal(OrderState.Completed, (await s.Order())!.State);
+    }
+
+    [Fact]
+    public async Task CR107_a_step_waiting_too_long_gives_one_warning()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        s.H.Clock.Advance(TimeSpan.FromSeconds(11)); await s.Cycle(); await s.Cycle();
+        var view = (await View(s, order.Legs.Single().Id))!.Phases[0];
+        Assert.True(view.Overdue);
+        Assert.Equal(1, await s.H.Db(db => db.RoutingEvents.CountAsync(x => x.Kind == "WAIT_TIMEOUT_WARNING")));
+        Assert.Contains(await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().AttentionAsync()), a => a.Kind == "Overdue");
+        Assert.Equal(0, s.Rcs.Count("cancelTask"));                                               // a warning only
+    }
+
+    [Fact]
+    public async Task CR107_manual_trigger_mode_waits_for_the_operator_to_create_the_task_and_to_let_the_AMR_in()
+    {
+        await using var s = await SiteAsync(common: true);
+        await s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "*", false, Common() with { ManualTrigger = true }));
+        await s.Plc("E2", Request, 2); await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        Assert.Null(await s.Order());
+        Assert.Equal(0, s.Rcs.Count("genAgvSchedulingTask"));
+        var pending = await s.With(sp => sp.GetRequiredService<RcsPlanService>().PendingRequestsAsync());
+        Assert.Equal(["E1", "E2"], pending.Where(p => p.State == "Manual").Select(p => p.Station).Order());
+        foreach (var station in new[] { "E2", "E1" }) { await s.With<int>(async sp => { await sp.GetRequiredService<RcsPlanService>().AcceptRequestAgainAsync(Admin, station); return 0; }); await s.Cycle(); }
+        await s.Kit.TickAsync();
+        var order = (await s.Order())!;
+        var task = order.Legs.Single().AgvRequestCode;
+        Assert.Equal(1, s.Rcs.Count("genAgvSchedulingTask"));
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        Assert.Equal("AwaitManualTrigger", (await View(s, order.Legs.Single().Id))!.Phases[0].Stage);
+        Assert.Equal(0, s.Rcs.Count("continueTask"));
+        await Act(s, order.Legs.Single().Id, LegPhase.Pick, "trigger");
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+    }
+
+    // ================================================================================ CR-108: a task only while both stations still ask
+    [Fact]
+    public async Task CR108_a_waiting_order_is_cancelled_when_its_station_withdraws_the_request()
+    {
+        await using var s = await SiteAsync();
+        await s.H.StockAsync("P1", RackKind.Full, 1);                                              // no destination: the order waits
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        Assert.Equal(OrderState.Waiting, (await s.Order())!.State);
+        await s.Plc("E1", Request, 0);
+        Assert.Equal(OrderState.Waiting, (await s.Order())!.State);                                 // a moment at 0 is a bounce (CR-101)
+        s.H.Clock.Advance(TimeSpan.FromSeconds(6)); await s.Cycle();
+        Assert.Equal(OrderState.Cancelled, (await s.Order())!.State);
+        s.H.Clock.Advance(TimeSpan.FromSeconds(6));
+        await s.Plc("E2", Request, 2); await s.Kit.TickAsync();
+        Assert.Equal(0, s.Rcs.Count("genAgvSchedulingTask"));                                  // the withdrawn request never runs
+        Assert.DoesNotContain(await s.Writes(), w => w.Signal != Feedback);                       // no AGV_ value: nothing moved
+    }
+
+    [Fact]
+    public async Task CR108_a_withdrawn_receive_request_brings_no_rack()
+    {
+        await using var s = await SiteAsync();
+        await s.H.StockAsync("P1", RackKind.Full, 1);
+        await s.Plc("E2", Request, 2); await s.Plc("E2", Request, 0);
+        s.H.Clock.Advance(TimeSpan.FromSeconds(6)); await s.Cycle();
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        Assert.Equal(OrderState.Waiting, (await s.Order())!.State);
+        Assert.Equal(0, s.Rcs.Count("genAgvSchedulingTask"));
+    }
+
+    [Fact]
+    public async Task CR108_a_waiting_order_goes_as_soon_as_the_receiving_station_asks()
+    {
+        await using var s = await SiteAsync();
+        await s.H.StockAsync("P1", RackKind.Full, 1);
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        Assert.Equal(0, s.Rcs.Count("genAgvSchedulingTask"));
+        s.H.Clock.Advance(TimeSpan.FromSeconds(6)); await s.Cycle();                                // E1 still asks: the order keeps waiting
+        Assert.Equal(OrderState.Waiting, (await s.Order())!.State);
+        await s.Plc("E2", Request, 2); await s.Kit.TickAsync();
+        Assert.Equal(1, s.Rcs.Count("genAgvSchedulingTask"));
+        Assert.Equal("E2", (await s.Order())!.Legs.Single().DestinationLocationCode);
+    }
+
+    [Fact]
+    public async Task CR108_once_the_task_is_sent_a_withdrawal_follows_the_CR107_pause()
+    {
+        await using var s = await SiteAsync();
+        var (order, _) = await RequestedAsync(s);
+        await s.Plc("E1", Request, 0);
+        Assert.NotEqual(OrderState.Cancelled, (await s.Order())!.State);
+        Assert.Equal("Paused", (await View(s, order.Legs.Single().Id))!.Phases[0].Stage);
     }
 }

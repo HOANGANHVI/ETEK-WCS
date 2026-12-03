@@ -20,7 +20,7 @@ import type {
 } from './configTransferTypes'
 import type { NetworkSettings, PlcSwitchSettings, RealRcsSettings, RuntimeSettingsView } from './runtimeSettingsTypes'
 import type { Trip, TripSummary, TripTemplate, TripTemplateInput } from './rcsTripTypes'
-import type { LegPlan, PlcPlanLog, RcsPlan, RcsPlanDefinition } from './rcsPlanTypes'
+import type { LegPlan, PlcPlanLog, RcsPlan, RcsPlanDefinition, PlanAttention } from './rcsPlanTypes'
 import type { RackBlocker } from '../lib/rackBlock'
 import type { FleetView } from './fleetTypes'
 import type { RcsParameter, RcsParameters, RcsCallbacks, RcsCatalog, RcsCheckState, RcsExecution, RcsHistoryFilter, RcsHistoryItem, RcsHistoryPage, RcsOverview, RcsPreview } from './rcsDiagTypes'
@@ -166,6 +166,7 @@ const realApi = {
   rcsCommonPlan: () => request<RcsPlan | null>('/api/rcs-plans/common'),   // CR-088
   saveRcsCommonPlan: (plan: RcsPlanDefinition) => request<RcsPlan>('/api/rcs-plans/common', { method: 'PUT', body: JSON.stringify({ enabled: false, plan }) }),
   rcsPlanPlc: () => request<PlcPlanLog>('/api/rcs-plans/plc'),   // CR-086
+  planAttention: () => request<PlanAttention[]>('/api/rcs-plans/attention'),   // CR-107
   dismissPlcRequest: (station: string) => request<{ dismissed: boolean }>(`/api/rcs-plans/plc/stations/${encodeURIComponent(station)}/dismiss`, { method: 'POST' }),   // CR-101
   acceptPlcRequest: (station: string) => request<{ accepted: boolean }>(`/api/rcs-plans/plc/stations/${encodeURIComponent(station)}/accept`, { method: 'POST' }),   // CR-097
   legPlan: (legId: string) => request<LegPlan | null>(`/api/rcs-plans/legs/${legId}`),

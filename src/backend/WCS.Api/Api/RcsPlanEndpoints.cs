@@ -29,6 +29,8 @@ internal static class RcsPlanEndpoints
         g.MapGet("common", async (HttpContext c, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.CommonAsync(ct)));
         g.MapPut("common", async (HttpContext c, SaveRcsPlanRequest r, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.SaveAsync(c.Actor(), RcsPlanDefinition.CommonCode, false, r.Plan, ct)));
         g.MapPut("{processCode}", async (HttpContext c, string processCode, SaveRcsPlanRequest r, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.SaveAsync(c.Actor(), processCode, r.Enabled, r.Plan, ct)));
+        // CR-107: the steps an operator should look at (manual trigger, request lost, PLC fault / failure, waiting too long)
+        g.MapGet("attention", async (HttpContext c, RcsPlanHandshake s, CancellationToken ct) => ApiResults.Ok(c, await s.AttentionAsync(ct)));
         g.MapGet("legs/{legId:guid}", async (HttpContext c, Guid legId, RcsPlanHandshake s, CancellationToken ct) => ApiResults.Ok(c, await s.ViewAsync(legId, ct)));
         g.MapPost("legs/{legId:guid}/{phase}/{action}", async (HttpContext c, Guid legId, string phase, string action, RcsPlanManualRequest r, RcsPlanHandshake s, CancellationToken ct) =>
         {

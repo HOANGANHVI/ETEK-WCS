@@ -38,6 +38,17 @@ public sealed class RouteEngineOptions
     /// <summary>CR-100 (project owner): a Mission_Feedback of an order that has ended is not written any more once it has waited this long.</summary>
     public int StaleWriteSeconds { get; set; } = 30;
 
+    /// <summary>CR-107 (project owner, as the test app): a warning when the AMR has not arrived after this time.</summary>
+    public int AgvWaitWarningSeconds { get; set; } = 30;
+    /// <summary>CR-107: a warning when the PLC has not permitted / completed after this time.</summary>
+    public int PlcWaitWarningSeconds { get; set; } = 10;
+    /// <summary>CR-107: without the last "left" callback, an RCS task status 9 (completed) this long after the drop was released counts as the AMR having left.</summary>
+    public int ExitByStatusSeconds { get; set; } = 5;
+
+    /// <summary>CR-108 (project owner): an order of a physical PLC request is sent to the RCS only while the station it takes from still asks (1) and the PLC station it brings to still asks (2).
+    /// A waiting order whose station withdrew is cancelled; false = the behaviour before CR-108.</summary>
+    public bool CancelWaitingOnWithdraw { get; set; } = true;
+
     /// <summary>
     /// CR-040 (D-12): every version published from now on accepts a request only when Ready, and its requests go through the queue. Default true. Versions published before keep
     /// their behaviour (the flag is stored per process at publication).

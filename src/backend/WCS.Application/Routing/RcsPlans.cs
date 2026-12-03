@@ -24,9 +24,10 @@ public static class RealPlcModes { public const string Off = "Off", Shadow = "Sh
 /// <param name="AmrNumbers">CR-086: RCS robot code → the number written to Mission_Feedback (1-3). A robot that is not listed is reported as 10.</param>
 /// <param name="SkipReceiveRequest">The destination station does not have to ask for the rack; being free is enough.</param>
 /// <param name="AllowSimulatedPlcInReal">Signals of the PLC SIMULATION may drive this process in Real mode: real AMRs then move on a person's click.</param>
+/// <param name="ManualTrigger">CR-107 (project owner, as the test app): a PLC request waits for an operator to create the task, and the PLC permission waits for an operator to send continueTask. Set in the common configuration.</param>
 /// <param name="AgvCode">CR-092: the AMR this process is fixed to; it is sent as agvCode, even while that AMR is busy (the RCS queues). Empty = no agvCode, the RCS chooses. Always the process's own, never the common configuration's.</param>
 public sealed record RcsPlanDefinition(string TaskTyp, RcsPlanPhase Pick, RcsPlanPhase Drop, bool SkipReceiveRequest = false, bool AllowSimulatedPlcInReal = true, string? AgvCode = null,
-    Dictionary<string, RcsPlanLocation>? Locations = null, string RealPlc = RealPlcModes.Off, Dictionary<string, int>? AmrNumbers = null, bool UseCommon = false)
+    Dictionary<string, RcsPlanLocation>? Locations = null, string RealPlc = RealPlcModes.Off, Dictionary<string, int>? AmrNumbers = null, bool UseCommon = false, bool ManualTrigger = false)
 {
     /// <summary>CR-088 (project owner): the code under which the common configuration is stored; it is not a process.</summary>
     public const string CommonCode = "*";
@@ -137,6 +138,13 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         return number;
     }
 
+    /// <summary>CR-108: the last PLC_MissionRequest WCS read at the PLC station of a location; NULL = no PLC station or never read.</summary>
+    public async Task<int?> RequestValueAtAsync(string locationCode, CancellationToken ct = default) =>
+        await routing.FindPortByLocationAsync(locationCode, ct) is { } port ? (await repo.GetSignalAsync(port.Id, PlcSignalNames.MissionRequest, ct))?.Value : null;
+
+    /// <summary>CR-107: the manual trigger mode of the common configuration.</summary>
+    public async Task<bool> ManualTriggerAsync(CancellationToken ct = default) => (await CommonAsync(ct))?.Plan.ManualTrigger ?? false;
+
     public async Task<bool> AnyEnabledAsync(CancellationToken ct = default) => (await repo.ListAsync(ct)).Any(x => x.Enabled && x.ProcessCode != RcsPlanDefinition.CommonCode);
 
     public async Task<IReadOnlyList<RcsPlanView>> ListAsync(CancellationToken ct = default) =>
@@ -156,7 +164,10 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
 
     private async Task<PendingPlcRequest?> PendingOfAsync(PlcSignalMemory row, CancellationToken t)
     {
-        if (row.Signal != PlcSignalNames.MissionRequest || row.Value == 0 || row.OrderId is not { } id) return null;
+        if (row.Signal != PlcSignalNames.MissionRequest || row.Value == 0) return null;
+        // CR-107: manual trigger mode - a request waits for an operator to create the task
+        if (row.Note?.StartsWith(PlcSignalMemory.ManualCreateNote, StringComparison.Ordinal) == true) return new PendingPlcRequest(row.Station, row.Value, Guid.Empty, "", "", "Manual", null, row.ChangedAt);
+        if (row.OrderId is not { } id) return null;
         if (await routing.GetOrderAsync(id, t) is not { State: OrderState.Failed or OrderState.Cancelled } order) return null;
         // the order of the value that stands there NOW: its request key carries the time of that value
         if (!order.RequestKey.EndsWith($":{row.ChangedAt.UtcDateTime:yyyyMMddHHmmssfff}-{row.Value}", StringComparison.Ordinal)) return null;
@@ -295,5 +306,5 @@ public interface IRcsSequenceContinue
 }
 
 public sealed record LegPlanStateView(string Phase, string Stage, string Station, DateTimeOffset? ArrivedAt, string? ArrivedBy, DateTimeOffset? PermittedAt, string? PermittedBy, DateTimeOffset? LeftAt, string? LeftBy,
-    DateTimeOffset? CompletedAt, string? Note, string TaskSeq, string? ContinueState, Guid? ContinueId, string? ContinueMessage, string? ContinueBlocked);
+    DateTimeOffset? CompletedAt, string? Note, string TaskSeq, string? ContinueState, Guid? ContinueId, string? ContinueMessage, string? ContinueBlocked, int? WaitSeconds = null, bool Overdue = false);
 public sealed record LegPlanView(Guid LegId, Guid OrderId, string ProcessCode, string TaskTyp, string RequestCode, string? RcsTaskId, IReadOnlyList<LegPlanStateView> Phases);

@@ -24,7 +24,8 @@ public enum LegPhase { Pick = 1, Drop = 2 }
 /// <summary>
 /// AwaitArrival → (callback) AwaitPermission → (PLC ready) Continuing → (callback "left") AwaitCompletion → (PLC mission completed = 2) Completed. Failed = the PLC reported failure (1); an Admin decides.
 /// </summary>
-public enum LegTriggerStage { AwaitArrival = 1, AwaitPermission = 2, Continuing = 3, AwaitCompletion = 4, Completed = 5, Failed = 6 }
+/// <summary>CR-107: AwaitManualTrigger = the PLC permitted, the operator releases the AMR (manual trigger mode); Paused = the station dropped its request before the AMR was let in (an operator decides).</summary>
+public enum LegTriggerStage { AwaitArrival = 1, AwaitPermission = 2, Continuing = 3, AwaitCompletion = 4, Completed = 5, Failed = 6, AwaitManualTrigger = 7, Paused = 8 }
 
 /// <summary>CR-083: where one phase (pick or drop) of a leg stands. Stored, so a restart continues at the same step and sends nothing again.</summary>
 public class LegTriggerState
@@ -56,7 +57,15 @@ public class LegTriggerState
     public void Permitted(string by, DateTimeOffset now) { Stage = LegTriggerStage.Continuing; PermittedAt = now; PermittedBy = by; UpdatedAt = now; Note = null; }
     public void Left(string by, DateTimeOffset now) { Stage = LegTriggerStage.AwaitCompletion; LeftAt = now; LeftBy = by; UpdatedAt = now; Note = null; }
     public void Complete(DateTimeOffset now) { Stage = LegTriggerStage.Completed; CompletedAt = now; UpdatedAt = now; Note = null; }
-    public void Fail(string note, DateTimeOffset now) { Stage = LegTriggerStage.Failed; Note = note; UpdatedAt = now; }
+    public void Fail(string note, DateTimeOffset now) { Stage = LegTriggerStage.Failed; Note = note.Length > 600 ? note[..600] : note; UpdatedAt = now; }
+    /// <summary>CR-107: the PLC permitted; in the manual trigger mode the operator releases the AMR.</summary>
+    public void AwaitTrigger(DateTimeOffset now) { Stage = LegTriggerStage.AwaitManualTrigger; Note = "PLC_READY: waits for the operator"; UpdatedAt = now; }
+    /// <summary>CR-107: the station dropped its request before the AMR was let in.</summary>
+    public void Pause(string note, DateTimeOffset now) { Stage = LegTriggerStage.Paused; Note = note.Length > 600 ? note[..600] : note; UpdatedAt = now; }
+    /// <summary>CR-107: the operator lets the step go on: back to waiting for the AMR, or for the PLC permission.</summary>
+    public void Resume(string note, DateTimeOffset now) { Stage = ArrivedAt is null ? LegTriggerStage.AwaitArrival : LegTriggerStage.AwaitPermission; Note = note; UpdatedAt = now; }
+    /// <summary>CR-107: the AMR arrived while the step is paused: recorded, the step stays paused.</summary>
+    public void ArrivedWhilePaused(string by, DateTimeOffset now) { ArrivedAt = now; ArrivedBy = by; UpdatedAt = now; }
     /// <summary>An Admin lets a failed step wait for the PLC again (after checking the station).</summary>
     public void Retry(string note, DateTimeOffset now)
     {   // CR-086: back to the step that failed: waiting for the permission (nothing was released) or for the completion

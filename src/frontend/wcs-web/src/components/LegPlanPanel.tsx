@@ -6,6 +6,8 @@ import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { describeError } from '../i18n/vi'
 
+type PlanAction = 'arrived' | 'left' | 'retry' | 'trigger' | 'continue' | 'cancel' | 'reset'
+
 function Phase({ plan, p, open, onPlan, reload }: { plan: LegPlan; p: LegPlanPhase; open: boolean; onPlan: (x: LegPlan) => void; reload: () => void }) {
   const t = useT()
   const [reason, setReason] = useState('')
@@ -15,15 +17,18 @@ function Phase({ plan, p, open, onPlan, reload }: { plan: LegPlan; p: LegPlanPha
     setBusy(true); setError(null)
     try { await fn(); setReason(''); reload() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
   }
-  const manual = (action: 'arrived' | 'left' | 'retry', label: MsgKey) =>
-    <Button size="sm" disabled={busy || !reason.trim()} data-manual={action} onClick={() => void run(async () => onPlan(await api.legPlanManual(plan.legId, p.phase, action, reason.trim())))}>{t(label)}</Button>
+  const manual = (action: PlanAction, label: MsgKey, variant?: 'danger' | 'primary') =>
+    <Button size="sm" variant={variant} disabled={busy || !reason.trim()} data-manual={action} onClick={() => void run(async () => onPlan(await api.legPlanManual(plan.legId, p.phase, action, reason.trim())))}>{t(label)}</Button>
   const held = p.continueState === 'Rejected' || p.continueState === 'Unknown'
   const action = p.stage === 'AwaitArrival' ? 'arrived' : p.stage === 'Continuing' ? 'left' : p.stage === 'Failed' ? 'retry' : null
+  // CR-107: the operator lets the AMR in (manual trigger), lets a paused step go on, cancels a step before the AMR is let in, or resets a failed station
+  const extra = p.stage === 'AwaitManualTrigger' || p.stage === 'Paused' || p.stage === 'Failed' || p.stage === 'AwaitArrival' || p.stage === 'AwaitPermission'
   return (
     <div className="plan-phase" data-phase={p.phase} data-stage={p.stage}>
       <p>
         <strong>{t(`rcsPlan.phase_${p.phase}` as MsgKey, { station: p.station })}</strong>{' '}
         <Pill tone={p.stage === 'Completed' ? 'ok' : p.stage === 'Failed' || held ? 'bad' : p.stage === 'AwaitArrival' ? 'muted' : 'warn'}>{t(`rcsPlan.stage_${p.stage}` as MsgKey, { value: p.phase === 'Pick' ? 1 : 2 })}</Pill>
+        {p.overdue && <>{' '}<Pill tone="bad" data-overdue>{t('rcsPlan.overdue', { s: p.waitSeconds ?? 0 })}</Pill></>}
       </p>
       <ul className="small">
         {p.arrivedAt && <li>{t('rcsPlan.arrived', { at: formatDateTime(p.arrivedAt), by: p.arrivedBy ?? '' })}</li>}
@@ -33,12 +38,16 @@ function Phase({ plan, p, open, onPlan, reload }: { plan: LegPlan; p: LegPlanPha
         {p.completedAt && <li>{t('rcsPlan.completed', { at: formatDateTime(p.completedAt) })}</li>}
         {p.note && <li>{p.note}</li>}
       </ul>
-      {open && (action || held) && (
+      {open && (action || held || extra) && (
         <div className="btn-row">
           <label className="inline-filter">{t('rcsPlan.reason')} <input type="text" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
           {action === 'arrived' && manual('arrived', 'rcsPlan.manualArrived')}
           {action === 'left' && !held && manual('left', 'rcsPlan.manualLeft')}
           {action === 'retry' && manual('retry', 'rcsPlan.manualRetry')}
+          {p.stage === 'AwaitManualTrigger' && manual('trigger', 'rcsPlan.manualTrigger', 'primary')}
+          {p.stage === 'Paused' && manual('continue', 'rcsPlan.manualContinue', 'primary')}
+          {p.stage === 'Failed' && manual('reset', 'rcsPlan.manualReset', 'danger')}
+          {(p.stage === 'AwaitArrival' || p.stage === 'AwaitPermission' || p.stage === 'AwaitManualTrigger' || p.stage === 'Paused') && manual('cancel', 'rcsPlan.manualCancel', 'danger')}
           {held && p.continueId && <>
             <Button size="sm" variant="danger" disabled={busy || !reason.trim()} data-manual="resend" onClick={() => void run(() => api.rcsContinueDecision(p.continueId!, 'resend', reason.trim()))}>{t('rcsPlan.resend')}</Button>
             <Button size="sm" disabled={busy || !reason.trim()} data-manual="confirm" onClick={() => void run(() => api.rcsContinueDecision(p.continueId!, 'confirm', reason.trim()))}>{t('rcsPlan.confirmSent')}</Button>

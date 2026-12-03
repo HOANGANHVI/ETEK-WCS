@@ -31,7 +31,9 @@ public class PlcSignalMemory
         Value = value; ChangedAt = Stored(now); Handled = false; Note = null; return true;
     }
     /// <summary>CR-097: an Admin offers the value that stands there as a new one: it is processed again, with its own time (so its own request key).</summary>
-    public void Offer(DateTimeOffset now) { Handled = false; Note = null; OrderId = null; ChangedAt = Stored(now); }
+    public void Offer(DateTimeOffset now) { Handled = false; Note = OperatorOffer; OrderId = null; ChangedAt = Stored(now); }
+    /// <summary>CR-107: notes of the manual trigger mode: a request waiting for an operator, and one an operator released.</summary>
+    public const string ManualCreateNote = "MANUAL_CREATE", OperatorOffer = "OPERATOR_OFFER";
     /// <summary>CR-101: the value is looked at and will never create anything (a bouncing signal, or the station already has an order).</summary>
     public void Ignore(string note) { Handled = true; Note = note.Length > 500 ? note[..500] : note; }
     /// <summary>CR-101: an Admin refuses to create the order again. The order id is forgotten, so the value is not offered for confirmation any more.</summary>
