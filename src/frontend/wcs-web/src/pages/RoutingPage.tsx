@@ -110,7 +110,8 @@ function OrdersTab() {
 }
 
 /** Also used by task management (CR-051): one detail view of a transport order. */
-export function OrderDetailPanel({ id }: { id: string }) {
+/** CR-112: `className` lets the tasks page give it the bounded, scrolling detail frame (`task-detail`); the routing page keeps the default. */
+export function OrderDetailPanel({ id, className }: { id: string; className?: string }) {
   const t = useT()
   const { user } = useAuth()
   const isAdmin = hasRole(user, 'Admin')
@@ -128,7 +129,7 @@ export function OrderDetailPanel({ id }: { id: string }) {
   }
 
   return (
-    <Panel title={t('routing.detailTitle')}>
+    <Panel title={t('routing.detailTitle')} className={className}>
       <Async state={detail} empty={{ title: t('routing.none') }}>
         {({ order, events, commands }) => (
           <>
