@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-119 Application resource usage (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-119-app-resources 2026-12-03 (not merged yet)
+
+- The resource monitoring gains a "WCS application" tab: CPU / RAM / threads / uptime of the backend process, storage of the installed code and the database (every 5 minutes), the largest tables with their automatic clean-up, and database size thresholds (5 / 20 GB, configurable). API: additive fields only. No migration.
+
 ## CR-115 Phase 1 flows retired (2026-12-03) – IMPLEMENTED and MERGED to main 2026-12-03 (5000898, merge 49c84e6)
 
 - New switch `ProcessFlows:LegacyEnabled` (default false): the BP flows are not loaded, `/api/flows` is empty, a BP task is refused (`LEGACY_FLOWS_RETIRED`), station requests of the task engine are not taken, and the flows no longer take part in the Real-mode readiness, the RCS location list or the location warnings. The configuration shows the deployed Phase 2 processes with links to the process page. No migration; rollback = switch on.

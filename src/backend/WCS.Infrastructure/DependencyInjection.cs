@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddSingleton<WCS.Application.Monitoring.IContainerMetricsProvider>(_ => WCS.Infrastructure.Monitoring.MetricsProviderFactory.Container(diskPath));
         services.AddSingleton<WCS.Application.Monitoring.IHostMetricsProvider>(_ => WCS.Infrastructure.Monitoring.MetricsProviderFactory.Host(diskPath));
         services.AddSingleton<WCS.Infrastructure.Monitoring.ResourceMonitor>();
+        services.AddScoped<WCS.Application.Monitoring.IAppStorageProbe, WCS.Infrastructure.Monitoring.AppStorageProbe>();   // CR-119
         services.AddSingleton<WCS.Application.Monitoring.IResourceMonitor>(sp => sp.GetRequiredService<WCS.Infrastructure.Monitoring.ResourceMonitor>());
         services.AddHostedService(sp => sp.GetRequiredService<WCS.Infrastructure.Monitoring.ResourceMonitor>());
 

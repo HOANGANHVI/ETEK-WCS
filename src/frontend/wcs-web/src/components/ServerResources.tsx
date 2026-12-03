@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { MetricSource, MetricStatus, ResourceMetric, ResourceSnapshot } from '../api/types'
+import type { AppStorage, MetricSource, MetricStatus, ResourceMetric, ResourceSnapshot } from '../api/types'
 import { useResourceMonitor } from '../hooks/useResourceMonitor'
 import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime, formatNumber, formatTime } from '../i18n/format'
@@ -8,9 +8,9 @@ import { Panel, Pill } from './ui'
 
 const STATUS_TONE: Record<MetricStatus, 'ok' | 'warn' | 'bad' | 'muted'> = { Normal: 'ok', Warning: 'warn', Critical: 'bad', Unavailable: 'muted' }
 const STATUS_KEY: Record<MetricStatus, MsgKey> = { Normal: 'monitor.statusNormal', Warning: 'monitor.statusWarning', Critical: 'monitor.statusCritical', Unavailable: 'monitor.statusUnavailable' }
-const SOURCE_KEY: Record<MetricSource, MsgKey> = { Container: 'monitor.srcContainer', DockerVm: 'monitor.srcDockerVm', Host: 'monitor.srcHost' }
-const KEY_LABEL: Record<string, MsgKey> = { cpuPercent: 'monitor.kpiCpu', memoryPercent: 'monitor.kpiRam', diskPercent: 'monitor.kpiDisk', temperatureC: 'monitor.kpiTemp' }
-type Scope = 'container' | 'host'
+const SOURCE_KEY: Record<MetricSource, MsgKey> = { Container: 'monitor.srcContainer', DockerVm: 'monitor.srcDockerVm', Host: 'monitor.srcHost', App: 'monitor.srcApp' }
+const KEY_LABEL: Record<string, MsgKey> = { cpuPercent: 'monitor.kpiCpu', memoryPercent: 'monitor.kpiRam', diskPercent: 'monitor.kpiDisk', temperatureC: 'monitor.kpiTemp', databaseBytes: 'monitor.kpiDatabase' }
+type Scope = 'container' | 'host' | 'app'
 
 const W = 420, H = 120, ML = 34, MR = 8, MT = 8, MB = 18
 
@@ -83,6 +83,31 @@ function Dl({ rows }: { rows: [string, ReactNode][] }) {
   return <dl className="mon-sys">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 }
 
+/** CR-119: the largest tables of the WCS database and their automatic clean-up – what to look at when the database grows. */
+function TablesBox({ storage, bytes }: { storage: AppStorage | null | undefined; bytes: (n: number) => string }) {
+  const t = useT()
+  const tables = storage?.tables ?? []
+  return (
+    <div className="mon-sysbox mon-tables">
+      <h3 className="mini-title">{t('monitor.tablesTitle')}</h3>
+      {!storage?.measuredAt ? <p className="muted small">{t('monitor.tablesNotYet')}</p> : (
+        <>
+          <div className="table-wrap"><table className="grid compact" data-table="db-tables">
+            <thead><tr><th>{t('monitor.colTable')}</th><th className="num">{t('monitor.colSize')}</th><th className="num">{t('monitor.colRows')}</th><th>{t('monitor.colCleanup')}</th></tr></thead>
+            <tbody>{tables.map((x) => (
+              <tr key={x.name} data-db-table={x.name}>
+                <td className="mono">{x.name}</td><td className="num">{bytes(x.bytes)}</td><td className="num">{formatNumber(x.rows)}</td>
+                <td>{x.cleanup?.kind === 'Days' ? t('monitor.cleanupDays', { days: x.cleanup.days ?? 0 }) : x.cleanup?.kind === 'KeepLatest' ? t('monitor.cleanupKeep') : <span className="muted">{t('monitor.cleanupNone')}</span>}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+          <p className="muted small">{t('monitor.tablesMeasured', { time: formatDateTime(storage.measuredAt), min: storage.intervalMinutes })} · {t('monitor.dbThresholds', { warn: bytes(storage.databaseWarningBytes), crit: bytes(storage.databaseCriticalBytes) })}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
 /**
  * Server Resource Monitoring section of the Overview (Admin). Container metrics (the WCS container itself) and host metrics are separate tabs and carry their
  * own source; a Docker Desktop VM is labelled as a VM, never as the Windows host. All figures and statuses come from the server; this component only presents them.
@@ -96,10 +121,10 @@ export function ServerResources() {
   // Until the user picks a tab: the container tab, unless WCS is not in a container (then there is nothing to show there and the host tab is the useful one).
   const scope: Scope = choice ?? (s?.container.cpuPercent?.reason === 'NOT_IN_CONTAINER' ? 'host' : 'container')
   const hostIsVm = env?.hostScope === 'DockerVm'
-  const group = s ? (scope === 'container' ? s.container : s.host) : null
+  const group = s ? (scope === 'container' ? s.container : scope === 'app' ? (s.app ?? null) : s.host) : null
   const live = connection === 'live'
   const showValues = (live || connection === 'disabled') && !!group
-  const source: MetricSource = scope === 'container' ? 'Container' : (env?.hostScope ?? 'Host')
+  const source: MetricSource = scope === 'container' ? 'Container' : scope === 'app' ? 'App' : (env?.hostScope ?? 'Host')
   const m = (k: string): ResourceMetric | undefined => (showValues ? group?.[k] : undefined)
 
   const connLabel = connection === 'live' ? t('monitor.connLive') : connection === 'loading' ? t('monitor.connLoading') : connection === 'disabled' ? t('monitor.connDisabled') : t('monitor.connLost')
@@ -114,13 +139,17 @@ export function ServerResources() {
   const ramUsed = m('memoryUsedBytes')?.value, ramTotal = m('memoryTotalBytes')?.value, ramFree = m('memoryAvailableBytes')?.value
   const diskUsed = m('diskUsedBytes')?.value, diskTotal = m('diskTotalBytes')?.value, diskFree = m('diskFreeBytes')?.value
 
-  const alerts = showValues && group ? alertsOf(group, ['cpuPercent', 'memoryPercent', 'diskPercent']) : []
+  const alerts = showValues && group ? alertsOf(group, scope === 'app' ? ['cpuPercent', 'memoryPercent', 'databaseBytes'] : ['cpuPercent', 'memoryPercent', 'diskPercent']) : []
+  // CR-119: the application – its process and its storage
+  const threads = m('threadCount')?.value, appBytes = m('appBytes')?.value, dbBytes = m('databaseBytes')?.value
+  const db = m('databaseBytes')
+  const bigUncleaned = (s?.storage?.tables ?? []).filter((x) => !x.cleanup).slice(0, 3).map((x) => x.name).join(', ')
   const alertText = (status: 'Warning' | 'Critical') => alerts.filter((a) => a.status === status).map((a) => t(KEY_LABEL[a.key])).join(', ')
 
   const points = s?.history ?? []
   const labels = points.map((p) => formatTime(p.t))
   const windowMin = s ? Math.max(1, Math.round(points.length * s.intervalSeconds / 60)) : 0
-  const scopeLabel = scope === 'container' ? t('monitor.scopeContainer') : hostIsVm ? t('monitor.scopeVm') : t('monitor.scopeHost')
+  const scopeLabel = scope === 'container' ? t('monitor.scopeContainer') : scope === 'app' ? t('monitor.scopeApp') : hostIsVm ? t('monitor.scopeVm') : t('monitor.scopeHost')
   const chart = (key: HistoryKey, title: MsgKey) => {
     const values = seriesOf(points, scope, key)
     const has = values.some((v) => v !== null)
@@ -149,7 +178,7 @@ export function ServerResources() {
     [t('monitor.sysInterval'), s ? t('monitor.sysIntervalValue', { s: s.intervalSeconds }) : '—'],
   ] : []
 
-  const tabs: { key: Scope; label: string }[] = [{ key: 'container', label: t('monitor.scopeContainer') }, { key: 'host', label: hostIsVm ? t('monitor.scopeVm') : t('monitor.scopeHost') }]
+  const tabs: { key: Scope; label: string }[] = [{ key: 'container', label: t('monitor.scopeContainer') }, { key: 'host', label: hostIsVm ? t('monitor.scopeVm') : t('monitor.scopeHost') }, { key: 'app', label: t('monitor.scopeApp') }]
 
   return (
     <Panel title={t('monitor.title')} subtitle={t('monitor.subtitle')} className="dc-12 mon-panel" actions={(
@@ -169,7 +198,28 @@ export function ServerResources() {
         {alertText('Warning') && <div className="notice notice-warn" role="status">{t('monitor.alertWarn', { items: alertText('Warning') })}</div>}
         {scope === 'host' && s && hostIsVm && <div className="notice notice-warn">{t('monitor.noticeVm')}</div>}
         {scope === 'host' && s && !hostIsVm && env?.hostAgentRequired && <div className="notice notice-warn">{t('monitor.noticeAgent')}</div>}
+        {scope === 'app' && (db?.status === 'Warning' || db?.status === 'Critical') && bigUncleaned && <div className="notice notice-warn" role="status">{t('monitor.dbCleanupHint', { tables: bigUncleaned })}</div>}
 
+        {scope === 'app' ? (
+          <>
+            <div className="mon-cards">
+              <Card label={t('monitor.kpiAppCpu')} source={source} metric={m('cpuPercent')} conn={connection} progress={cpu?.value}
+                value={cpu?.value != null ? pct(cpu.value) : null} hint={t('monitor.appCpuHint')} />
+              <Card label={t('monitor.kpiAppRam')} source={source} metric={m('memoryUsedBytes')} conn={connection} progress={ram?.value}
+                value={ramUsed != null ? bytes(ramUsed) : null}
+                hint={ram?.value != null ? t('monitor.appRamHint', { pct: pct(ram.value), threads: formatNumber(threads ?? 0) }) : t('monitor.appRamThreads', { threads: formatNumber(threads ?? 0) })} />
+              <Card label={t('monitor.kpiStorage')} source={source} metric={m('storageBytes')} conn={connection}
+                value={m('storageBytes')?.value != null ? bytes(m('storageBytes')!.value!) : null}
+                hint={appBytes != null && dbBytes != null ? t('monitor.storageHint', { app: bytes(appBytes), db: bytes(dbBytes) }) : undefined} />
+              <Card label={t('monitor.kpiAppUptime')} source={source} metric={m('uptimeSeconds')} conn={connection} value={up?.value != null ? uptime(up.value) : null} />
+            </div>
+            <p className="muted small mon-app-note">{t('monitor.appNote')}</p>
+            <div className="mon-lower mon-lower-app">
+              <div className="mon-charts">{chart('cpu', 'monitor.chartAppCpu')}{chart('memory', 'monitor.chartAppRam')}</div>
+              <TablesBox storage={s?.storage} bytes={bytes} />
+            </div>
+          </>
+        ) : (<>
         <div className="mon-cards">
           <Card label={t('monitor.kpiCpu')} source={source} metric={m('cpuPercent')} conn={connection} progress={cpu?.value}
             value={cpu?.value != null ? pct(cpu.value) : null} hint={cores != null ? t(scope === 'container' ? 'monitor.cpuCoresContainer' : 'monitor.cpuCoresHost', { cores: formatNumber(Math.round(cores * 10) / 10) }) : undefined} />
@@ -189,6 +239,7 @@ export function ServerResources() {
           <div className="mon-charts">{chart('cpu', 'monitor.chartCpu')}{chart('memory', 'monitor.chartRam')}</div>
           <div className="mon-sysbox"><h3 className="mini-title">{t('monitor.sysTitle')}</h3><Dl rows={sysRows} /></div>
         </div>
+        </>)}
       </div>
     </Panel>
   )

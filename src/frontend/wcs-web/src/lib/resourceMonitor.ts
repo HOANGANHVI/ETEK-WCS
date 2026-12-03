@@ -37,8 +37,9 @@ export function splitUptime(seconds: number): { days: number; hours: number; min
 
 export type HistoryKey = 'cpu' | 'memory'
 /** The values of one series for the chosen scope; a point without a measurement stays null (a gap in the chart, never a zero). */
-export function seriesOf(points: ResourceHistoryPoint[], scope: 'container' | 'host', key: HistoryKey): (number | null)[] {
-  return points.map((p) => (scope === 'container' ? (key === 'cpu' ? p.containerCpu : p.containerMemory) : (key === 'cpu' ? p.hostCpu : p.hostMemory)))
+export function seriesOf(points: ResourceHistoryPoint[], scope: 'container' | 'host' | 'app', key: HistoryKey): (number | null)[] {
+  return points.map((p) => (scope === 'app' ? ((key === 'cpu' ? p.appCpu : p.appMemory) ?? null)
+    : scope === 'container' ? (key === 'cpu' ? p.containerCpu : p.containerMemory) : (key === 'cpu' ? p.hostCpu : p.hostMemory)))
 }
 
 /** Metrics of a group whose server-side status is Warning / Critical, worst first. */
