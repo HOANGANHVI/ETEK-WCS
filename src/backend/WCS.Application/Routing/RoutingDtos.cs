@@ -17,7 +17,8 @@ public sealed record OrderDto(Guid Id, string RequestKey, string ProcessCode, in
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? FinishedAt,
     long? QueueSequence = null, string? QueueScope = null, string? QueueStatus = null, string? RequestedBy = null, string? ExecutionMode = null, bool RacksHeld = false,
     string? ExchangeGroup = null, Guid? ExchangeId = null, string? CurrentProcessCode = null,
-    DateTimeOffset? ArchivedAt = null, string? ArchivedBy = null, string? ArchiveReason = null, bool CanArchive = false);   // CR-114 (additive): history
+    DateTimeOffset? ArchivedAt = null, string? ArchivedBy = null, string? ArchiveReason = null, bool CanArchive = false,   // CR-114 (additive): history
+    string? RecreatableAt = null);   // CR-123 (additive): the station whose request can create this order again (order detail only)
 
 public sealed record RoutingEventDto(Guid Id, Guid? LegId, Guid? TransactionId, string Kind, string? Detail, string Source, DateTimeOffset OccurredAt);
 

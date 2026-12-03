@@ -91,6 +91,8 @@ export interface Order {
   archivedBy?: string | null
   archiveReason?: string | null
   canArchive?: boolean
+  /** CR-123: the station whose PLC request can create this failed / cancelled order again (order detail only); null = not possible */
+  recreatableAt?: string | null
 }
 
 export interface RoutingEvent { id: string; legId: string | null; transactionId: string | null; kind: string; detail: string | null; source: string; occurredAt: string }

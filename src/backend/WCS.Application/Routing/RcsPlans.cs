@@ -174,6 +174,38 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         return new PendingPlcRequest(row.Station, row.Value, order.Id, order.RequestKey, order.ProcessCode, order.State.ToString(), order.StateReason, order.UpdatedAt);
     }
 
+    /// <summary>CR-123: the station whose PLC_MissionRequest still stands for this failed or cancelled order (the CR-101 condition); NULL = the order cannot be created again. Inside the caller's unit of work.</summary>
+    public async Task<string?> RecreatableAtAsync(Guid orderId, CancellationToken t)
+    {
+        foreach (var row in await repo.ListSignalsAsync(t))
+            if (row.OrderId == orderId && await PendingOfAsync(row, t) is { OrderId: var id } && id == orderId) return row.Station;
+        return null;
+    }
+
+    /// <summary>
+    /// CR-123 (project owner 2026-12-03): "Create the order again" from the order detail, for an Operator or an Admin. Only while the station still holds the same value (CR-101); never for an order that
+    /// waits for a person (reconciliation) and never by itself. The old order keeps its history; the next pass of the real cycle takes the value as a new request (as CR-101 "create again").
+    /// </summary>
+    public async Task<string> RecreateOrderAsync(ActorInfo actor, Guid orderId, CancellationToken ct = default)
+    {
+        if (actor.Role is not (UserRole.Admin or UserRole.Operator)) throw AppException.Forbidden("FORBIDDEN", "Only an Operator or an Admin creates an order again.");
+        var (station, key) = await uow.ExecuteAsync(async t =>
+        {
+            var order = await routing.GetOrderAsync(orderId, t) ?? throw AppException.NotFound("ORDER_NOT_FOUND", "Transport Task not found.");
+            foreach (var row in await repo.ListSignalsAsync(t))
+                if (row.OrderId == orderId && await PendingOfAsync(row, t) is { } pending && pending.OrderId == orderId
+                    && await repo.GetSignalAsync(row.Station, PlcSignalNames.MissionRequest, t) is { } tracked)   // the row the unit of work saves
+                {
+                    tracked.Offer(clock.UtcNow);
+                    routing.Add(new RoutingEvent(orderId, null, null, "ORDER_RECREATE_REQUESTED", $"PLC_MissionRequest = {row.Value} of {row.Station} taken again by {actor.Username}", actor.Username, clock.UtcNow));
+                    return (row.Station, order.RequestKey);
+                }
+            throw AppException.Rejected("ORDER_NOT_RECREATABLE", $"The order {order.RequestKey} cannot be created again: it is not failed or cancelled, or its station no longer holds the same request.");
+        }, ct);
+        await audit.WriteAsync(new AuditRecord("ROUTING_ORDER_RECREATE", actor.Username, actor.Role.ToString(), "TransportOrder", orderId.ToString(), AuditResult.Success, $"{key}: PLC_MissionRequest of {station} taken again", IpAddress: actor.IpAddress), ct);
+        return station;
+    }
+
     /// <summary>CR-101: the Admin does not want the failed or cancelled order again.</summary>
     public async Task DismissRequestAsync(ActorInfo actor, string station, CancellationToken ct = default)
     {

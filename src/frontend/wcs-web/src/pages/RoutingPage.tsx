@@ -116,6 +116,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
   const t = useT()
   const { user } = useAuth()
   const isAdmin = hasRole(user, 'Admin')
+  const canOperate = hasRole(user, 'Admin', 'Operator')
   const detail = useApi(useCallback(() => api.routingOrder(id), [id]), [...EVENTS])
   const rcsWork = useApi(useCallback(() => api.rcsWork(false, id), [id]), [...EVENTS, 'RcsMessageRecorded'])
   const [dialog, setDialog] = useState<{ kind: 'pick' | 'drop'; leg: Leg } | null>(null)
@@ -123,10 +124,12 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
   const [busy, setBusy] = useState(false)
   const [releaseReason, setReleaseReason] = useState<string | null>(null)   // CR-042: null = dialog closed
   const [cancelReason, setCancelReason] = useState<string | null>(null)   // CR-047: null = dialog closed
+  const [recreateAt, setRecreateAt] = useState<string | null>(null)   // CR-123: the station of the open dialog
+  const [recreated, setRecreated] = useState<string | null>(null)
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true); setError(null)
-    try { await fn(); setDialog(null); setReleaseReason(null); setCancelReason(null); detail.reload() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+    try { await fn(); setDialog(null); setReleaseReason(null); setCancelReason(null); setRecreateAt(null); detail.reload() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
   }
 
   return (
@@ -143,6 +146,12 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
                 {order.executionMode !== 'Real' && orderInMotion(order.legs) && <span className="muted small">{t('linked.cancelOrderInMotion')}</span>}
               </div>
             )}
+            {canOperate && order.recreatableAt && (order.state === 'Failed' || order.state === 'Cancelled') && (
+              <div className="btn-row">
+                <Button size="sm" variant="primary" onClick={() => { setError(null); setRecreateAt(order.recreatableAt ?? null) }}>{t('linked.btnRecreateOrder')}</Button>
+              </div>
+            )}
+            {recreated && <div className="notice notice-ok" role="status">{t('linked.recreateOrderDone', { station: recreated })}</div>}
             {order.racksHeld && (
               <div className="notice notice-warn" role="alert">
                 {t('linked.racksHeldNotice')}{' '}
@@ -257,6 +266,14 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
           <p>{t('linked.cancelOrderBody')}</p>
           {error && <div className="notice notice-error" role="alert">{error}</div>}
           <label>{t('linked.releaseRacksReason')}<input type="text" value={cancelReason} maxLength={500} onChange={(e) => setCancelReason(e.target.value)} /></label>
+        </Modal>
+      )}
+      {recreateAt !== null && (
+        <Modal title={t('linked.recreateOrderTitle')} onClose={() => setRecreateAt(null)}
+          footer={<><Button onClick={() => setRecreateAt(null)}>{t('routing.closeDialog')}</Button>
+            <Button variant="primary" disabled={busy} onClick={() => run(async () => { const r = await api.routingRecreate(id); setRecreated(r.station) })}>{t('routing.confirm')}</Button></>}>
+          <p>{t('linked.recreateOrderBody', { station: recreateAt })}</p>
+          {error && <div className="notice notice-error" role="alert">{error}</div>}
         </Modal>
       )}
       {releaseReason !== null && (

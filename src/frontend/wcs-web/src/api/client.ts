@@ -312,6 +312,8 @@ const realApi = {
   routingStartable: () => request<StartableProcess[]>('/api/routing/startable-processes'),
   routingStart: (b: { requestKey: string; locationCode: string; requestType: string; rackKind?: string; processCode: string }) =>
     request<{ order: Order; created: boolean }>('/api/routing/orders', { method: 'POST', body: JSON.stringify(b) }),
+  /** CR-123: an Operator or an Admin creates a failed / cancelled order again from the request its station still holds */
+  routingRecreate: (id: string) => request<{ station: string }>(`/api/routing/orders/${id}/recreate`, { method: 'POST', body: '{}' }),
   routingCancel: (id: string, reason?: string) => request<Order>(`/api/routing/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingReleaseRacks: (id: string, reason: string) => request<Order>(`/api/routing/orders/${id}/release-racks`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingPick: (legId: string) => request<unknown>(`/api/routing/legs/${legId}/pick`, { method: 'POST' }),

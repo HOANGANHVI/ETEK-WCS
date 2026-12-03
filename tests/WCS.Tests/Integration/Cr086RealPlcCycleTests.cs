@@ -274,6 +274,38 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task CR123_an_Operator_creates_a_cancelled_order_again_from_its_detail_while_the_station_holds_the_request()
+    {
+        await using var s = await SiteAsync();
+        var op = new ActorInfo(Guid.NewGuid(), "op1", UserRole.Operator);
+        await Switch(s, "E2", false); await Switch(s, "P1", false);                                   // no destination: the order waits, nothing is on the way
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        var first = (await s.Order())!;
+        Task<string?> At(Guid id) => s.With(sp => s.H.Services.GetRequiredService<IUnitOfWork>().ExecuteAsync(t => sp.GetRequiredService<RcsPlanService>().RecreatableAtAsync(id, t)));
+        Task<string> Recreate(Guid id) => s.With(sp => sp.GetRequiredService<RcsPlanService>().RecreateOrderAsync(op, id));
+        Assert.Null(await At(first.Id));                                                               // running: not offered
+        Assert.Equal("ORDER_NOT_RECREATABLE", (await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => Recreate(first.Id))).Code);
+        await s.With(async sp => { await sp.GetRequiredService<IRouteEngine>().CancelAsync(first.Id, "test", "root"); return 0; });
+        s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(1, await Orders(s));                                                              // never by itself
+        Assert.Equal("E1", await At(first.Id));
+        Assert.Equal("E1", await Recreate(first.Id));
+        await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(2, await Orders(s));
+        Assert.Equal(OrderState.Cancelled, (await s.Kit.OrderAsync(first.Id)).State);                // the old order keeps its state and history
+        Assert.True(await HasEvent(s, "ORDER_RECREATE_REQUESTED"));
+        Assert.Equal(1, await s.H.Db(db => db.AuditLog.CountAsync(a => a.Action == "ROUTING_ORDER_RECREATE" && a.Actor == "op1")));
+        Assert.Null(await At(first.Id));                                                               // taken: not offered twice
+
+        // an order that waits for a person (reconciliation) is never created again
+        var second = (await s.Order())!;
+        await s.With(async sp => { await sp.GetRequiredService<IRouteEngine>().AbortPlannedAsync(second.Id, false, "test", "root"); return 0; });
+        Assert.Equal(OrderState.ReconciliationRequired, (await s.Kit.OrderAsync(second.Id)).State);
+        Assert.Null(await At(second.Id));
+        Assert.Equal("ORDER_NOT_RECREATABLE", (await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => Recreate(second.Id))).Code);
+    }
+
+    [Fact]
     public async Task Only_the_newest_value_of_a_register_is_written_and_an_old_feedback_of_an_ended_order_is_not()
     {
         await using var s = await SiteAsync();
