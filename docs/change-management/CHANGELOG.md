@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-117 Demo without the BP flows (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-117-demo-without-bp 2026-12-03 (not merged yet)
+
+- The demo build (VITE_DEMO_MODE) no longer defines, seeds or runs the BP flows; its scenario buttons are removed. The demo is for viewing the pages and the sample data. Demo files only.
+
 ## CR-115 Phase 1 flows retired (2026-12-03) – IMPLEMENTED and MERGED to main 2026-12-03 (5000898, merge 49c84e6)
 
 - New switch `ProcessFlows:LegacyEnabled` (default false): the BP flows are not loaded, `/api/flows` is empty, a BP task is refused (`LEGACY_FLOWS_RETIRED`), station requests of the task engine are not taken, and the flows no longer take part in the Real-mode readiness, the RCS location list or the location warnings. The configuration shows the deployed Phase 2 processes with links to the process page. No migration; rollback = switch on.

@@ -21,14 +21,9 @@ interface FlowRule {
   noBind: string[]
 }
 
-// Same flow configuration as the backend appsettings.json (order = order shown in process-flows.md, NOT a confirmed priority).
-export const DEMO_FLOWS: Record<string, FlowRule> = {
-  BP01: { kind: 'Full', stations: ['A1', 'A2'], srcMode: 'Request', srcGroups: [], dstMode: 'Search', dstGroups: [['B1', 'B2'], ['F1', 'F2'], ['F5']], noBind: ['B1', 'B2'] },
-  BP02: { kind: 'Empty', stations: ['A1', 'A2'], srcMode: 'Search', srcGroups: [['B1', 'B2'], ['F3', 'F4']], dstMode: 'Request', dstGroups: [], noBind: [] },
-  BP03: { kind: 'Empty', stations: ['B1', 'B2'], srcMode: 'Request', srcGroups: [], dstMode: 'Search', dstGroups: [['A1', 'A2'], ['F3', 'F4']], noBind: ['A1', 'A2'] },
-  BP05: { kind: 'Full', stations: ['F5'], srcMode: 'Search', srcGroups: [['F1', 'F2']], dstMode: 'Request', dstGroups: [], noBind: [] },
-  BP06: { kind: 'Empty', stations: ['F5'], srcMode: 'Request', srcGroups: [], dstMode: 'Search', dstGroups: [['A1', 'A2'], ['F3', 'F4']], noBind: ['A1', 'A2'] },
-}
+// CR-117 (2026-12-03): the Phase 1 flows BP-01..BP-06 are removed, as from the product (CR-116). The demo shows the pages, stock, AGVs and locations
+// only: no flow is defined, so no task is created or run.
+export const DEMO_FLOWS: Record<string, FlowRule> = {}
 
 const OCCUPYING: TaskState[] = ['Dispatching', 'Accepted', 'Executing', 'WaitingForPlc', 'WaitingForDestination', 'Continuing', 'CancelPending']
 const TERMINAL: TaskState[] = ['Completed', 'Failed', 'Cancelled']
@@ -133,11 +128,6 @@ export class DemoEngine {
     this.addStock('B1', 'Empty', 1)
     this.addStock('F1', 'Full', 2); this.addStock('F2', 'Full', 1)
     this.addStock('F3', 'Empty', 2); this.addStock('F5', 'Empty', 1)
-    const done = this.startTask('BP05', 'F5')
-    for (let i = 0; i < 6 && done && !TERMINAL.includes(done.pub.state); i++) this.step(done.pub.id)
-    this.startTask('BP01', 'A1')               // AGV1 working (Accepted)
-    this.startTask('BP02', 'A2')               // AGV2 working (Accepted)
-    this.startTask('BP05', 'F5')               // queued behind AGV1 (PER_AGV)
     this.changed()
   }
 
@@ -213,7 +203,7 @@ export class DemoEngine {
   /** Creates a task like a station request would. Returns the task or throws a DemoError for rejected requests. */
   createTask(flow: string, stationCode: string): TransportTask {
     const t = this.startTask(flow, stationCode)
-    if (!t) throw new DemoError(422, 'FLOW_NOT_SUPPORTED', 'Quy trình không được hỗ trợ trong chế độ mô phỏng.')
+    if (!t) throw new DemoError(422, 'LEGACY_FLOWS_RETIRED', 'Luồng BP Phase 1 đã được gỡ.')
     this.changed(t)
     return t.pub
   }
@@ -233,7 +223,7 @@ export class DemoEngine {
     const t = this.require(id)
     this.ensureUserEditable(t, expectedState, isAdmin)
     const rule = DEMO_FLOWS[flow.toUpperCase()]
-    if (!rule) throw new DemoError(422, 'FLOW_NOT_SUPPORTED', 'Quy trình này không được hỗ trợ.')
+    if (!rule) throw new DemoError(422, 'LEGACY_FLOWS_RETIRED', 'Luồng BP Phase 1 đã được gỡ.')
     const station = this.locations.find((l) => l.code === stationCode)
     if (!station) throw new DemoError(404, 'STATION_NOT_FOUND', `Không tìm thấy trạm '${stationCode}'.`)
     if (!rule.stations.includes(station.code)) throw new DemoError(422, 'STATION_NOT_ALLOWED', `Trạm ${station.code} không được phép yêu cầu quy trình ${flow}.`)
@@ -398,42 +388,6 @@ export class DemoEngine {
     }
     this.schedule(); this.changed()
     return n
-  }
-
-  private removeRack(r: DRack, note: string) {
-    this.tx('ManualAdjustment', r.id, r.locId, null, null, r.status, null, 'Operator', 'NotRequested', note)
-    this.racks = this.racks.filter((x) => x !== r)
-  }
-
-  /** Prepares the stock a flow needs and starts it - used by the scenario buttons. */
-  runScenario(flow: string, station: string, opts?: { blockDestinations?: boolean }): TransportTask {
-    const rule = DEMO_FLOWS[flow]
-    if (opts?.blockDestinations) {
-      for (const code of rule.dstGroups.flat()) {
-        const l = this.loc(code)
-        const free = l.cap - this.racks.filter((r) => r.locId === l.id).length - this.reservations.filter((r) => r.active && r.kind === 'dest' && r.locId === l.id).length
-        if (free > 0) this.addStock(code, rule.kind, Math.min(free, l.allowed === 'Any' || l.allowed === rule.kind ? free : 0))
-      }
-    }
-    const st = this.loc(station)
-    const countAt = (l: DLocation) => this.racks.filter((r) => r.locId === l.id).length
-    const free = (r: DRack) => !this.reservations.some((v) => v.active && v.rackId === r.id)
-    // The operator physically prepares the station: make room, then place the rack the flow needs.
-    const makeRoom = (l: DLocation, keep?: Kind) => {
-      for (const r of this.racks.filter((x) => x.locId === l.id && free(x) && x.status !== keep)) {
-        if (countAt(l) < l.cap) break
-        this.removeRack(r, 'Operator cleared the position (demo)')
-      }
-    }
-    if (rule.srcMode === 'Request') {
-      const has = this.racks.some((r) => r.locId === st.id && r.status === rule.kind && free(r))
-      if (!has) { makeRoom(st); if (countAt(st) < st.cap) this.addStock(station, rule.kind, 1) }
-    } else {
-      const any = rule.srcGroups.flat().some((c) => this.racks.some((r) => r.locId === this.loc(c).id && r.status === rule.kind && free(r)))
-      if (!any) this.addStock(rule.srcGroups[0][0], rule.kind, 1)
-    }
-    if (rule.dstMode === 'Request') makeRoom(st)
-    return this.createTask(flow, station)
   }
 
   // ------------------------------------------------------------------ core simulation (mirrors the orchestrator)
