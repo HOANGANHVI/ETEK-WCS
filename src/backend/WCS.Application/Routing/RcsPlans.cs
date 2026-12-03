@@ -138,20 +138,6 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         return number;
     }
 
-    /// <summary>
-    /// CR-122 (project owner 2026-12-03): the number of an AMR ONLY when it is already in a table of AMR numbers (the process's own or common table first, then any other); NULL = none, nothing is
-    /// numbered or saved here ("mặc định để trống").
-    /// </summary>
-    public async Task<int?> KnownAmrNumberAsync(string processCode, string robotCode, CancellationToken ct = default)
-    {
-        var robot = (robotCode ?? "").Trim();
-        if (robot.Length == 0) return null;
-        static int Of(Dictionary<string, int>? numbers, string code) => numbers?.FirstOrDefault(x => string.Equals(x.Key, code, StringComparison.OrdinalIgnoreCase)) is { Value: > 0 } n ? n.Value : 0;
-        if (await repo.GetAsync(processCode, ct) is { } own && (Read(own).UseCommon ? await repo.GetAsync(RcsPlanDefinition.CommonCode, ct) : own) is { } table && Of(Read(table).AmrNumbers, robot) is > 0 and var here)
-            return here;
-        return (await repo.ListAsync(ct)).Select(row => Of(Read(row).AmrNumbers, robot)).FirstOrDefault(n => n > 0) is > 0 and var any ? any : null;
-    }
-
     /// <summary>CR-108: the last PLC_MissionRequest WCS read at the PLC station of a location; NULL = no PLC station or never read.</summary>
     public async Task<int?> RequestValueAtAsync(string locationCode, CancellationToken ct = default) =>
         await routing.FindPortByLocationAsync(locationCode, ct) is { } port ? (await repo.GetSignalAsync(port.Id, PlcSignalNames.MissionRequest, ct))?.Value : null;

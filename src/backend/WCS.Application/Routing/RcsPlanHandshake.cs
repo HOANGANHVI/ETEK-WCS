@@ -184,18 +184,15 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
     /// <summary>
     /// CR-122 (project owner, "as the sample code", WCS-Test HandshakeCoordinator: HandleAgvArrivingAtDoorAsync / ActivateDualPhaseDropAsync): when the AMR reaches the door of ANY PLC station - the
     /// station that made the request or not (a station that only asked to receive a rack, the other stop of a leg) - WCS writes Mission_Feedback = the number of the AMR together with AGV_RequestTranfer
-    /// 1 / 4. Project owner 2026-12-03: the AMR is the one the process's RCS plan declares (fixed AGV) when it declares one, otherwise the AMR the RCS reported; its number is taken from the table of
-    /// AMR numbers. An AMR without a number in the table: left empty - nothing is written and no number is given (an event says so).
+    /// 1 / 4. Project owner 2026-12-03: the number sent to the PLC is 1, 2, 3 in the order WCS receives the AMRs from the RCS - the CR-098 numbering, the same as the requesting station gets - for
+    /// the AMR the RCS reported. (The AGV code sent to the RCS when the task is created is a different matter: the plan's fixed AGV, or none so the RCS chooses - CR-092, unchanged.)
+    /// No AMR reported yet: nothing is written (the sample writes only for a known AMR). Staged in the caller's unit of work.
     /// </summary>
     private async Task ArrivalFeedbackAsync(Running r, string station, LegPhase phase, string by, CancellationToken t)
     {
-        var robot = !string.IsNullOrWhiteSpace(r.Plan.AgvCode) ? r.Plan.AgvCode.Trim() : r.Leg.RobotCode;
+        var robot = r.Leg.RobotCode;
         if (string.IsNullOrWhiteSpace(robot)) return;
-        if (await plans.KnownAmrNumberAsync(r.Order.ProcessCode, robot, t) is not { } number)
-        {
-            Event(r, "RCS_PLAN_FEEDBACK", $"{station} {phase}: AMR {robot} has no number in the AMR number table; Mission_Feedback is not written", by);
-            return;
-        }
+        var number = await plans.AmrNumberAsync(r.Order.ProcessCode, robot, t);
         Output(r, station, number, phase, PlcSignalNames.Feedback);
         Event(r, "RCS_PLAN_FEEDBACK", $"{station} {phase}: Mission_Feedback = {number} (AMR {robot})", by);
     }

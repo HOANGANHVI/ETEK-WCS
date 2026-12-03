@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Tham khảo theo code mẫu, nếu nó chính xác thì áp dụng với toàn bộ các trạm như nhau đi"; "Duyệt CR-122 merge, push git"; số AMR: "mặc định để trống, nếu có AGV chỉ định theo Quy trình RCS theo PLC thì lấy theo AGV được khai báo"). **Đã triển khai, đã merge vào main (`d30caea`, 2026-12-03)** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Tham khảo theo code mẫu, nếu nó chính xác thì áp dụng với toàn bộ các trạm như nhau đi"; "Duyệt CR-122 merge, push git"; số AMR (làm rõ cùng ngày): "Mã AGV gửi lên trên RCS khi tạo lệnh … lấy theo khai báo quy trình RCS theo PLC (nếu có), trường hợp không có thì để trống cho RCS tự chọn"; "mã AGV gửi cho PLC khi handshake thì theo thứ tự 1,2,3 (đánh số số lượng AGV nhận đc từ RCS gán thứ tự)"). **Đã triển khai, đã merge vào main (`d30caea`, 2026-12-03); số AMR cho PLC sửa theo làm rõ của chủ dự án cùng ngày** |
 | **Nguồn tham khảo** | Ứng dụng test `WCS-Test-main` (chủ dự án cung cấp), `AgvInterface.Core/Services/HandshakeCoordinator.cs`: `HandleAgvArrivingAtDoorAsync`, `ActivateDualPhaseDropAsync` |
 
 ## Vấn đề
@@ -14,7 +14,8 @@
 ## Thay đổi
 
 - `RcsPlanHandshake.ArriveCoreAsync` (cả nhánh AMR tới khi bước đang tạm dừng): với mọi trạm có PLC, WCS ghi `Mission_Feedback` = số AMR cùng lúc với `AGV_RequestTranfer` = 1 / 4. Áp dụng như nhau cho mọi trạm máy / QC có PLC.
-- AMR dùng để tra số: AGV chỉ định trong kế hoạch RCS của quy trình nếu có; nếu không, AMR mà RCS báo. Số lấy từ bảng số AMR (`RcsPlanService.KnownAmrNumberAsync`, không tự cấp số). AMR chưa có số: để trống – không ghi, sự kiện `RCS_PLAN_FEEDBACK` ghi rõ.
+- Số gửi cho PLC: 1, 2, 3 theo thứ tự WCS nhận AMR từ RCS (đánh số CR-098, `RcsPlanService.AmrNumberAsync`), cho AMR mà RCS báo – giống trạm phát sinh lệnh. Chưa biết AMR: không ghi. Sự kiện `RCS_PLAN_FEEDBACK`.
+- Mã AGV gửi lên RCS khi tạo lệnh không đổi: AGV chỉ định của kế hoạch RCS nếu có, nếu không để trống cho RCS tự chọn (CR-092).
 - Không đổi: `Mission_Feedback` sớm ở trạm phát sinh lệnh (CR-098), các bước `PLC_ReaddyTranfer` / continueTask / `AGV_TranferCompleted` / `PLC_MissionCompleted`, kết thúc 0/0, lỗi 0/10 (CR-107). Không migration, không đổi API.
 - Frontend: 2 mẫu câu tiếng Việt cho sự kiện mới (CR-120).
 
@@ -26,5 +27,4 @@
 ## Rủi ro / rollback
 
 - Trạm QC chỉ được handshake khi vị trí được cấu hình có PLC (`RequiresPlcPermission`); cấu hình vị trí không đổi trong CR này.
-- Trạm phát sinh lệnh vẫn được đánh số AMR tự động theo CR-098; quy tắc "để trống" mới chỉ áp dụng cho lần ghi khi AMR tới trạm.
 - Rollback: revert commit.
