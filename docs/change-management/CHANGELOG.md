@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-123 "Create the order again" button (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-123-recreate-order 2026-12-03 (not merged yet)
+## CR-123 "Create the order again" button (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (a27e00c)
 
 - Order detail: an Operator or an Admin creates a failed / cancelled PLC order again while its station still holds the same request (CR-101 condition); not in reconciliation; confirmed and audited (ROUTING_ORDER_RECREATE). New API POST /api/routing/orders/{id}/recreate; additive field recreatableAt. No migration.
 - CR-124 fix: the Cancel order button stays enabled for a Real order in motion.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Giả sử tín hiệu PLC cổng A1 yêu cầu lấy rack nó sẽ gửi 1. Tuy nhiên chưa hoàn thành hết chu trình mà lệnh bị hủy thì hệ thống có khả năng tạo lại lệnh"; chọn "Nút tạo lại ở chi tiết lệnh", "Chờ người xác nhận"; "CR-123 (nút \"Tạo lại lệnh\") --> duyệt"). **Đã triển khai trên nhánh `feature/cr-123-recreate-order`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Giả sử tín hiệu PLC cổng A1 yêu cầu lấy rack nó sẽ gửi 1. Tuy nhiên chưa hoàn thành hết chu trình mà lệnh bị hủy thì hệ thống có khả năng tạo lại lệnh"; chọn "Nút tạo lại ở chi tiết lệnh", "Chờ người xác nhận"; "CR-123 (nút \"Tạo lại lệnh\") --> duyệt"). **Đã triển khai, merge vào main (a27e00c)** |
 
 ## Thay đổi
 
