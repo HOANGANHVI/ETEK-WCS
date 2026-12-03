@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03, chọn "Không đếm, vẫn xem được"). **Đã triển khai trên nhánh `feature/cr-109-fleet-count`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03, chọn "Không đếm, vẫn xem được"). **Đã triển khai, đã merge vào `main`** (a12fac5, merge f69428b), áp dụng trên máy phát triển 2026-12-03 |
 | **Yêu cầu** | Chủ dự án, 2026-12-03: tổng số AGV ở trang tổng quan không đúng số AGV query từ RCS; bật mô phỏng RCS thì lấy từ mô phỏng, chạy RCS thật thì mọi trang phải đúng |
 
 ## Nguyên nhân
