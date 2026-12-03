@@ -79,6 +79,11 @@
 .task-table { max-height: calc(100vh - 250px); }
 .task-detail { position: sticky; top: 0; max-height: calc(100vh - 150px); }
 .task-detail .panel-body { overflow: auto; }
+/* CR-112: side by side, the detail takes the height of the list row (its own content does not make the row taller, it scrolls inside), so both columns end on one line */
+@media (min-width: 1101px) {
+  .task-layout.with-detail > .task-detail { align-self: stretch; contain: size; max-height: none; min-height: calc(100vh - 150px); }
+  .task-layout.with-detail > .task-detail .panel-body { flex: 1 1 auto; }
+}
 .detail-sec { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .detail-sec:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 .detail-sec h3 { font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .05em; color: var(--accent-text); margin-bottom: 10px; }

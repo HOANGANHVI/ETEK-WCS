@@ -177,7 +177,7 @@ export function TasksPage() {
           </Async>
         </Panel>
 
-        {selectedOrder && <OrderDetailPanel key={selectedOrder} id={selectedOrder} />}
+        {selectedOrder && <OrderDetailPanel key={selectedOrder} id={selectedOrder} className="task-detail" />}
         {selectedId && (
           <TaskDetail key={selectedId} id={selectedId} codes={codes} askCancel={isAdmin && cancelFor === selectedId} isAdmin={isAdmin}
             onCancelDone={() => setCancelFor(null)} onEdit={(t) => setDialog({ kind: 'edit', task: t })} onDelete={(t) => setDialog({ kind: 'delete', task: t })} />
