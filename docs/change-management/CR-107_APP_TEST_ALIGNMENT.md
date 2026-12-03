@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "làm giống app test"). **Đã triển khai trên nhánh `feature/cr-107-app-test-alignment`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "làm giống app test"). **Đã triển khai, đã merge vào `main`** (29bef08, merge 6fd3d58), áp dụng trên máy phát triển 2026-12-03 |
 | **Nguồn** | So sánh app test WPF (HandshakeCoordinator) với WCS, 2026-12-03 |
 
 ## Phạm vi (6 mục chủ dự án chọn)

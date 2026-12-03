@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "duyệt CR-108", chọn tự hủy như app test). **Đã triển khai trên nhánh `feature/cr-107-app-test-alignment`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "duyệt CR-108", chọn tự hủy như app test). **Đã triển khai, đã merge vào `main`** (29bef08, merge 6fd3d58), áp dụng trên máy phát triển 2026-12-03 |
 | **Yêu cầu** | Chủ dự án 2026-12-03: giữ mô hình hàng đợi của WCS, thêm quy tắc theo tinh thần app test: chỉ chạy khi cả điểm lấy (1) và điểm thả (2) còn yêu cầu; khi lệnh chờ mất yêu cầu thì tự hủy hoặc làm đơn giản như app test |
 
 ## Hiện trạng (code)
