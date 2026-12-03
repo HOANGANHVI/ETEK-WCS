@@ -7,8 +7,8 @@ const check = (name: string, ok: boolean, info = '') => { results.push(`${ok ? '
 
 // the dashboard analytics: trend 8 + rate 4, cycle 7 + utilization 5 (hidden when empty); health: live 7 + log 5 (kept)
 const analytics = (trend: WidgetStatus, rate: WidgetStatus, cycle: WidgetStatus, util: WidgetStatus): WidgetSpec[] => [
-  { id: 'trend', span: 8, status: trend, whenEmpty: 'hide' }, { id: 'rate', span: 4, status: rate, whenEmpty: 'hide' },
-  { id: 'cycle', span: 7, status: cycle, whenEmpty: 'hide' }, { id: 'util', span: 5, status: util, whenEmpty: 'hide' },
+  { id: 'trend', span: 8, minSpan: 5, status: trend, whenEmpty: 'hide' }, { id: 'rate', span: 4, minSpan: 3, status: rate, whenEmpty: 'hide' },
+  { id: 'cycle', span: 7, minSpan: 4, status: cycle, whenEmpty: 'hide' }, { id: 'util', span: 5, minSpan: 3, status: util, whenEmpty: 'hide' },
 ]
 const health = (log: WidgetStatus): WidgetSpec[] => [{ id: 'live', span: 7, status: 'ready', whenEmpty: 'keep' }, { id: 'activity', span: 5, status: log, whenEmpty: 'keep' }]
 const shape = (ws: WidgetSpec[]) => planLayout(ws).rows.map((r) => r.map((p) => `${p.id}:${p.span}`).join('+')).join(' | ')
@@ -21,14 +21,18 @@ check('all data: nothing collapsed', planLayout(analytics('ready', 'ready', 'rea
 
 // 2. partial data
 const noUtil = analytics('ready', 'ready', 'ready', 'empty')
-check('no AGV utilization: the cycle chart takes the whole row', shape(noUtil) === 'trend:8+rate:4 | cycle:12', shape(noUtil))
+check('CR-111 no AGV utilization: the lone cycle chart joins the first row (not stretched over the whole width)', shape(noUtil) === 'trend:5+rate:3+cycle:4', shape(noUtil))
 check('no AGV utilization: it is named as collapsed', planLayout(noUtil).collapsed.join() === 'util')
 const noCycle = analytics('ready', 'ready', 'empty', 'ready')
-check('no cycle data: the utilization takes the whole row', shape(noCycle) === 'trend:8+rate:4 | util:12', shape(noCycle))
+check('CR-111 no cycle data: the utilization joins the first row; the free column goes to the trend', shape(noCycle) === 'trend:6+rate:3+util:3', shape(noCycle))
 const noCharts = analytics('empty', 'empty', 'empty', 'ready')
 check('only the utilization has data: one full-width widget', shape(noCharts) === 'util:12' && planLayout(noCharts).collapsed.join() === 'trend,rate,cycle', shape(noCharts))
 const twoLeft = analytics('ready', 'empty', 'ready', 'empty')
-check('trend and cycle only: they share one row (8+7 > 12 -> two rows of 12)', shape(twoLeft) === 'trend:12 | cycle:12', shape(twoLeft))
+check('CR-111 trend and cycle only: one row at 7 + 5 (minimums 5 + 4 fit)', shape(twoLeft) === 'trend:7+cycle:5' && full(twoLeft), shape(twoLeft))
+const noRate = analytics('ready', 'empty', 'ready', 'ready')
+check('CR-111 a lone first widget joins the next row (trend + cycle + utilization)', shape(noRate) === 'trend:5+cycle:4+util:3', shape(noRate))
+check('CR-111 a widget without a minimum width is never squeezed: it stays alone at full width', shape([{ id: 'a', span: 8, status: 'ready', whenEmpty: 'keep' }, { id: 'b', span: 4, status: 'ready', whenEmpty: 'keep' }, { id: 'c', span: 12, status: 'ready', whenEmpty: 'keep' }]) === 'a:8+b:4 | c:12')
+check('CR-111 merged rows still add up to 12 in every case', ['ready', 'empty'].flatMap((a) => ['ready', 'empty'].flatMap((b) => ['ready', 'empty'].flatMap((c) => ['ready', 'empty'].map((d) => analytics(a as WidgetStatus, b as WidgetStatus, c as WidgetStatus, d as WidgetStatus))))).every(full))
 const rateUtil = analytics('empty', 'ready', 'empty', 'ready')
 check('two small widgets share one row and fill it', shape(rateUtil) === 'rate:5+util:7' && full(rateUtil), shape(rateUtil))
 

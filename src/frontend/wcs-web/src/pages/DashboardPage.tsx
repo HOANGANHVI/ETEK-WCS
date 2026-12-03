@@ -33,8 +33,6 @@ const EVENTS_INV = ['InventoryChanged', 'TaskStateChanged'] as const
 const EVENTS_ORDER = ['OrderChanged'] as const
 const EVENTS_WORK = ['TaskStateChanged', 'OrderChanged', 'RcsMessageRecorded'] as const
 const RANGE_KEY = 'wcs.dashboard.range'
-/** CR-110: drawing width of a chart that has a whole row (the default is 640): it keeps its height instead of growing taller */
-const WIDE_CHART = 1280
 
 interface Activity { id: string; at: string; tone: Tone; text: string; detail?: string }
 
@@ -195,21 +193,21 @@ export function DashboardPage() {
   const perAgvKnown = managed ? (stats?.perRobot.byRobot.size ?? 0) > 0 : (agvList ?? []).some((a) => (stats?.perAgv.get(a.id) ?? 0) > 0)
   const analytics: AdaptiveWidget[] = !stats ? [] : [
     {
-      id: 'trend', title: t('dashboard.trendTitle'), span: 8, whenEmpty: 'hide', status: shownIf(hasFinished),
-      render: ({ alone }) => (
+      id: 'trend', title: t('dashboard.trendTitle'), span: 8, minSpan: 5, whenEmpty: 'hide', status: shownIf(hasFinished),
+      render: () => (
         <Panel title={t('dashboard.trendTitle')} subtitle={range === 'today' ? t('dashboard.trendUnitHour') : t('dashboard.trendUnitDay')}>
           <div className="chart-meta">
             <div className="legend"><span><i className="ch-ok" />{t('dashboard.legendCompleted')}</span><span><i className="ch-bad" />{t('dashboard.legendFailed')}</span></div>
             <span>{periodText}</span>
           </div>
-          <BarChart labels={labels} ariaLabel={t('dashboard.trendAria')} width={alone ? WIDE_CHART : undefined}
+          <BarChart labels={labels} ariaLabel={t('dashboard.trendAria')}
             tooltipLabels={stats.buckets.map((b, i) => t('dashboard.trendTip', { label: bucketTitle(b.start), completed: stats.completedByBucket[i], failed: stats.failedByBucket[i] }))}
             series={[{ label: 'completed', tone: 'ok', values: stats.completedByBucket }, { label: 'failed', tone: 'bad', values: stats.failedByBucket }]} />
         </Panel>
       ),
     },
     {
-      id: 'rate', title: t('dashboard.rateTitle'), span: 4, whenEmpty: 'hide', status: shownIf(hasFinished),
+      id: 'rate', title: t('dashboard.rateTitle'), span: 4, minSpan: 3, whenEmpty: 'hide', status: shownIf(hasFinished),
       render: () => (
         <Panel title={t('dashboard.rateTitle')}>
           <div className="ag-center">
@@ -228,10 +226,10 @@ export function DashboardPage() {
       ),
     },
     {
-      id: 'cycle', title: t('dashboard.cycleTitle'), span: 7, whenEmpty: 'hide', status: shownIf(stats.cycle !== null),
-      render: ({ alone }) => (
+      id: 'cycle', title: t('dashboard.cycleTitle'), span: 7, minSpan: 4, whenEmpty: 'hide', status: shownIf(stats.cycle !== null),
+      render: () => (
         <Panel title={t('dashboard.cycleTitle')} subtitle={t('dashboard.cycleUnit', { unit: t(cycleUnit.key) })}>
-          <LineChart labels={labels} ariaLabel={t('dashboard.cycleAria')} width={alone ? WIDE_CHART : undefined} formatY={(n) => String(Math.round(n * 10) / 10)}
+          <LineChart labels={labels} ariaLabel={t('dashboard.cycleAria')} formatY={(n) => String(Math.round(n * 10) / 10)}
             values={stats.cycleByBucket.map((v) => (v === null ? null : v / cycleUnit.div))}
             tooltipLabels={stats.buckets.map((b, i) => (stats.cycleByBucket[i] === null ? bucketTitle(b.start) : t('dashboard.cycleTip', { label: bucketTitle(b.start), value: duration(stats.cycleByBucket[i] as number), n: stats.cycleCount[i] })))} />
           <p className="chart-note">{t('dashboard.cycleNote')}</p>
@@ -239,7 +237,7 @@ export function DashboardPage() {
       ),
     },
     {
-      id: 'util', title: t('dashboard.agvUtilTitle'), span: 5, whenEmpty: 'hide', status: !managed && agvList === null ? (agvs.error ? 'error' : 'loading') : shownIf(perAgvKnown),
+      id: 'util', title: t('dashboard.agvUtilTitle'), span: 5, minSpan: 3, whenEmpty: 'hide', status: !managed && agvList === null ? (agvs.error ? 'error' : 'loading') : shownIf(perAgvKnown),
       render: () => (
         <Panel title={t('dashboard.agvUtilTitle')}>
           <WidgetState loading={!managed && agvList === null && !agvs.error} error={!managed && agvList === null ? agvs.error : null} onRetry={agvs.reload}>
@@ -334,7 +332,7 @@ export function DashboardPage() {
   const stockWidgets: AdaptiveWidget[] = [{
     id: 'stock', title: t('dashboard.panelStock'), span: 12, whenEmpty: 'keep', status: statusOf(locations, (locList?.length ?? 0) > 0),
     render: () => (
-      <Panel title={t('dashboard.panelStock')}>
+      <Panel title={t('dashboard.panelStock')} className="dash-stock">
         {locList?.length === 0 ? <div className="ag-compact"><EmptyState title={t('dashboard.noLocations')} hint={t('dashboard.noLocationsHint')} /></div> : <Async state={locations} isEmpty={(d) => d.length === 0} empty={{ title: t('dashboard.noLocations'), hint: t('dashboard.noLocationsHint') }}>
           {(list) => (
             <>

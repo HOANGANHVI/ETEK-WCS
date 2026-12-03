@@ -18,6 +18,8 @@ export interface WidgetSpec {
   id: string
   /** preferred width in columns (1-12) */
   span: number
+  /** CR-111: the narrowest width it still reads well at (default = span). A widget left alone in a row joins a neighbouring row when the minimum widths fit. */
+  minSpan?: number
   status: WidgetStatus
   whenEmpty: WhenEmpty
 }
@@ -43,11 +45,26 @@ const clamp = (n: number) => Math.max(1, Math.min(GRID_COLUMNS, Math.round(n)))
 /** A widget is shown unless it is empty and allowed to hide. Loading and error stay visible (never mistaken for "no data"). */
 export const isShown = (w: WidgetSpec): boolean => !(w.status === 'empty' && w.whenEmpty === 'hide')
 
-/** Gives the free columns of a row to its widgets in proportion to what they asked for; the rounding rest goes to the widest. */
+const minOf = (w: WidgetSpec) => Math.min(clamp(w.span), clamp(w.minSpan ?? w.span))
+const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
+
+/**
+ * The widths of one row. Room for every preferred width: the free columns are shared in proportion (the rounding rest to the widest). A merged row
+ * (preferred widths do not fit): every widget starts at its minimum and the free columns go, one by one, to the one furthest below its preferred width.
+ */
 function fill(row: WidgetSpec[]): number[] {
   const asked = row.map((w) => clamp(w.span))
-  const total = asked.reduce((s, x) => s + x, 0)
-  if (total >= GRID_COLUMNS) return asked
+  const total = sum(asked)
+  if (total === GRID_COLUMNS) return asked
+  if (total > GRID_COLUMNS) {
+    const spans = row.map(minOf)
+    for (let extra = GRID_COLUMNS - sum(spans); extra > 0; extra--) {
+      let best = 0
+      for (let i = 1; i < spans.length; i++) if (asked[i] - spans[i] > asked[best] - spans[best]) best = i
+      spans[best]++
+    }
+    return spans
+  }
   const spans = asked.map((x) => Math.floor((x * GRID_COLUMNS) / total))
   let rest = GRID_COLUMNS - spans.reduce((s, x) => s + x, 0)
   const order = asked.map((x, i) => [x, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([, i]) => i)
@@ -66,6 +83,13 @@ export function planLayout(widgets: readonly WidgetSpec[]): LayoutPlan {
     current.push(w); used += s
   }
   if (current.length > 0) groups.push(current)
+  // CR-111: a widget alone in its row joins the row before (or after) it when the minimum widths fit, so it is not stretched over the whole width
+  const fits = (g: WidgetSpec[]) => sum(g.map(minOf)) <= GRID_COLUMNS
+  for (let i = 0; i < groups.length; i++) {
+    if (groups[i].length !== 1) continue
+    if (i > 0 && fits([...groups[i - 1], ...groups[i]])) { groups[i - 1].push(...groups[i]); groups.splice(i, 1); i = -1 }
+    else if (i + 1 < groups.length && fits([...groups[i], ...groups[i + 1]])) { groups[i + 1].unshift(...groups[i]); groups.splice(i, 1); i = -1 }
+  }
   const rows = groups.map((g, r) => {
     const spans = fill(g)
     return g.map((w, i) => ({ id: w.id, span: spans[i], row: r, alone: g.length === 1, status: w.status }))

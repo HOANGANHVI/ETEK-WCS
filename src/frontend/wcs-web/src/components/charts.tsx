@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconChart } from './icons'
 
 /**
@@ -7,7 +7,26 @@ import { IconChart } from './icons'
  */
 export type ChartTone = 'ok' | 'bad' | 'info' | 'warn' | 'muted'
 
-const W = 640, H = 230, ML = 40, MR = 10, MT = 12, MB = 30
+const W = 640, H = 210, ML = 40, MR = 10, MT = 12, MB = 30
+
+/**
+ * CR-111: the width of the chart box in CSS pixels, used as the drawing width, so 1 drawing unit = 1 px: the chart is H px high at any width
+ * (it no longer grows taller when its panel gets wider). Until the box is measured, the default width is used.
+ */
+function useBoxWidth(): [RefObject<HTMLDivElement | null>, number] {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(W)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const read = () => { const w = Math.round(el.clientWidth); if (w > 0) setWidth((old) => (Math.abs(old - w) >= 1 ? w : old)) }
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read); ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, Math.max(240, width)]
+}
 
 /** Rounds a maximum up to 1, 2, 2.5, 5 or 10 x 10^n so the axis ticks are round numbers. */
 function niceMax(max: number): number {
@@ -47,7 +66,9 @@ const stepFor = (n: number) => Math.max(1, Math.ceil(n / 12))
 export interface BarSeries { label: string; tone: ChartTone; values: number[] }
 
 /** `width` (CR-110): drawing width in viewBox units, default 640; a wider panel can ask for a wider drawing so the chart keeps its height. */
-export function BarChart({ labels, series, ariaLabel, tooltipLabels, width = W }: { labels: string[]; series: BarSeries[]; ariaLabel: string; tooltipLabels: string[]; width?: number }) {
+export function BarChart({ labels, series, ariaLabel, tooltipLabels, width: fixed }: { labels: string[]; series: BarSeries[]; ariaLabel: string; tooltipLabels: string[]; width?: number }) {
+  const [box, measured] = useBoxWidth()
+  const width = fixed ?? measured
   const max = Math.max(0, ...series.flatMap((s) => s.values))
   const ticks = countTicks(max)
   const top = ticks[ticks.length - 1]
@@ -56,7 +77,7 @@ export function BarChart({ labels, series, ariaLabel, tooltipLabels, width = W }
   const bar = group / Math.max(1, series.length)
   const y = (v: number) => MT + (1 - v / top) * (H - MT - MB)
   return (
-    <svg viewBox={`0 0 ${width} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
+    <div ref={box} className="chart-box"><svg viewBox={`0 0 ${width} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
       <Axes ticks={ticks} format={(n) => String(Math.round(n * 10) / 10)} labels={labels} step={stepFor(labels.length)} w={width} />
       {labels.map((_, i) => (
         <g key={i} className="ch-group">
@@ -68,13 +89,15 @@ export function BarChart({ labels, series, ariaLabel, tooltipLabels, width = W }
           })}
         </g>
       ))}
-    </svg>
+    </svg></div>
   )
 }
 
-export function LineChart({ labels, values, tone = 'info', ariaLabel, tooltipLabels, formatY, width = W }: {
+export function LineChart({ labels, values, tone = 'info', ariaLabel, tooltipLabels, formatY, width: fixed }: {
   labels: string[]; values: (number | null)[]; tone?: ChartTone; ariaLabel: string; tooltipLabels: string[]; formatY: (n: number) => string; width?: number
 }) {
+  const [box, measured] = useBoxWidth()
+  const width = fixed ?? measured
   const max = Math.max(0, ...values.filter((v): v is number => v !== null))
   const ticks = ticksFor(max)
   const top = ticks[ticks.length - 1]
@@ -85,7 +108,7 @@ export function LineChart({ labels, values, tone = 'info', ariaLabel, tooltipLab
   const segments: { i: number; v: number }[][] = []
   values.forEach((v, i) => { if (v === null) { segments.push([]) } else { if (!segments.length) segments.push([]); segments[segments.length - 1].push({ i, v }) } })
   return (
-    <svg viewBox={`0 0 ${width} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
+    <div ref={box} className="chart-box"><svg viewBox={`0 0 ${width} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
       <Axes ticks={ticks} format={formatY} labels={labels} step={stepFor(labels.length)} w={width} />
       {segments.filter((s) => s.length > 1).map((s, k) => <polyline key={k} points={s.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')} className={`ch-line ch-stroke-${tone}`} />)}
       {values.map((v, i) => v === null ? null : (
@@ -95,7 +118,7 @@ export function LineChart({ labels, values, tone = 'info', ariaLabel, tooltipLab
           <circle cx={x(i)} cy={y(v)} r={3.5} className={`ch-dot ch-${tone}`} />
         </g>
       ))}
-    </svg>
+    </svg></div>
   )
 }
 

@@ -37,3 +37,13 @@
 .dash-start .led { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #75839a; margin-right: 4px; vertical-align: middle; }
 .dash-start .led.ok { background: var(--ok); } .dash-start .led.warn { background: var(--amber); } .dash-start .led.bad { background: var(--bad); } .dash-start .led.info { background: var(--info, var(--navy-500)); }
 .ag-fit .activity { max-height: none; }
+
+/* ---- CR-111: denser dashboard. The stock figures sit on one line and the location bars use as many columns as fit, instead of two long bars. */
+.dash-stock .stat-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.dash-stock .stat-grid > div { padding: 8px 12px; }
+.dash-stock .stat-grid dd { font-size: 20px; }
+.dash-stock .fill-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 22px; }
+@media (max-width: 1100px) { .dash-stock .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .dash-stock .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* the donut keeps its size; a narrow panel puts the legend under it */
+.ag-item .donut-wrap { gap: 10px 18px; }
