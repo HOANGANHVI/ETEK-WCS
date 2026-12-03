@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-122 Mission_Feedback at every PLC station (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-122-feedback-at-every-station 2026-12-03 (not merged yet)
+## CR-122 Mission_Feedback at every PLC station (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (d30caea)
 
 - When the AMR reaches any PLC station (pick or drop, requesting or not), WCS writes Mission_Feedback = the AMR number together with AGV_RequestTranfer 1 / 4, as the sample code WCS-Test. AMR = the plan's fixed AGV when declared; a robot without a number in the table: nothing written. No migration, no API change.
 

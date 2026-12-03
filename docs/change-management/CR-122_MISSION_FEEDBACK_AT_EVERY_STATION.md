@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Tham khảo theo code mẫu, nếu nó chính xác thì áp dụng với toàn bộ các trạm như nhau đi"; "Duyệt CR-122 merge, push git"; số AMR: "mặc định để trống, nếu có AGV chỉ định theo Quy trình RCS theo PLC thì lấy theo AGV được khai báo"). **Đã triển khai trên nhánh `feature/cr-122-feedback-at-every-station`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Tham khảo theo code mẫu, nếu nó chính xác thì áp dụng với toàn bộ các trạm như nhau đi"; "Duyệt CR-122 merge, push git"; số AMR: "mặc định để trống, nếu có AGV chỉ định theo Quy trình RCS theo PLC thì lấy theo AGV được khai báo"). **Đã triển khai, đã merge vào main (`d30caea`, 2026-12-03)** |
 | **Nguồn tham khảo** | Ứng dụng test `WCS-Test-main` (chủ dự án cung cấp), `AgvInterface.Core/Services/HandshakeCoordinator.cs`: `HandleAgvArrivingAtDoorAsync`, `ActivateDualPhaseDropAsync` |
 
 ## Vấn đề
