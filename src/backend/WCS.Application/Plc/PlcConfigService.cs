@@ -409,7 +409,8 @@ public static class WritePolicy
 
     /// <param name="forHandshake">The write comes from an APPROVED handshake rule (not from a manual test). Only then may the simulator drive motion permits;
     /// real modes keep them blocked: they cannot be allow-listed until a separate approved change exists.</param>
-    public static Decision Evaluate(PlcRuntimeOptions o, IoPointRef p, bool forHandshake = false)
+    /// <param name="plcPoints">CR-125: the configured points of the PLC of the point (every station): its PLC -> WCS registers are never written.</param>
+    public static Decision Evaluate(PlcRuntimeOptions o, IoPointRef p, bool forHandshake = false, IEnumerable<IoPointRef>? plcPoints = null)
     {
         if (p.Direction != PlcSignalDirection.SoftwareToPlc) return new(false, "WRITE_DIRECTION", "Chỉ ghi được tín hiệu chiều Phần mềm → PLC.");
         if (IsBlockedSignal(p.SignalName, p.Group) && !(forHandshake && EffectiveMode(o) == PlcRuntimeMode.Simulator && !p.SignalName.Contains("Safety", StringComparison.OrdinalIgnoreCase) && !p.Group.Contains("Safety", StringComparison.OrdinalIgnoreCase)))
@@ -424,8 +425,8 @@ public static class WritePolicy
                 if (!p.WriteAllowed) return new(false, "WRITE_NOT_ALLOWED", "Tín hiệu chưa nằm trong danh sách được phép ghi.");
                 if (string.IsNullOrWhiteSpace(p.Address)) return new(false, "NO_ADDRESS", "Tín hiệu chưa có địa chỉ được xác nhận.");
                 if (!p.Pollable) return new(false, "ADDRESS_NOT_APPROVED", "Địa chỉ của tín hiệu chưa được kỹ sư PLC xác nhận (duyệt).");
-                // CR-044 (OW-2): a real mode and an Admin approval are not enough: the deployment declares the point, and no reserved register is reached
-                return PlcWriteGuard.Check(o, p) is { } guard ? new(false, guard.Code, guard.Reason) : new(true);
+                // CR-125: the Admin write approval decides (no deployment declaration any more); a register the PLC writes is never written
+                return PlcWriteGuard.Check(p, plcPoints ?? [p]) is { } guard ? new(false, guard.Code, guard.Reason) : new(true);
         }
     }
 }

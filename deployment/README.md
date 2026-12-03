@@ -80,7 +80,6 @@ Làm theo thứ tự. **Chưa bước nào được kiểm chứng trên Docker 
 PLC_MODE=Simulator
 PLC_ALLOW_LIVE_CONNECTION=false
 PLC_WRITE_ENABLED=false
-PLC_WRITE_ALLOWLIST=
 WCS_COOKIE_SECURE=SameAsRequest
 ```
 
@@ -102,7 +101,7 @@ Bản này có các migration chỉ-tiến (gồm CR-041 và CR-042); `deploy.ps
 
 ## 4. Cấu hình `.env`
 
-**CR-081:** `PLC_MODE`, `PLC_ALLOW_LIVE_CONNECTION`, `PLC_WRITE_ENABLED`, `RCS_FLEET_SOURCE`, `RCS_REAL_DISPATCH_CONFIG_FILE` và `WCS_ALLOW_NETWORK_PROBE` chỉ là **giá trị ban đầu**. Khi Admin lưu mục tương ứng tại trang **Cấu hình chạy thật**, giá trị đã lưu được dùng ngay, không cần khởi động lại. Chọn chế độ Simulator / AGV thật tại trang Vận hành. `PLC_WRITE_ALLOWLIST` vẫn chỉ đặt trong `.env`.
+**CR-081:** `PLC_MODE`, `PLC_ALLOW_LIVE_CONNECTION`, `PLC_WRITE_ENABLED`, `RCS_FLEET_SOURCE`, `RCS_REAL_DISPATCH_CONFIG_FILE` và `WCS_ALLOW_NETWORK_PROBE` chỉ là **giá trị ban đầu**. Khi Admin lưu mục tương ứng tại trang **Cấu hình chạy thật**, giá trị đã lưu được dùng ngay, không cần khởi động lại. Chọn chế độ Simulator / AGV thật tại trang Vận hành. Không còn khai báo điểm ghi trong `.env` (CR-125).
 
 | Biến | Ý nghĩa | Mặc định |
 |---|---|---|
@@ -115,7 +114,7 @@ Bản này có các migration chỉ-tiến (gồm CR-041 và CR-042); `deploy.ps
 | `PLC_MODE` | `RealReadWrite` (mặc định, chế độ hỗ trợ ghi) hoặc `RealReadOnly`. Thiếu `PLC_ALLOW_LIVE_CONNECTION` hoặc `PLC_WRITE_ENABLED` thì runtime **vẫn chỉ đọc** (hiển thị trên trang PLC) | `RealReadWrite` |
 | `PLC_ALLOW_LIVE_CONNECTION` | `false`: **không mở socket tới PLC thật** | `false` |
 | `PLC_WRITE_ENABLED` | Khóa ghi (CR-015/CR-019): `true` để cho phép ghi | `false` |
-| `PLC_WRITE_ALLOWLIST` (CR-044, CR-045) | **Bắt buộc để ghi thật.** Danh sách điểm được ghi, một dòng, ngăn bằng `;`: `PlcId\|StationId\|Signal\|Address` (tín hiệu STRING thêm `\|Words`). Rỗng = không ghi gì. Một mục sai thì **cả danh sách không có hiệu lực**. Thanh ghi dành riêng của IO Map chưa xác nhận bị chặn dù đã khai báo | rỗng |
+| *(đã bỏ, CR-125)* `PLC_WRITE_ALLOWLIST`, `PLC_WRITE_RELEASED_REGISTERS` | Không còn được đọc; dòng cũ trong `.env` được bỏ qua. Ghi thật chỉ cần hai khóa trên, IO chiều WCS→PLC có địa chỉ và **Duyệt ghi** của Admin. WCS không bao giờ ghi vào thanh ghi của một điểm PLC→WCS cùng PLC (D15xx) | — |
 | *(đã bỏ, CR-019)* `PLC_WRITE_APPROVAL_REFERENCE`, `PLC_WRITE_HANDSHAKE_APPROVED` | Không còn được đọc. Dòng cũ trong `.env` được bỏ qua, không gây lỗi; có thể xóa. Phê duyệt duy nhất là **Duyệt ghi theo từng IO** của Admin | — |
 | `WCS_ALLOW_NETWORK_PROBE` | Cho phép phép thử TCP của "Kiểm tra kết nối" (chỉ mở/đóng cổng) | `false` |
 | `WCS_LOG_LEVEL`, `WCS_TIMEZONE`, `WCS_VERSION` | Log, múi giờ, nhãn image | `Information`, `Asia/Ho_Chi_Minh`, commit |
@@ -174,7 +173,7 @@ Trình tự an toàn (mỗi bước cần kỹ sư PLC):
 2. Kiểm tra đường mạng từ container (chỉ mở/đóng TCP, **không gửi byte nào**):
    `deployment\scripts\plc-route-test.ps1 -Port <cổng đã xác nhận>` — tham số `-Port` bắt buộc, dự án không giả định cổng.
 3. Đặt `PLC_ALLOW_LIVE_CONNECTION=true`, chạy lại `deploy.ps1`/`start.ps1`; Admin bật kết nối từng PLC; **bắt đầu chỉ đọc** (`PLC_MODE=RealReadOnly`).
-4. Việc đọc chỉ cần địa chỉ IO hợp lệ (CR-012). **Ghi** (CR-015) chỉ xảy ra khi đủ: `PLC_MODE=RealReadWrite`, `PLC_ALLOW_LIVE_CONNECTION=true`, `PLC_WRITE_ENABLED=true`; IO có **duyệt quyền ghi** của Admin (*Cấu hình địa chỉ IO → Duyệt ghi*); điểm được **khai báo trong `PLC_WRITE_ALLOWLIST`** và địa chỉ ngoài thanh ghi dành riêng (CR-044); người ghi là Admin; giá trị đúng kiểu; không phải tín hiệu Safety/Permit. Mỗi lần ghi có hộp thoại xác nhận và Audit Log. Chỉ bật các khóa này khi thực sự có ý định ghi.
+4. Việc đọc chỉ cần địa chỉ IO hợp lệ (CR-012). **Ghi** (CR-015) chỉ xảy ra khi đủ: `PLC_MODE=RealReadWrite`, `PLC_ALLOW_LIVE_CONNECTION=true`, `PLC_WRITE_ENABLED=true`; IO có **duyệt quyền ghi** của Admin (*Cấu hình địa chỉ IO → Duyệt ghi*); địa chỉ không trùng thanh ghi của điểm PLC→WCS cùng PLC (CR-125; không còn khai báo trong `.env`); người ghi là Admin; giá trị đúng kiểu; không phải tín hiệu Safety/Permit. Mỗi lần ghi có hộp thoại xác nhận và Audit Log. Chỉ bật các khóa này khi thực sự có ý định ghi.
 
 Nếu không tới được PLC: kiểm tra PLC bật và cùng mạng 192.168.10.x, đúng cổng, Windows Firewall, và danh sách IP được phép trên PLC (dùng IP máy Windows).
 
@@ -228,7 +227,7 @@ Backend tự đọc cgroup của chính container (CPU, RAM theo giới hạn `W
 
 Trang *Cấu hình địa chỉ IO* hiển thị banner "Trạng thái ghi PLC" và liệt kê khóa còn thiếu theo **giá trị backend thực sự nhận được**. Nếu banner báo thiếu mà bạn tin là đã đặt:
 
-1. Chạy `deployment\scripts\plc-write-config.ps1`. Script chỉ đọc: so sánh `.env` (đường dẫn được in ra) với biến môi trường **thực sự trong container backend**; hiển thị 3 khóa ghi (CR-019) và danh sách `PLC_WRITE_ALLOWLIST` (CR-045).
+1. Chạy `deployment\scripts\plc-write-config.ps1`. Script chỉ đọc: so sánh `.env` (đường dẫn được in ra) với biến môi trường **thực sự trong container backend**; hiển thị 3 khóa ghi (CR-019).
 2. Nguyên nhân thường gặp: (a) `.env` được tạo từ `.env.example` cũ có `PLC_MODE=RealReadOnly` (ép chỉ đọc, khóa nào cũng vô hiệu); (b) thiếu `PLC_ALLOW_LIVE_CONNECTION` hoặc `PLC_WRITE_ENABLED`; (c) sửa `.env` nhưng chưa chạy lại `deploy.ps1`/`start.ps1` nên container backend chưa được tạo lại; (d) `.env` sai thư mục (`WCS_CONFIG_DIR`, mặc định `C:\ETEK-WCS\config\.env`); (e) giá trị boolean không phải `true`/`false`.
 3. Log backend khi khởi động có dòng `RUNTIME_START` nêu chế độ yêu cầu, chế độ hiệu lực và tên các khóa còn thiếu (không có giá trị).
 
@@ -260,7 +259,7 @@ WCS sẽ **ghi vào PLC thật** và cho AMR vào trạm theo tín hiệu của 
 
 ### Bước B – Chạy thật
 
-1. `.env`: `PLC_WRITE_ENABLED=true`; `PLC_WRITE_RELEASED_REGISTERS=D1600-D1601,D1610-D1611,D1620-D1621,D1630-D1631` (chỉ các trạm sẽ chạy); `PLC_WRITE_ALLOWLIST` mỗi tín hiệu một mục, ví dụ `PLC-04|E1|AGV_RequestTranfer|D1600;PLC-04|E1|AGV_TranferCompleted|D1600;PLC-04|E1|Mission_Feedback|D1601` (làm tương tự cho trạm khác). Chạy lại `deploy.ps1`.
+1. `.env`: `PLC_WRITE_ENABLED=true` (CR-125: không cần khai báo điểm ghi hay thanh ghi trong `.env`). Chạy lại `deploy.ps1`.
 2. *Cấu hình chạy thật*: chế độ PLC `RealReadWrite`, bật ghi, xác nhận.
 3. Trang cấu hình IO: **duyệt ghi** ba tín hiệu AGV của từng trạm.
 4. Trang kế hoạch: **PLC thật = Chạy thật**. Chạy một chuyến, theo dõi bảng ghi: phải là "Đã ghi". "Lỗi" hoặc "Chưa rõ": dừng và kiểm tra.

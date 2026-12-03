@@ -94,18 +94,14 @@ services:
       Deployment__TrustForwardedHeaders: "true"
       Deployment__TrustedProxyNetworks__0: ${WCS_NGINX_IP:-172.30.0.10}/32
       # CR-081: PLC_*, RCS_FLEET_SOURCE, RCS_REAL_DISPATCH_CONFIG_FILE and WCS_ALLOW_NETWORK_PROBE below are only INITIAL values. Once an Admin saves the matching section on the
-      # page "Real operation settings", the saved values are used (no restart) and these lines are ignored for that section. PLC_WRITE_ALLOWLIST stays a deployment setting.
+      # page "Real operation settings", the saved values are used (no restart) and these lines are ignored for that section.
       # PLC safety (CR-002/CR-006/CR-015). Defaults: no simulator and no socket to a physical PLC. RealReadWrite is the supported mode, but a write is executed ONLY when the
       # runtime really is in RealReadWrite (AllowLiveConnection + Write.Enabled both set, CR-019) and the point has an Admin write approval;
       # with any key missing the runtime stays read-only (shown on the PLC pages). The keys below are deliberately false here.
       Plc__Mode: ${PLC_MODE:-RealReadWrite}
       Plc__AllowLiveConnection: ${PLC_ALLOW_LIVE_CONNECTION:-false}
       Plc__Write__Enabled: ${PLC_WRITE_ENABLED:-false}
-      # CR-044 / CR-045: deny by default. A real write also needs the point declared here: "PlcId|StationId|Signal|Address" entries separated by ";" (empty = nothing is written).
-      # The reserved registers of the unconfirmed IO map are part of the application settings and are refused even when declared.
-      Plc__Write__AllowListText: ${PLC_WRITE_ALLOWLIST:-}
-      # CR-086: reserved registers the deployment releases for writing (exact entries of the reserved list). Empty = none.
-      Plc__Write__ReleasedAddressesText: ${PLC_WRITE_RELEASED_REGISTERS:-}
+      # CR-125: no write declaration in the deployment any more (PLC_WRITE_ALLOWLIST / PLC_WRITE_RELEASED_REGISTERS are ignored). A register used by a PLC -> WCS point is never written.
       # RCS has only a simulator adapter (project baseline): Integration:Mode must stay "Simulator"; no network probe unless enabled.
       Integration__Mode: Simulator
       Integration__AllowNetworkProbe: ${WCS_ALLOW_NETWORK_PROBE:-false}

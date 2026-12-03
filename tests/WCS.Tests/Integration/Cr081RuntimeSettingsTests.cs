@@ -150,10 +150,12 @@ public class Cr081RuntimeSettingsTests(DatabaseFixture fixture)
 
         await Settings(h).SavePlcAsync(real, true, false, "supervised", "admin");
         Assert.Equal((PlcRuntimeMode.RealReadWrite, true, true), (options.Value.Mode, options.Value.AllowLiveConnection, options.Value.Write.Enabled));
-        // Q2: the declaration list and the reserved registers stay in the deployment configuration and keep refusing
+        // CR-125: no deployment declaration any more (a reserved list in the configuration is ignored); a register the PLC writes is never written
         var point = new IoPointRef(Guid.NewGuid(), "PLC-01", "A1", "Signal", PlcSignalDirection.SoftwareToPlc, PlcDataType.Int, "D1600", null, null, true, "g", true);
-        Assert.Equal(PlcWriteGuard.Reserved, PlcWriteGuard.Check(options.Value, point)?.Code);
-        Assert.Equal(PlcWriteGuard.NotDeclared, PlcWriteGuard.Check(options.Value, point with { Address = "D100" })?.Code);
+        var input = point with { Id = Guid.NewGuid(), SignalName = "PLC_MissionRequest", Direction = PlcSignalDirection.PlcToSoftware, Address = "D1500" };
+        Assert.Null(PlcWriteGuard.Check(point, [point, input]));
+        Assert.Equal(PlcWriteGuard.InputRegister, PlcWriteGuard.Check(point with { Address = "D1500" }, [point, input])?.Code);
+        Assert.Null(PlcWriteGuard.Check(point with { Address = "D1500", PlcId = "PLC-02" }, [input]));   // another PLC has its own registers
     }
 
     [Fact]

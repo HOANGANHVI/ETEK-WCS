@@ -15,12 +15,12 @@ using WCS.Tests.Support;
 
 namespace WCS.Tests.Integration;
 
-/// <summary>CR-044 (OW-2): deny-by-default of real PLC writes - declaration, reserved registers, worker lock and audit. Policy only: nothing is connected.</summary>
+/// <summary>CR-044 / CR-125: the write policy of a real PLC. CR-125: the Admin write approval decides (no deployment declaration); a register the PLC writes is never written. Nothing is connected.</summary>
 public class PlcWriteGuardPolicyTests
 {
     private static IConfigurationRoot Shipped => new ConfigurationBuilder().AddJsonFile("api.appsettings.json").Build();
 
-    /// <summary>Real read/write with every key and the reserved registers exactly as the application ships them.</summary>
+    /// <summary>Real read/write with every key, as the application ships the rest.</summary>
     private static PlcRuntimeOptions Real()
     {
         var o = Shipped.GetSection("Plc").Get<PlcRuntimeOptions>()!;
@@ -30,82 +30,38 @@ public class PlcWriteGuardPolicyTests
 
     private static IoPointRef Point(string address, string signal = "Request_Ack", PlcDataType type = PlcDataType.Int, int? words = null, bool approved = true) =>
         new(Guid.NewGuid(), "PLC-01", "A1", signal, PlcSignalDirection.SoftwareToPlc, type, address, words, type == PlcDataType.String ? "ASCII" : null, approved, "Command");
+    private static IoPointRef Input(string address, string station = "A1", string plc = "PLC-01") =>
+        new(Guid.NewGuid(), plc, station, "PLC_MissionRequest", PlcSignalDirection.PlcToSoftware, PlcDataType.Int, address, null, null, false, "Command");
 
     [Fact]
-    public void The_shipped_configuration_declares_nothing_so_a_real_write_is_refused()
+    public void CR125_an_approved_point_is_written_without_any_deployment_declaration()
     {
         var o = Real();
         Assert.Empty(o.Write.AllowList);
-        Assert.False(new PlcRuntimeOptions().Write.Enabled); Assert.Empty(new PlcRuntimeOptions().Write.AllowList);
-        Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, Point("D100")).Code);   // real mode + keys + Admin approval is not a permission
+        Assert.True(WritePolicy.Evaluate(o, Point("D1600")).Allowed);                                  // the register of the WCS -> PLC handshake, approved by the Admin
+        Assert.Equal("WRITE_NOT_ALLOWED", WritePolicy.Evaluate(o, Point("D1600", approved: false)).Code); // without the Admin approval: refused
+        Assert.Equal("ADDRESS_NOT_APPROVED", WritePolicy.Evaluate(o, Point("D1600") with { Pollable = false }).Code);
+        o.Write.AllowListText = "garbage"; o.Write.ReservedAddresses.Add("D1600-D1601");                    // old .env lines are ignored
+        Assert.True(WritePolicy.Evaluate(o, Point("D1600")).Allowed);
     }
 
     [Fact]
-    public void A_declaration_must_match_the_PLC_the_station_the_signal_and_the_address()
-    {
-        var o = Real(); var p = Point("D100");
-        void Only(string plc, string station, string signal, string address) => o.Write.AllowList = [new() { PlcId = plc, StationId = station, Signal = signal, Address = address }];
-        foreach (var (plc, station, signal, address) in new[] { ("PLC-02", "A1", "Request_Ack", "D100"), ("PLC-01", "A2", "Request_Ack", "D100"), ("PLC-01", "A1", "AGV_ID", "D100"), ("PLC-01", "A1", "Request_Ack", "D101"),
-            ("", "A1", "Request_Ack", "D100"), ("PLC-01", "A1", "Request_Ack", ""), ("*", "*", "*", "*") })
-        { Only(plc, station, signal, address); Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, p).Code); }
-        Only("plc-01", "a1", "request_ack", "d0100"); Assert.True(WritePolicy.Evaluate(o, p).Allowed);
-        Assert.Equal("WRITE_NOT_ALLOWED", WritePolicy.Evaluate(o, p with { WriteAllowed = false }).Code);   // a declaration does not replace the Admin approval
-        Assert.Equal("ADDRESS_NOT_APPROVED", WritePolicy.Evaluate(o, p with { Pollable = false }).Code);
-    }
-
-    [Fact]
-    public void A_STRING_is_declared_with_its_length()
-    {
-        var o = Real(); var p = Point("D100", type: PlcDataType.String, words: 4);
-        o.Declare(p); Assert.True(WritePolicy.Evaluate(o, p).Allowed);
-        Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, p with { WordLength = 8 }).Code);
-        o.Write.AllowList[0].Words = null; Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, p).Code);
-    }
-
-    public static TheoryData<string> ReservedRegisters()
-    {
-        var data = new TheoryData<string>();
-        foreach (var station in new[] { 0, 10, 20, 30 }) foreach (var a in new[] { 1500, 1501, 1502, 1600, 1601 }) data.Add($"D{a + station}");
-        for (var m = 9200; m <= 9205; m++) data.Add($"M{m}");
-        return data;
-    }
-
-    [Theory]
-    [MemberData(nameof(ReservedRegisters))]
-    public void A_register_of_the_unconfirmed_interface_is_refused_even_when_declared(string address)
-    {
-        var o = Real(); var p = Point(address, type: address[0] == 'M' ? PlcDataType.Bool : PlcDataType.Int);
-        o.Declare(p);
-        Assert.Equal(PlcWriteGuard.Reserved, WritePolicy.Evaluate(o, p).Code);
-        Assert.Equal(PlcWriteGuard.Reserved, WritePolicy.Evaluate(o, p, forHandshake: true).Code);
-    }
-
-    [Theory]
-    [InlineData("AGV_ID", "D1600")] [InlineData("Error_Code", "D1610")] [InlineData("Request_Ack", "D1500")]
-    public void A_legacy_signal_entered_at_its_template_address_cannot_reach_the_new_registers(string signal, string address)
-    {
-        var o = Real(); var p = Point(address, signal);
-        o.Declare(p);
-        Assert.Equal(PlcWriteGuard.Reserved, WritePolicy.Evaluate(o, p).Code);
-    }
-
-    [Fact]
-    public void A_write_that_would_reach_into_a_reserved_register_is_refused_and_its_neighbours_are_not()
+    public void CR125_a_register_the_PLC_writes_is_never_written_even_when_approved()
     {
         var o = Real();
-        var spanning = Point("D1598", type: PlcDataType.String, words: 4); o.Declare(spanning);
-        Assert.Equal(PlcWriteGuard.Reserved, WritePolicy.Evaluate(o, spanning).Code);
-        foreach (var p in new[] { Point("D1503"), Point("D1599"), Point("D1602"), Point("M9199", type: PlcDataType.Bool), Point("M9206", type: PlcDataType.Bool) })
-        { o.Declare(p); Assert.True(WritePolicy.Evaluate(o, p).Allowed, p.Address); }
-    }
-
-    [Theory]
-    [InlineData("D1600-M1601")] [InlineData("D1601-D1600")] [InlineData("W10")] [InlineData("all")] [InlineData("")]
-    public void An_unreadable_reserved_list_stops_every_real_write(string entry)
-    {
-        var o = Real(); var p = Point("D100"); o.Declare(p);
-        o.Write.ReservedAddresses.Add(entry);
-        Assert.Equal(PlcWriteGuard.ReservedConfigInvalid, WritePolicy.Evaluate(o, p).Code);
+        var inputs = new[] { Input("D1500"), Input("D1501"), Input("D1502"), Input("D1520", "A3") };
+        foreach (var address in new[] { "D1500", "D1501", "D1502", "D1520" })
+        {
+            var p = Point(address);
+            Assert.Equal(PlcWriteGuard.InputRegister, WritePolicy.Evaluate(o, p, plcPoints: [p, .. inputs]).Code);
+            Assert.Equal(PlcWriteGuard.InputRegister, WritePolicy.Evaluate(o, p, forHandshake: true, plcPoints: [p, .. inputs]).Code);
+        }
+        var spanning = Point("D1498", type: PlcDataType.String, words: 4);                               // reaches D1500
+        Assert.Equal(PlcWriteGuard.InputRegister, WritePolicy.Evaluate(o, spanning, plcPoints: [spanning, .. inputs]).Code);
+        foreach (var p in new[] { Point("D1503"), Point("D1600"), Point("D1601") }) Assert.True(WritePolicy.Evaluate(o, p, plcPoints: [p, .. inputs]).Allowed, p.Address);
+        var other = Point("D1500") with { PlcId = "PLC-02" };                                             // another PLC: its own registers
+        Assert.True(WritePolicy.Evaluate(o, other, plcPoints: [other, .. inputs]).Allowed);
+        Assert.Equal(PlcWriteGuard.InputRegister, WritePolicy.Evaluate(o, Point("X?1")).Code);           // an address that cannot be read
     }
 
     [Fact]
@@ -115,7 +71,7 @@ public class PlcWriteGuardPolicyTests
         var sim = Shipped.GetSection("Plc").Get<PlcRuntimeOptions>()!;
         Assert.Equal(PlcRuntimeMode.Simulator, sim.Mode);
         Assert.True(WritePolicy.Evaluate(sim, p).Allowed);
-        var ro = Real(); ro.Mode = PlcRuntimeMode.RealReadOnly; ro.Declare(Point("D100"));
+        var ro = Real(); ro.Mode = PlcRuntimeMode.RealReadOnly;
         Assert.Equal("READ_ONLY", WritePolicy.Evaluate(ro, Point("D100")).Code);
     }
 }
@@ -192,28 +148,20 @@ public class Cr044PlcWriteGuardTests(DatabaseFixture fixture)
     private static Task<List<AuditEntry>> AuditAsync(Harness h) => h.Db(db => db.AuditLog.AsNoTracking().Where(a => a.Action.StartsWith("PLC_WRITE")).OrderBy(a => a.OccurredAt).ToListAsync());
 
     [Fact]
-    public async Task Real_mode_with_every_key_and_an_approval_still_writes_nothing_that_is_not_declared_and_reading_goes_on()
+    public async Task CR125_an_approved_point_is_written_without_a_declaration_and_reading_goes_on()
     {
         await using var plc = new MelsecMcMockServer { ExpectedRoute = Route }; plc.Start();
-        var (h, f, admin, _) = await BootAsync(plc, Keys().Declare(("PLC-01", "A1", "AGV_ID", "D1600")));   // declared at a reserved register
+        var (h, f, admin, _) = await BootAsync(plc, Keys());                                   // nothing declared in the deployment configuration
         await using var _h = h; using var _f = f;
         plc.SetWord(1600, 42);
         await ConfigureAsync(h, admin, ("Request_Ack", "M101"), ("AGV_ID", "D1600"));
         Assert.True(await ConnectedAsync(f));
-        Assert.Equal((PlcWriteGuard.NotDeclared, 422), (await Write(admin, "Request_Ack", true) is var a ? (a.Root.ErrorCode(), a.Status) : default));
-        Assert.Equal(PlcWriteGuard.Reserved, (await Write(admin, "AGV_ID", 1)).Root.ErrorCode());
-        Assert.Equal(0, Writes(plc)); Assert.False(plc.GetBit(101)); Assert.Equal((ushort)42, plc.GetWord(1600));
-
-        // the reserved register is still READ
         var runtime = f.Services.GetRequiredService<IPlcRuntime>();
-        Assert.True(await WaitFor(() => runtime.Handler("A1")!.Read("AGV_ID") is { Value.Value: 42 }), "the point is no longer read");
-
+        Assert.True(await WaitFor(() => runtime.Handler("A1")!.Read("AGV_ID") is { Value.Value: 42 }), "the point is not read");
+        Assert.Equal(200, (await Write(admin, "Request_Ack", true)).Status);
+        Assert.True(plc.GetBit(101));
         var audit = await AuditAsync(h);
-        Assert.Equal(2, audit.Count);
-        Assert.All(audit, x => Assert.Equal(("PLC_WRITE_DENIED", AuditResult.Denied, "admin1"), (x.Action, x.Result, x.Actor)));
-        Assert.Contains(audit, x => x.Detail!.Contains("Request_Ack") && x.Detail.Contains("M101") && x.Detail.Contains(PlcWriteGuard.NotDeclared));
-        Assert.Contains(audit, x => x.Detail!.Contains("D1600") && x.Detail.Contains(PlcWriteGuard.Reserved));
-        Assert.True(await h.Db(db => db.AuditLog.CountAsync(x => x.Action == "PLC_TEST_WRITE" && x.Result != AuditResult.Success)) >= 2);
+        Assert.Equal(["PLC_WRITE_AUTHORIZED", "PLC_WRITE_RESULT"], audit.Select(x => x.Action).ToArray());
     }
 
     [Fact]
@@ -244,20 +192,18 @@ public class Cr044PlcWriteGuardTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task The_connection_worker_refuses_an_address_a_caller_makes_up_and_an_undeclared_point()
+    public async Task The_connection_worker_refuses_an_address_a_caller_makes_up()
     {
         await using var plc = new MelsecMcMockServer { ExpectedRoute = Route }; plc.Start();
-        var (h, f, admin, _) = await BootAsync(plc, Keys().Declare(("PLC-01", "A1", "AGV_ID", "D1700"), ("PLC-01", "A1", "AGV_ID", "D1800")));
+        var (h, f, admin, _) = await BootAsync(plc, Keys());
         await using var _h = h; using var _f = f;
         await ConfigureAsync(h, admin, ("AGV_ID", "D1700"), ("Request_Ack", "M101"));
         Assert.True(await ConnectedAsync(f));
         var runtime = f.Services.GetRequiredService<IPlcRuntime>();
         var worker = runtime.Worker("PLC-01")!;
         var configured = runtime.Handler("A1")!.Find("AGV_ID")!;
-        var invented = await worker.EnqueueWriteAsync(configured with { Address = "D1800" }, PointValue.OfInt(1));   // even a declared one: the worker writes only its configured points
+        var invented = await worker.EnqueueWriteAsync(configured with { Address = "D1800" }, PointValue.OfInt(1));   // the worker writes only its configured points
         Assert.Equal((false, PlcWriteGuard.UnknownPoint), (invented.Success, invented.Code));
-        var undeclared = await worker.EnqueueWriteAsync(runtime.Handler("A1")!.Find("Request_Ack")!, PointValue.OfBool(true));
-        Assert.Equal((false, PlcWriteGuard.NotDeclared), (undeclared.Success, undeclared.Code));
         Assert.Equal(0, Writes(plc));
     }
 

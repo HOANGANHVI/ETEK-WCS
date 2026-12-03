@@ -16,9 +16,10 @@ public sealed class PlcWriteDeclaration
 }
 
 /// <summary>
-/// CR-044 (OW-2): the deny-by-default layer of real writes, on top of the mode, the deployment keys and the Admin write approval of a point. A real write also needs a declaration in
-/// <c>Plc:Write:AllowList</c> (empty by default) and must not reach a register of <c>Plc:Write:ReservedAddresses</c>. A reserved register is refused even when it is declared.
-/// It never concerns reading or the simulator. Addresses come from configuration only.
+/// The last layer of a REAL write, on top of the mode, the write keys and the Admin write approval of a point (CR-044).
+/// CR-125 (project owner 2026-12-03): the deployment declarations (<c>Plc:Write:AllowList</c>, <c>Plc:Write:ReservedAddresses</c> / released registers) are no longer needed and are ignored:
+/// the Admin write approval in the UI decides which point is written. One fixed rule stays, computed from the IO configuration: WCS never writes a register that a PLC -> WCS point of the
+/// same PLC uses (PLC_MissionRequest, PLC_ReaddyTranfer, PLC_MissionCompleted...), even when a point on it was approved by mistake. It never concerns reading or the simulator.
 /// </summary>
 public static class PlcWriteGuard
 {
@@ -27,6 +28,8 @@ public static class PlcWriteGuard
     public const string ReservedConfigInvalid = "WRITE_RESERVED_CONFIG_INVALID";
     public const string AuditUnavailable = "WRITE_AUDIT_UNAVAILABLE";
     public const string UnknownPoint = "WRITE_POINT_UNKNOWN";
+    /// <summary>CR-125: the address reaches a register the PLC writes (a PLC -> WCS point of the same PLC).</summary>
+    public const string InputRegister = "WRITE_INPUT_REGISTER";
 
     private readonly record struct Range(PlcDevice Device, int From, int To);
 
@@ -83,13 +86,25 @@ public static class PlcWriteGuard
         static bool Same(string declared, string actual) => string.Equals(declared?.Trim(), actual, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The guard of a REAL write. NULL = passed.</summary>
-    public static (string Code, string Reason)? Check(PlcRuntimeOptions o, IoPointRef p) => OverlapsReserved(o, p) switch
+    /// <summary>
+    /// CR-125: the guard of a REAL write. NULL = passed. <paramref name="plcPoints"/> = the configured points of the PLC (every station); a PLC -> WCS point among them protects its register.
+    /// An address that cannot be read is refused.
+    /// </summary>
+    public static (string Code, string Reason)? Check(IoPointRef p, IEnumerable<IoPointRef> plcPoints)
     {
-        null => (ReservedConfigInvalid, "The reserved register list (Plc:Write:ReservedAddresses) cannot be read: nothing is written to a real PLC."),
-        true => (Reserved, $"Address {p.Address} reaches a register reserved for the unconfirmed interface: writing is blocked."),
-        _ => IsDeclared(o, p) ? null : (NotDeclared, "The point is not declared in Plc:Write:AllowList (PLC, station, signal, address): writing is blocked."),
-    };
+        if (!DeviceAddress.TryParse(p.Address?.Trim().ToUpperInvariant() ?? "", out var a))
+            return (InputRegister, $"Address {p.Address} cannot be read: writing is blocked.");
+        var last = a.Number + Math.Max(1, p.DataType == PlcDataType.String ? p.WordLength ?? 1 : 1) - 1;
+        foreach (var x in plcPoints)
+        {
+            if (x.Direction != PlcSignalDirection.PlcToSoftware || !string.Equals(x.PlcId, p.PlcId, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!DeviceAddress.TryParse(x.Address?.Trim().ToUpperInvariant() ?? "", out var b) || b.Device != a.Device) continue;
+            var lastB = b.Number + Math.Max(1, x.DataType == PlcDataType.String ? x.WordLength ?? 1 : 1) - 1;
+            if (a.Number <= lastB && last >= b.Number)
+                return (InputRegister, $"Address {p.Address} is the register of {x.StationId}/{x.SignalName} (PLC -> WCS): WCS never writes it.");
+        }
+        return null;
+    }
 }
 
 /// <summary>CR-044: the audit record of one write decision towards a PLC in a real mode.</summary>

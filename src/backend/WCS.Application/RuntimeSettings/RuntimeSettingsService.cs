@@ -148,7 +148,7 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
             Group(RealRcsKind, ToSettings(real)), real.Callback.Path, RealDispatchReadiness.Report(real),
             Group(NetworkKind, new NetworkSettings(AllowNetworkProbe, fleetSource)),
             Group(PlcKind, new PlcSwitchSettings(plc.Mode, plc.AllowLiveConnection, plc.Write.Enabled)),
-            PlcWriteGuard.Declarations(plc).Count, plc.Write.ReservedAddresses,
+            0, [],   // CR-125: no deployment declaration and no reserved list any more (fields kept for the API)
             services.GetService<WCS.Application.Flows.IFlowCatalog>()?.All
                 .SelectMany(f => f.AllowedRequestStations.Concat(f.SourceGroups.SelectMany(g => g)).Concat(f.DestinationGroups.SelectMany(g => g)))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList() ?? []);

@@ -47,7 +47,7 @@ export default defineMessages({
   plcLive: 'Cho phép kết nối PLC thật',
   plcWrite: 'Cho phép ghi PLC thật',
   plcConfirm: 'Tôi xác nhận hệ thống được kết nối (và ghi, nếu bật) vào PLC thật; khu vực đã an toàn.',
-  plcGuard: 'Vẫn áp dụng: chỉ ghi điểm đã khai báo trong cấu hình triển khai ({count} điểm) và được Admin duyệt ghi; vùng thanh ghi bị khóa: {reserved}.',
+  plcGuard: 'Vẫn áp dụng: chỉ ghi điểm WCS → PLC đã được Admin duyệt ghi trên trang Ánh xạ IO; thanh ghi mà PLC dùng để gửi lên WCS không bao giờ bị ghi.',
   plcRestart: 'Lưu mục này sẽ đóng và mở lại kết nối PLC.',
 }, {
   title: 'Real operation settings',
@@ -95,6 +95,6 @@ export default defineMessages({
   plcLive: 'Allow a connection to real PLCs',
   plcWrite: 'Allow writing to real PLCs',
   plcConfirm: 'I confirm that the system may connect to (and write to, if enabled) real PLCs and that the area is safe.',
-  plcGuard: 'Still applied: only points declared in the deployment configuration ({count}) with an Admin write approval are written; reserved registers: {reserved}.',
+  plcGuard: 'Still applied: only WCS → PLC points with an Admin write approval on the IO mapping page are written; a register the PLC uses to report to WCS is never written.',
   plcRestart: 'Saving this section closes and reopens the PLC connections.',
 })
