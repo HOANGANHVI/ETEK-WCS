@@ -1,5 +1,8 @@
 # Change Log
 
+## CR-117 Demo without the BP flows (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-117-demo-without-bp 2026-12-03 (not merged yet)
+
+- The demo build (VITE_DEMO_MODE) no longer defines, seeds or runs the BP flows; its scenario buttons are removed. The demo is for viewing the pages and the sample data. Demo files only.
 ## CR-116 BP-01..BP-06 flow definitions removed (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-116-remove-bp-flows 2026-12-03 (not merged yet)
 
 - `ProcessFlows:Flows` is removed from appsettings.json (the tests keep the definitions in a fixture). The UI tables made only for these flows are removed; saved RCS values are kept. The operations console offers the published processes again (its create form had depended on the Phase 1 flows since CR-115). No migration, no API change, no Phase 2 file changed.

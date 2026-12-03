@@ -7,17 +7,6 @@ import type { TaskState } from '../api/types'
 import { resetDemoConfig } from './demoConfig'
 import { demo, DemoError } from './engine'
 
-interface Scenario { label: MsgKey; hint: MsgKey; run: () => unknown }
-
-const SCENARIOS: Scenario[] = [
-  { label: 'demo.sc1', hint: 'demo.sc1Hint', run: () => demo.runScenario('BP01', 'A1') },
-  { label: 'demo.sc2', hint: 'demo.sc2Hint', run: () => demo.runScenario('BP01', 'A2', { blockDestinations: true }) },
-  { label: 'demo.sc3', hint: 'demo.sc3Hint', run: () => demo.runScenario('BP02', 'A2') },
-  { label: 'demo.sc4', hint: 'demo.sc4Hint', run: () => demo.runScenario('BP03', 'B1') },
-  { label: 'demo.sc5', hint: 'demo.sc5Hint', run: () => demo.runScenario('BP05', 'F5') },
-  { label: 'demo.sc6', hint: 'demo.sc6Hint', run: () => demo.runScenario('BP06', 'F5') },
-]
-
 const FINISHED: TaskState[] = ['Completed', 'Failed', 'Cancelled', 'Queued', 'Pending']
 
 /**
@@ -74,12 +63,6 @@ export function DemoDock() {
       {open && (
         <div className="dock-body">
           <div className="dock-col">
-            <h4>{t('demo.secScenarios')}</h4>
-            <div className="dock-scenarios">
-              {SCENARIOS.map((sc) => (
-                <Button key={sc.label} title={t(sc.hint)} onClick={() => act(() => { sc.run() }, { key: 'demo.scenarioCreated', params: { label: t(sc.label), hint: t(sc.hint) } })}>{t(sc.label)}</Button>
-              ))}
-            </div>
             <h4>{t('demo.secStock')}</h4>
             <div className="dock-row">
               <Button size="sm" onClick={() => act(() => demo.removeStock('F1', 'Full', 1), { key: 'demo.freeF1Done' })}>{t('demo.freeF1')}</Button>
