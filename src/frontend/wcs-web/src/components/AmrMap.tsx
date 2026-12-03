@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { reportedAmrs } from '../lib/fleetModel'
 import type { FleetView } from '../api/fleetTypes'
 import type { RcsMapView } from '../api/rcsMapTypes'
 import { hasMessage, useT, type MsgKey } from '../i18n'
@@ -157,7 +158,8 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
   const toDraw = (line: number[][]): [number, number][] => line.map((c) => [c[0] / map.info.mmPerUnit, drawY(map, bounds, c[1] / map.info.mmPerUnit)])
   // the driven part of a route ends where the drawing of the AMR is: one answer behind the simulator
   const trail = useTrail(simRuns)
-  const placed = fleet.amrs.filter((a) => !simCodes.has(a.robotCode)).map((a) => placeAmr(map, bounds, a))
+  // CR-109: only the AMRs of the last RCS answer
+  const placed = reportedAmrs(fleet).filter((a) => !simCodes.has(a.robotCode)).map((a) => placeAmr(map, bounds, a))
   const drawn = placed.filter((p): p is Extract<Placement, { kind: 'drawn' }> => p.kind === 'drawn')
   const missed = placed.filter((p) => p.kind !== 'drawn')
   // CR-072: a simulated AMR is described by the simulator, any other one by the fleet data

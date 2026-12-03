@@ -5,6 +5,7 @@ import { linkText, rcsView } from '../../components/linkStatus'
 import { useT, type MsgKey } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import type { Gate } from '../../lib/opsConsole'
+import { reportedAmrs } from '../../lib/fleetModel'
 
 interface Props { health: SystemHealth | null; fleet: FleetView | null; loadFailed: boolean; gate: Gate }
 
@@ -17,7 +18,7 @@ export function ConnectionStrip({ health, fleet, loadFailed, gate }: Props) {
   const link = rcsView(fleet, loadFailed)
   const guard = health?.integration.rcs
   const never = t('ops.connNever')
-  const amrs = fleet?.amrs ?? []
+  const amrs = reportedAmrs(fleet)   // CR-109: the AMRs of the last RCS answer
   const active = amrs.filter((a) => a.activeTaskId !== null).length
   return (
     <section className="panel ops-conn" aria-label={t('ops.connTitle')}>
@@ -44,7 +45,7 @@ export function ConnectionStrip({ health, fleet, loadFailed, gate }: Props) {
         {fleet && fleet.consecutiveFailures > 0 && (<><dt>{t('ops.connFailures')}</dt><dd>{fleet.consecutiveFailures}</dd></>)}
         {fleet?.lastErrorCode && (<><dt>{t('ops.connLastError')}</dt><dd>{fleet.lastErrorCode}{fleet.lastErrorMessage ? ` · ${fleet.lastErrorMessage}` : ''}</dd></>)}
         <dt>AMR</dt>
-        <dd>{fleet ? `${fleet.count} · ${fleet.freshCount} / ${fleet.count} ${t('ops.connFresh')} · ${active} ${t('ops.connActive')}` : t('ops.noValue')}</dd>
+        <dd>{fleet ? `${amrs.length} · ${fleet.freshCount} / ${amrs.length} ${t('ops.connFresh')} · ${active} ${t('ops.connActive')}` : t('ops.noValue')}</dd>
       </dl>
       {fleet && <p className="muted small">{t('ops.connFreshRule', { n: fleet.staleAfterSeconds })}</p>}
       {amrs.length > 0 && (

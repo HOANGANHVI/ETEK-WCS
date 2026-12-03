@@ -2,6 +2,7 @@
 // is protected against a second send, and how its outcome is classified. Everything is derived from data the server already provides; nothing is guessed. Tested by `npm run ops:test`.
 import type { Order, StartableProcess } from '../api/routingTypes'
 import type { FleetView } from '../api/fleetTypes'
+import { reportedAmrs } from './fleetModel'
 import { ApiRequestError } from '../api/errors'
 import type { ExecMode, ExecutionModeView } from '../api/modeTypes'
 import type { SystemHealth, TaskHistory, TransportTask } from '../api/types'
@@ -43,7 +44,7 @@ export function dispatchGate(health: SystemHealth | null, fleet: FleetView | nul
     else if (fleet.connection === 'NoData') blockers.push('RCS_NODATA')
     else if (fleet.connection === 'Degraded') blockers.push('RCS_DEGRADED')
     else if (fleet.connection === 'Disconnected') blockers.push('RCS_DISCONNECTED')
-    else if (fleet.count === 0) warnings.push('NO_AMR')
+    else if (reportedAmrs(fleet).length === 0) warnings.push('NO_AMR')   // CR-109
   }
   return { allowed: blockers.length === 0, blockers, warnings, integrationMode: health?.integration.mode ?? null, fleetSource: fleet?.source ?? null, executionMode: mode?.mode ?? null }
 }

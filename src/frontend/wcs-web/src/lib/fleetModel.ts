@@ -17,17 +17,30 @@ export function batteryPercent(v: string | null | undefined): number | null {
 /** An AMR is "moving" only when the RCS reports a speed above zero in current data. */
 export const isMoving = (a: FleetAmr): boolean => a.state === 'Fresh' && (num(a.speed) ?? 0) > 0
 
+/**
+ * CR-109 (project owner): the AMRs of the LAST successful answer of the RCS (or of the RCS simulator when the simulation is on). An AMR that left the answer ("Missing") keeps its row
+ * but is neither counted nor shown, except through the "Missing" data filter of the AMR monitoring.
+ */
+export const reportedAmrs = (f: FleetView | null | undefined): FleetAmr[] => (f?.amrs ?? []).filter((a) => a.state !== 'Missing')
+
+/** CR-109: an AMR that works now: a WCS task is linked to it, or the RCS reports a working status. */
+export const isWorking = (a: FleetAmr): boolean => a.activeTaskId !== null || classifyStatus(a.status).category === 'Working'
+
+/** CR-109: an AMR ready for work: current data, no task, and the RCS reports it idle or done. */
+export const isWaiting = (a: FleetAmr): boolean => a.state === 'Fresh' && !isWorking(a) && ['Idle', 'Done'].includes(classifyStatus(a.status).category ?? '')
+
 export interface FleetKpis { total: number; updating: number; old: number; moving: number; abnormal: number; unknownStatus: number; avgBattery: number | null; batterySamples: number }
 
-/** Every figure is counted from the AMRs the RCS reported; nothing is assumed. Old = stale or missing. Abnormal = a documented fault status or a status that is not classified. */
+/** Every figure is counted from the AMRs of the last RCS answer (CR-109); nothing is assumed. Old = stale data. Abnormal = a documented fault status or a status that is not classified. */
 export function computeKpis(f: FleetView): FleetKpis {
-  const cats = f.amrs.map((a) => classifyStatus(a.status).category)
-  const bat = f.amrs.map((a) => batteryPercent(a.battery)).filter((x): x is number => x !== null)
+  const amrs = reportedAmrs(f)
+  const cats = amrs.map((a) => classifyStatus(a.status).category)
+  const bat = amrs.map((a) => batteryPercent(a.battery)).filter((x): x is number => x !== null)
   return {
-    total: f.amrs.length,
-    updating: f.amrs.filter((a) => a.state === 'Fresh').length,
-    old: f.amrs.filter((a) => a.state !== 'Fresh').length,
-    moving: f.amrs.filter(isMoving).length,
+    total: amrs.length,
+    updating: amrs.filter((a) => a.state === 'Fresh').length,
+    old: amrs.filter((a) => a.state !== 'Fresh').length,
+    moving: amrs.filter(isMoving).length,
     abnormal: cats.filter((c) => c === 'Fault' || c === 'Unknown').length,
     unknownStatus: cats.filter((c) => c === 'Unknown').length,
     avgBattery: bat.length === 0 ? null : Math.round((bat.reduce((s, x) => s + x, 0) / bat.length) * 10) / 10,
