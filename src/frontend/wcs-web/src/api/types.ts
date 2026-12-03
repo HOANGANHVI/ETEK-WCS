@@ -190,7 +190,7 @@ export interface FlowOption {
 // ---- Server Resource Monitoring (GET /api/system/resources, Admin only)
 export type MetricStatus = 'Normal' | 'Warning' | 'Critical' | 'Unavailable'
 /** Container = the WCS container; DockerVm = the Linux VM that runs containers on Docker Desktop (NOT the Windows/macOS host); Host = the machine the OS really runs on. */
-export type MetricSource = 'Container' | 'DockerVm' | 'Host'
+export type MetricSource = 'Container' | 'DockerVm' | 'Host' | 'App'
 
 export interface ResourceMetric {
   value: number | null
@@ -215,7 +215,12 @@ export interface ResourceEnvironment {
   processorNote: string | null
 }
 
-export interface ResourceHistoryPoint { t: string; containerCpu: number | null; containerMemory: number | null; hostCpu: number | null; hostMemory: number | null }
+export interface ResourceHistoryPoint { t: string; containerCpu: number | null; containerMemory: number | null; hostCpu: number | null; hostMemory: number | null; appCpu?: number | null; appMemory?: number | null }
+
+/** CR-119: one table of the WCS database (rows = PostgreSQL estimate); cleanup = the automatic clean-up the application runs, null = none. */
+export interface TableUsage { name: string; bytes: number; rows: number; cleanup: { kind: 'Days' | 'KeepLatest'; days: number | null } | null }
+/** CR-119: the last measurement of the application storage and the database thresholds. */
+export interface AppStorage { measuredAt: string | null; intervalMinutes: number; databaseWarningBytes: number; databaseCriticalBytes: number; tables: TableUsage[] }
 
 export interface ResourceSnapshot {
   time: string
@@ -227,6 +232,9 @@ export interface ResourceSnapshot {
   container: Record<string, ResourceMetric>
   host: Record<string, ResourceMetric>
   history: ResourceHistoryPoint[]
+  /** CR-119: the WCS application itself – its backend process and its storage (code + database). */
+  app?: Record<string, ResourceMetric> | null
+  storage?: AppStorage | null
 }
 
 /** CR-057: why a location is kept (a code and a count or names); canDelete when there is no reason. */

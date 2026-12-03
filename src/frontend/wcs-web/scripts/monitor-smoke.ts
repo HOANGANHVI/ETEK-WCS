@@ -40,6 +40,11 @@ const pt = (i: number, cc: number | null, hc: number | null): ResourceHistoryPoi
 const hist = [pt(0, 10, null), pt(1, null, null), pt(2, 30, 40), pt(3, 40, 50)]
 check('series of the container scope', JSON.stringify(seriesOf(hist, 'container', 'cpu')) === '[10,null,30,40]')
 check('series of the host scope keeps its gaps (no zero filling)', JSON.stringify(seriesOf(hist, 'host', 'cpu')) === '[null,null,40,50]' && JSON.stringify(seriesOf(hist, 'host', 'memory')) === '[null,null,60,60]')
+// CR-119: the application scope; a point from an older server without the application values is a gap, never a zero
+const appHist: ResourceHistoryPoint[] = [{ ...pt(0, 1, 1), appCpu: 3, appMemory: 2 }, pt(1, 1, 1), { ...pt(2, 1, 1), appCpu: null, appMemory: 4 }]
+check('series of the application scope (missing = gap)', JSON.stringify(seriesOf(appHist, 'app', 'cpu')) === '[3,null,null]' && JSON.stringify(seriesOf(appHist, 'app', 'memory')) === '[2,null,4]')
+const db = alertsOf({ cpuPercent: { value: 5, unit: '%', source: 'App', status: 'Normal', lastUpdatedAt: 'x', reason: null }, databaseBytes: { value: 6e9, unit: 'B', source: 'App', status: 'Warning', lastUpdatedAt: 'x', reason: null } }, ['cpuPercent', 'memoryPercent', 'databaseBytes'])
+check('a large database raises the alert of the application scope', JSON.stringify(db) === '[{"key":"databaseBytes","status":"Warning"}]', JSON.stringify(db))
 check('a gap breaks the polyline into segments', JSON.stringify(segmentsOf([10, null, 30, 40, null])) === '[[{"i":0,"v":10}],[{"i":2,"v":30},{"i":3,"v":40}]]')
 check('no data gives no segments', segmentsOf([null, null]).length === 0 && segmentsOf([]).length === 0)
 

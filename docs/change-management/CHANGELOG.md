@@ -1,5 +1,8 @@
 # Change Log
 
+## CR-119 Application resource usage (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-119-app-resources 2026-12-03 (not merged yet)
+
+- The resource monitoring gains a "WCS application" tab: CPU / RAM / threads / uptime of the backend process, storage of the installed code and the database (every 5 minutes), the largest tables with their automatic clean-up, and database size thresholds (5 / 20 GB, configurable). API: additive fields only. No migration.
 ## CR-118 RCS check uses the polling (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-118-rcs-check-uses-polling 2026-12-03 (not merged yet)
 
 - When the TCP port is open, the RCS connection check reads the stored state of the real queryAgvStatus polling: a fresh answer reports OK (protocol and authentication confirmed), polling without a fresh answer reports a failure with the last error. Without real polling the TCP result stays. Nothing is sent to the RCS; no migration.

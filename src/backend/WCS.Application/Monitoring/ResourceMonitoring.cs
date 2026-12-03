@@ -9,6 +9,8 @@ public enum MetricSource
     DockerVm,
     /// <summary>The machine the operating system really runs on (native Windows, native Linux, or a Linux Docker Engine host).</summary>
     Host,
+    /// <summary>CR-119: the WCS application itself – its backend process (CPU, RAM, threads, uptime) and its storage (installed code and database).</summary>
+    App,
 }
 
 public enum MetricStatus { Normal, Warning, Critical, Unavailable }
@@ -54,6 +56,12 @@ public static class MetricKeys
     public const string DiskFreeBytes = "diskFreeBytes";
     public const string DiskPercent = "diskPercent";
     public const string TemperatureC = "temperatureC";
+    // CR-119: the WCS application (process and storage); not part of All (the container / host providers never report them)
+    public const string ThreadCount = "threadCount";
+    public const string AppBytes = "appBytes";
+    public const string DatabaseBytes = "databaseBytes";
+    public const string StorageBytes = "storageBytes";
+    public static readonly string[] App = [CpuPercent, MemoryUsedBytes, MemoryPercent, ThreadCount, UptimeSeconds, AppBytes, DatabaseBytes, StorageBytes];
 
     public static readonly string[] All =
         [CpuPercent, CpuCores, MemoryUsedBytes, MemoryTotalBytes, MemoryAvailableBytes, MemoryPercent, UptimeSeconds, DiskTotalBytes, DiskUsedBytes, DiskFreeBytes, DiskPercent, TemperatureC];
@@ -62,6 +70,7 @@ public static class MetricKeys
     {
         CpuPercent or MemoryPercent or DiskPercent => "%",
         CpuCores => "cores",
+        ThreadCount => "count",
         UptimeSeconds => "s",
         TemperatureC => "°C",
         _ => "B",
@@ -83,6 +92,10 @@ public static class MetricReasons
     public const string Stale = "SAMPLER_STALLED";
     public const string NotYetSampled = "NOT_YET_SAMPLED";
     public const string DiskUnavailable = "DISK_UNAVAILABLE";
+    /// <summary>CR-119: the storage of the application is measured every few minutes; not measured yet (or the database could not be asked).</summary>
+    public const string NotMeasured = "NOT_MEASURED";
+    /// <summary>CR-119: the total memory of the machine is unknown, so the share of the application cannot be given.</summary>
+    public const string NoMemoryTotal = "NO_MEMORY_TOTAL";
 }
 
 public sealed class ResourceMonitoringOptions
@@ -104,6 +117,12 @@ public sealed class ResourceMonitoringOptions
     /// <summary>Not set = no threshold is defined for temperature (it depends on the hardware); the value is shown without a Warning/Critical judgement.</summary>
     public double? TemperatureWarningC { get; set; }
     public double? TemperatureCriticalC { get; set; }
+    /// <summary>CR-119: size of the WCS database (GB) from which it is shown as Warning / Critical, so that old data can be cleaned up in time.</summary>
+    public double DatabaseWarningGb { get; set; } = 5;
+    public double DatabaseCriticalGb { get; set; } = 20;
+    /// <summary>CR-119: minutes between two measurements of the application storage (database and installed code); 1-60.</summary>
+    public int StorageIntervalMinutes { get; set; } = 5;
+    public int EffectiveStorageIntervalMinutes => Math.Clamp(StorageIntervalMinutes, 1, 60);
 
     public int EffectiveIntervalSeconds => Math.Clamp(SampleIntervalSeconds, 2, 60);
     public int HistoryCapacity => Math.Clamp(HistoryMinutes, 1, 60) * 60 / EffectiveIntervalSeconds;
@@ -117,22 +136,43 @@ public static class MetricStatusEvaluator
         MetricKeys.CpuPercent => Level(value, o.CpuWarning, o.CpuCritical),
         MetricKeys.MemoryPercent => Level(value, o.MemoryWarning, o.MemoryCritical),
         MetricKeys.DiskPercent => Level(value, o.DiskWarning, o.DiskCritical),
+        MetricKeys.DatabaseBytes => Level(value, o.DatabaseWarningGb * GB, o.DatabaseCriticalGb * GB),
         MetricKeys.TemperatureC => o.TemperatureCriticalC is { } c && value >= c ? MetricStatus.Critical
             : o.TemperatureWarningC is { } w && value >= w ? MetricStatus.Warning : MetricStatus.Normal,
         _ => MetricStatus.Normal,
     };
 
+    private const double GB = 1024d * 1024 * 1024;
     private static MetricStatus Level(double v, double warn, double crit) => v >= crit ? MetricStatus.Critical : v >= warn ? MetricStatus.Warning : MetricStatus.Normal;
 }
 
 public sealed record EnvironmentInfo(string Platform, string OperatingSystem, string Architecture, bool InContainer, string? ContainerRuntime,
     string? Hostname, string? ContainerHostname, MetricSource HostScope, bool HostAgentRequired, string? ProcessorNote);
 
-public sealed record HistoryPoint(DateTimeOffset T, double? ContainerCpu, double? ContainerMemory, double? HostCpu, double? HostMemory);
+public sealed record HistoryPoint(DateTimeOffset T, double? ContainerCpu, double? ContainerMemory, double? HostCpu, double? HostMemory, double? AppCpu = null, double? AppMemory = null);
+
+/// <summary>CR-119: one table of the WCS database. <see cref="Rows"/> is PostgreSQL's estimate. <see cref="Cleanup"/> = how it is cleaned automatically, null = never.</summary>
+public sealed record TableUsage(string Name, long Bytes, long Rows, TableCleanup? Cleanup);
+
+/// <summary>CR-119: "Days" = rows older than <see cref="Days"/> days are removed; "KeepLatest" = only the latest entries are kept.</summary>
+public sealed record TableCleanup(string Kind, int? Days);
+
+/// <summary>CR-119: when the storage was last measured, and the largest tables (the candidates for a clean-up).</summary>
+public sealed record AppStorage(DateTimeOffset? MeasuredAt, int IntervalMinutes, double DatabaseWarningBytes, double DatabaseCriticalBytes, IReadOnlyList<TableUsage> Tables);
+
+/// <summary>CR-119: one measurement of the storage (installed code, database and its largest tables). A null value = could not be measured.</summary>
+public sealed record AppStorageMeasure(long? AppBytes, long? DatabaseBytes, IReadOnlyList<TableUsage> Tables);
+
+/// <summary>CR-119: measures the storage of the application (read only: sizes and statistics, nothing is changed).</summary>
+public interface IAppStorageProbe
+{
+    Task<AppStorageMeasure> MeasureAsync(CancellationToken ct = default);
+}
 
 /// <summary>What <c>GET /api/system/resources</c> returns: separated Container and Host metrics, environment, and a short history for the charts.</summary>
 public sealed record ResourceSnapshot(DateTimeOffset Time, DateTimeOffset? SampledAt, double? SampleAgeSeconds, int IntervalSeconds, bool Enabled,
-    EnvironmentInfo Environment, IReadOnlyDictionary<string, Metric> Container, IReadOnlyDictionary<string, Metric> Host, IReadOnlyList<HistoryPoint> History);
+    EnvironmentInfo Environment, IReadOnlyDictionary<string, Metric> Container, IReadOnlyDictionary<string, Metric> Host, IReadOnlyList<HistoryPoint> History,
+    IReadOnlyDictionary<string, Metric>? App = null, AppStorage? Storage = null);
 
 public interface IResourceMonitor
 {
