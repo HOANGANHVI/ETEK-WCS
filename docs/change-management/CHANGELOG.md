@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-111 Denser dashboard (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-111-dashboard-density 2026-12-03 (not merged yet)
+
+- Bar and line charts are drawn at the measured pixel width (fixed 210 px height); the layout planner merges a lone widget into a neighbouring row when the minimum widths fit; stock figures on one line and location bars in as many columns as fit. Front end only, no migration, API unchanged.
+
 ## CR-110 Adaptive dashboard (2026-12-03) – MERGED INTO MAIN (2789527, merge bafb7d6) AND APPLIED LOCALLY 2026-12-03
 
 - Reusable adaptive widget grid (lib/adaptiveLayout, components/AdaptiveGrid, styles/adaptive.css). Empty charts are hidden and named in one line, rows refill the width, panels of a row share one height, the log fits its row, compact loading / error states, a start guide when there is no operational data, fleet KPIs tell "no RCS data" and "RCS link lost" apart. Front end only, no migration, API unchanged.
