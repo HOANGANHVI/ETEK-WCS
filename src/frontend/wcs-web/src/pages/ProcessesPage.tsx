@@ -1,5 +1,6 @@
 import { ImportPlanView } from '../components/ImportPlanView'
 import { useCallback, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { ReferenceImportPlan, CandidateDef, ConditionDef, Process, ProcessHeaderBody, ProcessIssue, ProcessVersion, StepDef, VersionDefinition } from '../api/routingTypes'
 import { Modal } from '../components/Modal'
@@ -27,7 +28,8 @@ const isMovement = (type: string) => MOVEMENT.includes(type)
 export function ProcessesPage() {
   const t = useT()
   const list = useApi(useCallback(() => api.processes(), []))
-  const [selected, setSelected] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const [selected, setSelected] = useState<string | null>(() => params.get('id'))   // CR-115: a link from the configuration opens its process
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)

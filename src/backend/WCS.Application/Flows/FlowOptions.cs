@@ -15,6 +15,13 @@ public sealed class ProcessFlowOptions
     /// <summary>Key = ProcessFlow name (Bp01, Bp02, Bp03, Bp05, Bp06). A Bp04 key is rejected at startup (REVIEW).</summary>
     public Dictionary<string, FlowRuleOptions> Flows { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// CR-115 (project owner, 2026-12-03): the Phase 1 flows BP-01..BP-06 are retired. false (default) = no flow is loaded: no BP task can be created (by a person or a PLC
+    /// station request), and the flows no longer take part in the Real-mode readiness, the RCS location list or the location warnings. Tasks created before stay readable.
+    /// true = the flows of <see cref="Flows"/> work as before (kept for the test suite and as the rollback until CR-116 removes the code).
+    /// </summary>
+    public bool LegacyEnabled { get; set; }
+
     /// <summary>CR-063: true (default) = a person creates a task only for a flow whose process is published and ready in the process module.</summary>
     public bool RequireModuleProcess { get; set; } = true;
 
@@ -55,6 +62,8 @@ public sealed record FlowRule(
 
 public interface IFlowCatalog
 {
+    /// <summary>CR-115: false = the Phase 1 flows are retired (nothing loaded, <see cref="Get"/> refuses).</summary>
+    bool Enabled { get; }
     FlowRule Get(ProcessFlow flow);
     bool TryParseFlow(string text, out ProcessFlow flow);
     IReadOnlyCollection<FlowRule> All { get; }
@@ -66,6 +75,8 @@ public sealed class FlowCatalog : IFlowCatalog
 
     public FlowCatalog(IOptions<ProcessFlowOptions> options)
     {
+        Enabled = options.Value.LegacyEnabled;
+        // CR-115: the configuration is still validated (BP-04 stays refused, protected rule); when retired no flow is kept
         foreach (var (key, o) in options.Value.Flows)
         {
             if (!Enum.TryParse<ProcessFlow>(key, true, out var flow) || !Enum.IsDefined(flow))
@@ -79,16 +90,20 @@ public sealed class FlowCatalog : IFlowCatalog
                 ParseMode(key, o.DestinationMode), o.DestinationGroups.Select(g => (IReadOnlyList<string>)g).ToList(),
                 new HashSet<string>(o.NoBindDropLocations, StringComparer.OrdinalIgnoreCase));
         }
+        if (!Enabled) _rules.Clear();
     }
 
     private static LocationSelectionMode ParseMode(string key, string text) =>
         Enum.TryParse<LocationSelectionMode>(text, true, out var m) ? m
             : throw new InvalidOperationException($"Flow {key}: mode must be Request or Search (was '{text}').");
 
+    public bool Enabled { get; }
+
     public IReadOnlyCollection<FlowRule> All => _rules.Values;
 
-    public FlowRule Get(ProcessFlow flow) => _rules.TryGetValue(flow, out var r)
-        ? r : throw new Common.AppException(Common.ErrorKind.Rejected, "FLOW_NOT_CONFIGURED", $"Flow {flow} is not configured.");
+    public FlowRule Get(ProcessFlow flow) => _rules.TryGetValue(flow, out var r) ? r
+        : !Enabled ? throw new Common.AppException(Common.ErrorKind.Rejected, "LEGACY_FLOWS_RETIRED", $"The Phase 1 flow {flow} is retired (CR-115): use a Phase 2 process.")
+        : throw new Common.AppException(Common.ErrorKind.Rejected, "FLOW_NOT_CONFIGURED", $"Flow {flow} is not configured.");
 
     public bool TryParseFlow(string text, out ProcessFlow flow)
     {

@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-115 Phase 1 flows retired (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-115-retire-bp-flows 2026-12-03 (not merged yet)
+
+- New switch `ProcessFlows:LegacyEnabled` (default false): the BP flows are not loaded, `/api/flows` is empty, a BP task is refused (`LEGACY_FLOWS_RETIRED`), station requests of the task engine are not taken, and the flows no longer take part in the Real-mode readiness, the RCS location list or the location warnings. The configuration shows the deployed Phase 2 processes with links to the process page. No migration; rollback = switch on.
+
 ## CR-114 Task / order history (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-114-task-history 2026-12-03 (not merged yet)
 
 - Finished tasks and transport orders can be moved to a history (soft delete, restorable) by an Admin, one by one or several at once, or automatically N days after they finished (default off). The lists and every figure computed from them leave the history out; `?archived=true` reads it. Additive migration `AddTaskOrderHistory` (3 nullable columns + index on two tables). New Admin endpoints for archive / restore / settings; existing endpoints unchanged except the optional `archived` filter.
