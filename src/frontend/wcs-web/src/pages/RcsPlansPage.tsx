@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { ApiRequestError } from '../api/errors'
-import type { RcsPlan, RcsPlanDefinition, RcsPlanLocation, RcsPlanPhase, RealPlcMode } from '../api/rcsPlanTypes'
+import type { RcsPlan, RcsPlanDefinition, RcsPlanLocation, RcsPlanPhase, RealPlcMode, PlanAttention } from '../api/rcsPlanTypes'
 import { Button, Panel, Pill, PageTitle } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
@@ -71,6 +71,8 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
   }
   return (
     <div data-plan-editor={code}>
+      {isCommon && <label className="inline-check"><input type="checkbox" data-field="manualTrigger" checked={!!plan.manualTrigger} onChange={(e) => setPlan({ ...plan, manualTrigger: e.target.checked })} /> {t('rcsPlan.manualTriggerMode')}</label>}
+      {isCommon && plan.manualTrigger && <p className="muted small">{t('rcsPlan.manualTriggerHint')}</p>}
       {!isCommon && <label className="inline-check"><input type="checkbox" data-field="useCommon" checked={!!plan.useCommon} onChange={(e) => setPlan({ ...plan, useCommon: e.target.checked })} /> {t('rcsPlan.useCommon')}</label>}
       <label className="field"><span className="field-label">{t(plan.useCommon ? 'rcsPlan.taskTypOwn' : 'rcsPlan.taskTyp')}</span><input data-field="taskTyp" value={plan.taskTyp} maxLength={16} onChange={(e) => setPlan({ ...plan, taskTyp: e.target.value })} /></label>
       {differing.length > 0 && <div className="notice notice-warn" data-not-default>
@@ -133,6 +135,50 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
 }
 
 /** CR-101: stations that still hold the request of an order that failed or was cancelled. Nothing is created until an Admin says so. */
+/** CR-107: the steps an operator should look at, read every two seconds (reading sends nothing). The buttons are those of the step panel: each needs a reason. */
+function Attention() {
+  const t = useT()
+  const list = useApi(useCallback(() => api.planAttention(), []))
+  const reload = list.reload
+  useEffect(() => { const timer = window.setInterval(reload, 2000); return () => window.clearInterval(timer) }, [reload])
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const act = async (a: PlanAttention, action: string) => {
+    setError(null)
+    try { await api.legPlanManual(a.legId, a.phase, action, reason.trim()); setReason(''); reload() } catch (e) { setError(describeError(e)) }
+  }
+  const rows = list.data ?? []
+  const safety = rows.filter((a) => a.safety)
+  const btn = (a: PlanAttention, action: string, label: MsgKey, variant?: 'danger' | 'primary') =>
+    <Button size="sm" variant={variant} disabled={!reason.trim()} data-attention-action={action} onClick={() => void act(a, action)}>{t(label)}</Button>
+  return (
+    <Panel title={`${t('rcsPlan.attention')} (${rows.length})`}>
+      {safety.map((a) => <div key={a.legId} className="notice notice-bad" role="alert" data-safety={a.station}>{t('rcsPlan.safetyAlert', { station: a.station })}</div>)}
+      {rows.length === 0 ? <p className="muted small">{t('rcsPlan.attentionEmpty')}</p> : <>
+        <label className="inline-filter">{t('rcsPlan.reason')} <input type="text" data-attention-reason value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
+        <div className="rs-scroll">
+          <table className="rs-table" data-table="plan-attention">
+            <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.process')}</th><th>{t('rcsPlan.attentionKind')}</th><th>{t('rcsPlan.note')}</th><th /></tr></thead>
+            <tbody>{rows.map((a) => <tr key={`${a.legId}:${a.phase}`} data-attention={a.kind}>
+              <td>{a.station} · {t(`rcsPlan.phase_${a.phase}` as MsgKey, { station: '' })}</td><td>{a.processCode}<div className="muted small mono">{a.requestKey}</div></td>
+              <td><Pill tone={a.kind === 'Overdue' || a.kind === 'ManualTrigger' ? 'warn' : 'bad'}>{t(`rcsPlan.attention_${a.kind}` as MsgKey, { s: a.waitSeconds ?? 0 })}</Pill></td>
+              <td className="small">{a.note}</td>
+              <td className="btn-row">
+                {a.kind === 'ManualTrigger' && btn(a, 'trigger', 'rcsPlan.manualTrigger', 'primary')}
+                {a.kind === 'RequestLost' && btn(a, 'continue', 'rcsPlan.manualContinue', 'primary')}
+                {(a.kind === 'Fault' || a.kind === 'Failed') && btn(a, 'reset', 'rcsPlan.manualReset', 'danger')}
+                {(a.kind === 'ManualTrigger' || a.kind === 'RequestLost' || a.kind === 'Overdue' && (a.stage === 'AwaitArrival' || a.stage === 'AwaitPermission')) && btn(a, 'cancel', 'rcsPlan.manualCancel', 'danger')}
+              </td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <p className="muted small">{t('rcsPlan.attentionHint')}</p>
+      </>}
+      {error && <div className="notice notice-bad" role="alert">{error}</div>}
+    </Panel>
+  )
+}
+
 function PendingRequests() {
   const t = useT()
   const log = useApi(useCallback(() => api.rcsPlanPlc(), []))
@@ -153,8 +199,10 @@ function PendingRequests() {
             <thead><tr><th>{t('rcsPlan.station')}</th><th>{t('rcsPlan.value')}</th><th>{t('rcsPlan.process')}</th><th>{t('rcsPlan.changedAt')}</th><th>{t('rcsPlan.note')}</th><th /></tr></thead>
             <tbody>{pending.map((p) => <tr key={p.station} data-pending={p.station}>
               <td>{p.station}</td><td>{p.value}</td><td>{p.processCode}</td><td>{formatDateTime(p.at)}</td>
-              <td><Pill tone="bad">{t(p.state === 'Cancelled' ? 'rcsPlan.pendingCancelled' : 'rcsPlan.pendingFailed')}</Pill> <span className="muted small">{p.reason}</span></td>
-              <td>{asking === p.station
+              <td><Pill tone={p.state === 'Manual' ? 'warn' : 'bad'}>{t(p.state === 'Manual' ? 'rcsPlan.pendingManual' : p.state === 'Cancelled' ? 'rcsPlan.pendingCancelled' : 'rcsPlan.pendingFailed')}</Pill> <span className="muted small">{p.reason}</span></td>
+              <td>{p.state === 'Manual' && asking !== p.station
+                ? <><Button size="sm" variant="primary" data-manual-create={p.station} onClick={() => setAsking(p.station)}>{t('rcsPlan.manualCreate')}</Button>{' '}<Button size="sm" data-dismiss onClick={() => void act(p.station, false)}>{t('rcsPlan.dismiss')}</Button></>
+                : asking === p.station
                 ? <><Button size="sm" variant="danger" data-pending-yes onClick={() => void act(p.station, true)}>{t('rcsPlan.pendingYes')}</Button>{' '}<Button size="sm" onClick={() => setAsking(null)}>{t('rcsPlan.close')}</Button></>
                 : <><Button size="sm" variant="primary" data-recreate onClick={() => setAsking(p.station)}>{t('rcsPlan.recreate')}</Button>{' '}<Button size="sm" data-dismiss onClick={() => void act(p.station, false)}>{t('rcsPlan.dismiss')}</Button></>}</td>
             </tr>)}</tbody>
@@ -274,6 +322,7 @@ export function RcsPlansPage() {
     <div className="rs-page">
       <PageTitle>{t('rcsPlan.title')}</PageTitle>
       <p className="muted">{t('rcsPlan.intro')}</p>
+      <Attention />
       <PendingRequests />
       <Panel title={t('rcsPlan.common')}>
         <p className="muted small">{t('rcsPlan.commonHint')}</p>

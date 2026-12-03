@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using WCS.Application.Abstractions;
 using WCS.Application.Auth;
 using WCS.Application.Common;
@@ -22,9 +23,12 @@ public sealed record PlanCallbackResult(bool Applied, string Message, bool Defer
 /// </summary>
 public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, RcsPlanService plans, IRoutingRepository routing, ILocationRepository locations, IRouteEngine engine, StationTransactionService stations,
     IRcsSequenceContinue continues, RcsIntegrationService integration, IRcsIntegrationRepository integrationRepo, PlcSimulationState simulation, PlcHandshakeState registers, IPlcEvents plcEvents, IClock clock,
-    IRcsDispatchGuard guard, ILogger<RcsPlanHandshake> logger)
+    IRcsDispatchGuard guard, IRcsClient rcsClient, PlanRuntimeMemory memory, IOptions<RouteEngineOptions> routeOptions, ILogger<RcsPlanHandshake> logger)
 {
     public const string TriggerPrefix = "seq:";
+    /// <summary>CR-107: a step ended by a PLC error 10 or a PLC failure while the AMR is in the station: AGV_ 0, Mission_Feedback 10 until an Admin resets. A failed PLC evaluation: 0 / 0.</summary>
+    public const string FaultNote = "FAULT", TypeANote = "PLC_FAILED";
+    private const string InStation = "while the AMR is in the station";
 
     private static string Station(TransportLeg leg, LegPhase phase) => phase == LegPhase.Pick ? leg.SourceLocationCode! : leg.DestinationLocationCode!;
     private static RcsPlanPhase Part(Running r, LegPhase phase) => r.Plan.At(phase, Station(r.Leg, phase));
@@ -61,6 +65,7 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
     /// <summary>One WCS → PLC value: to the simulated register, or saved for the physical PLC (sent by the real PLC cycle). Staged inside the caller's unit of work.</summary>
     private void Output(Running r, string station, int value, LegPhase phase, string signal)
     {
+        if (simulation.Active && signal == PlcSignalNames.Feedback) return;   // the PLC simulation has no Mission_Feedback register
         if (!simulation.Active)
         {
             repo.Add(new PlcWriteRecord(station, signal, value, r.Order.Id, Shadow(r.Plan), clock.UtcNow));
@@ -152,6 +157,14 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
 
     private async Task<PlanCallbackResult> ArriveCoreAsync(Running r, LegTriggerState state, string by, bool plc, CancellationToken t)
     {
+        if (state.Stage == LegTriggerStage.Paused && state.ArrivedAt is null)
+        {   // CR-107: the AMR reached the door of a paused step: the PLC is asked as usual, the AMR is let in only after the operator lets the step go on
+            state.ArrivedWhilePaused(by, clock.UtcNow);
+            var at = Station(r.Leg, state.Phase);
+            if (plc) Output(r, at, RequestValue(state.Phase), state.Phase, PlcSignalNames.RequestTransfer);
+            Event(r, "RCS_PLAN_ARRIVED", $"{at} {state.Phase}: AMR arrived while the step is paused (the station dropped its request)", by);
+            return new(true, $"{state.Phase}: arrived; the step is paused");
+        }
         if (state.Stage != LegTriggerStage.AwaitArrival) return new(false, $"{state.Phase}: the arrival is already recorded ({state.Stage})");
         if (state.Phase == LegPhase.Drop && (await repo.GetStateAsync(r.Leg.Id, LegPhase.Pick, t))?.Stage is not (LegTriggerStage.AwaitCompletion or LegTriggerStage.Completed or LegTriggerStage.Failed))
             return new(false, "The AMR has not left the pick station yet: the arrival at the drop waits", true);
@@ -227,7 +240,10 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
     /// </summary>
     public async Task<bool> TryRealSignalAsync(string station, string location, string signal, int value, DateTimeOffset changedAt, CancellationToken ct = default)
     {
-        if (value == 0 || simulation.Active || signal is not (PlcSignalNames.Ready or PlcSignalNames.MissionCompleted)) return false;
+        if (value == 0 || simulation.Active) return false;
+        // CR-107 (project owner, as the test app): the errors the PLC may report at any moment of an active step
+        if ((value == 10 || value == 1 && signal == PlcSignalNames.MissionCompleted) && await PlcErrorAsync(location, signal, value, changedAt, ct)) return true;
+        if (signal is not (PlcSignalNames.Ready or PlcSignalNames.MissionCompleted)) return false;
         var waiting = signal == PlcSignalNames.Ready ? LegTriggerStage.AwaitPermission : LegTriggerStage.AwaitCompletion;
         var found = await uow.ExecuteAsync<(Running R, LegTriggerState S)?>(async t =>
         {
@@ -262,35 +278,59 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         var waiting = signal == PlcSignalNames.Ready ? LegTriggerStage.AwaitPermission : LegTriggerStage.AwaitCompletion;
         if (current.Stage != waiting) return Log("Rejected", "SIGNAL_NOT_EXPECTED", $"WCS is in step {current.Stage} and does not wait for {signal}");
         var expected = signal == PlcSignalNames.Ready ? ReadyValue(phase) : 2;
-        // Q5: an error reported by the PLC stops the step; an Admin looks at the station
-        if (value == 10 && signal == PlcSignalNames.Ready || value is 1 or 10 && signal == PlcSignalNames.MissionCompleted)
+        // CR-107 (project owner, as the test app): error 10 latches the station (AGV_ 0, Mission_Feedback 10); PLC_MissionCompleted = 1 after the AMR left = failed PLC evaluation (0 / 0, the rack is checked)
+        if (value == 10)
         {
             await uow.ExecuteAsync(async t =>
             {
                 if (await RunningAsync(legId, t) is not { } r || await repo.GetStateAsync(legId, phase, t) is not { } s || s.Stage != waiting) return 0;
-                s.Fail($"{signal} = {value}", clock.UtcNow);
-                Event(r, "PLC_MISSION_FAILED", $"{station} {phase}: {signal} = {value}; inventory not updated, an Admin has to check the station", source);
+                FaultCore(r, s, station, $"{signal} = 10", source, false);
                 return 0;
             }, ct);
-            return Log("Accepted", "MISSION_FAILED", "The PLC reports an error: stopped, inventory unchanged, an Admin has to check the station", expected.ToString());
+            return Log("Accepted", "MISSION_FAILED", "The PLC reports error 10: the station is latched (0 / 10) until an Admin resets it", expected.ToString());
+        }
+        if (value == 1 && signal == PlcSignalNames.MissionCompleted)
+        {
+            var failed = await uow.ExecuteAsync(async t =>
+            {
+                if (await RunningAsync(legId, t) is not { } r || await repo.GetStateAsync(legId, phase, t) is not { } s || s.Stage != waiting) return false;
+                s.Fail($"{TypeANote}: PLC_MissionCompleted = 1 (PLC evaluation failed)", clock.UtcNow);
+                Clear(r, station, phase, 0);
+                Event(r, "PLC_MISSION_FAILED", $"{station} {phase}: PLC_MissionCompleted = 1; AGV_ and Mission_Feedback set to 0, inventory not updated, the rack position is checked", source);
+                return true;
+            }, ct);
+            if (failed) await engine.AbortPlannedAsync(orderId, false, $"PLC_EVALUATION_FAILED at {station}", source, ct);
+            if (simulated) registers.SetRegister(station, 0);
+            return Log("Accepted", "MISSION_FAILED", "The PLC reports a failed evaluation: AGV_ / Mission_Feedback set to 0, the order goes to reconciliation", expected.ToString());
         }
         if (value != expected) return Log("Rejected", "WRONG_VALUE", $"{signal} = {value} received, {expected} expected: WCS keeps waiting", expected.ToString());
 
         if (signal == PlcSignalNames.Ready)
         {   // the decision and the continueTask request are saved together; the request is then sent once
+            var manual = false;
             var accepted = await uow.ExecuteAsync(async t =>
             {
                 if (await RunningAsync(legId, t) is not { } r || await repo.GetStateAsync(legId, phase, t) is not { Stage: LegTriggerStage.AwaitPermission } s) return false;
+                if (await plans.ManualTriggerAsync(t))
+                {   // CR-107: manual trigger mode - the operator releases the AMR
+                    s.AwaitTrigger(clock.UtcNow);
+                    Event(r, "RCS_PLAN_MANUAL_TRIGGER_WAITING", $"{location} {phase}: {signal} = {value}; waits for the operator to let the AMR in", source);
+                    manual = true;
+                    return true;
+                }
                 await ReleaseAsync(r, s, location, source, $"{signal} = {value}", t);
                 return true;
             }, ct);
             if (!accepted) return Log("Duplicate", "ALREADY_RECEIVED", "This step already received its signal");
+            if (manual) return Log("Accepted", "WAITING_OPERATOR", "The PLC permits; the operator lets the AMR in (manual trigger mode)", expected.ToString());
             var sent = await SendContinueAsync(running, phase, ct);
             return Log("Accepted", "STEP_CONFIRMED", sent is null ? "SHADOW: continueTask not sent" : $"continueTask taskSeq {Part(running, phase).TaskSeq}: {sent.Outcome}{(sent.Message is { Length: > 0 } m ? " - " + m : "")}", expected.ToString());
         }
 
         // mission completed = 2: the pick / drop is recorded, then the port is released (the AMR already left)
         if (await HandOverAsync(legId, phase, simulated ? ConfirmationSource.Simulator : ConfirmationSource.Plc, source, ct) is { } refused) return Log("Rejected", "HANDOVER_REFUSED", refused, "2");
+        // CR-107 (project owner, as the test app): the cycle of the station ends with AGV_ = 0 and Mission_Feedback = 0
+        await uow.ExecuteAsync(async t => { Clear(running, station, phase, 0); Event(running, "RCS_PLAN_CLEARED", $"{station} {phase}: AGV_ = 0, Mission_Feedback = 0", source); return 0; }, ct);
         if (simulated) registers.SetRegister(station, 0);
         return Log("Accepted", "MISSION_COMPLETED", $"{phase} recorded", "2");
     }
@@ -303,6 +343,17 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
     {
         if (!actor.IsAdmin) throw AppException.Forbidden("RCS_DIAG_ADMIN_ONLY", "This is for Administrators only.");
         var why = string.IsNullOrWhiteSpace(reason) ? throw AppException.Validation("REASON_REQUIRED", "A reason is required.") : reason.Trim();
+        if (action is "cancel" or "reset")
+        {   // CR-107: the operator ends the step: the RCS task is cancelled, AGV_ / Mission_Feedback = 0, the order is cancelled (nothing picked) or goes to reconciliation
+            var stage = await uow.ExecuteAsync(async t => await RunningAsync(legId, t) is { } r0 ? (await StateAsync(r0, phase, t)).Stage : (LegTriggerStage?)null, ct)
+                        ?? throw AppException.Rejected("RCS_PLAN_NOT_RUNNING", "This leg has no running process plan.");
+            var allowed = action == "reset" ? stage == LegTriggerStage.Failed
+                : stage is LegTriggerStage.AwaitArrival or LegTriggerStage.AwaitPermission or LegTriggerStage.AwaitManualTrigger or LegTriggerStage.Paused or LegTriggerStage.Failed;
+            if (!allowed) throw AppException.Rejected("RCS_PLAN_ACTION_INVALID", $"'{action}' is not possible in step {stage}.");
+            await AbortAsync(legId, phase, $"{(action == "cancel" ? "CANCELLED" : "RESET")} by {actor.Username}: {why}", "Admin " + actor.Username, ct);
+            logger.LogWarning("RCS plan manual {Action} of the {Phase} of leg {LegId} by {User}: {Reason}; {Message}. {EventCode}", action, phase, legId, actor.Username, why, "RCS task cancelled, AGV_ / Mission_Feedback = 0", "RCS_PLAN_MANUAL");
+            return await ViewAsync(legId, ct) ?? throw AppException.Rejected("RCS_PLAN_NOT_RUNNING", "This leg has no running process plan.");
+        }
         Running? running = null; var send = false; var hand = false;
         var message = await uow.ExecuteAsync(async t =>
         {
@@ -315,9 +366,20 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
             if (action == "arrived") done = await ArriveCoreAsync(r, state, by, plc, t);
             else if (action == "left") done = await LeftCoreAsync(r, state, by, plc, t);
             else if (action == "retry" && state.Stage == LegTriggerStage.Failed) { state.Retry(why, clock.UtcNow); done = new(true, "Waiting for the PLC again"); }
+            else if (action == "trigger" && state.Stage == LegTriggerStage.AwaitManualTrigger)
+            {   // CR-107: manual trigger mode
+                await ReleaseAsync(r, state, Station(r.Leg, phase), by, "the operator let the AMR in (manual trigger)", t);
+                done = new(true, "continueTask requested");
+            }
+            else if (action == "continue" && state.Stage == LegTriggerStage.Paused)
+            {   // CR-107: the operator lets the step go on although the station dropped its request
+                state.Resume($"RESUMED by {actor.Username}: {why}", clock.UtcNow);
+                memory.AcceptLoss(state.Id);
+                done = new(true, "The step goes on");
+            }
             else throw AppException.Rejected("RCS_PLAN_ACTION_INVALID", $"'{action}' is not possible in step {state.Stage}.");
             if (!done.Applied) throw AppException.Rejected("RCS_PLAN_ACTION_INVALID", done.Message);
-            send = !plc && action == "arrived"; hand = !plc && action == "left";
+            send = !plc && action == "arrived" || action == "trigger"; hand = !plc && action == "left";
             Event(r, "RCS_PLAN_MANUAL", $"{phase} {action} by {actor.Username}: {why}", by);
             return done.Message;
         }, ct);
@@ -342,9 +404,223 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
             var station = (phase == LegPhase.Pick ? leg.SourceLocationCode : leg.DestinationLocationCode) ?? "";
             var seq = plan.At(phase, station).TaskSeq;
             var c = await integrationRepo.GetContinueAsync(leg.AgvRequestCode, TriggerPrefix + seq, t);
+            var wait = order.IsTerminal || leg.IsTerminal ? null : Waiting(new Running(order, leg, plan), phase, s, phase == LegPhase.Drop ? states.FirstOrDefault(x => x.Phase == LegPhase.Pick) : null);
             phases.Add(new(phase.ToString(), (s?.Stage ?? LegTriggerStage.AwaitArrival).ToString(), station, s?.ArrivedAt, s?.ArrivedBy, s?.PermittedAt, s?.PermittedBy, s?.LeftAt, s?.LeftBy,
-                s?.CompletedAt, s?.Note, seq, c?.State.ToString(), c?.Id, c?.ResponseMessage, c?.BlockReason));
+                s?.CompletedAt, s?.Note, seq, c?.State.ToString(), c?.Id, c?.ResponseMessage, c?.BlockReason, wait?.Seconds, wait is { } w && w.Seconds >= w.Limit));
         }
         return new LegPlanView(leg.Id, order.Id, order.ProcessCode, plan.TaskTyp, leg.AgvRequestCode, session?.RcsTaskId, phases);
     }, ct);
+
+    // ================================================================================ CR-107 (project owner: "as the test app")
+    /// <summary>The PLC values the station is told at the end of a step: AGV_ = 0 and Mission_Feedback = the given value.</summary>
+    private void Clear(Running r, string station, LegPhase phase, int feedback)
+    {
+        Output(r, station, 0, phase, PlcSignalNames.RequestTransfer);
+        Output(r, station, feedback, phase, PlcSignalNames.Feedback);
+    }
+
+    /// <summary>Latches the station: AGV_ = 0, Mission_Feedback = 10, the step stops until an Admin resets it. Staged in the caller's unit of work.</summary>
+    private void FaultCore(Running r, LegTriggerState s, string station, string note, string by, bool safety)
+    {
+        s.Fail($"{FaultNote}: {note}", clock.UtcNow);
+        Clear(r, station, s.Phase, 10);
+        Event(r, safety ? "PLC_SAFETY_FAULT" : "PLC_FAULT_LATCHED", $"{station} {s.Phase}: {note}; AGV_ = 0, Mission_Feedback = 10 until an Admin resets the station", by);
+        logger.LogError("PLC fault at {Station}: {Note}. {EventCode}", station, note, safety ? "PLC_SAFETY_FAULT" : "PLC_FAULT_LATCHED");
+    }
+
+    /// <summary>The step each running planned leg is at: the pick until it is completed, then the drop. The state may not exist yet (nothing has happened on the step).</summary>
+    private async Task<List<(Running R, LegPhase Phase, LegTriggerState? S)>> ActiveStepsAsync(CancellationToken t)
+    {
+        var list = new List<(Running, LegPhase, LegTriggerState?)>();
+        foreach (var id in await routing.ListOpenOrderIdsAsync(200, t))
+        {
+            if (await routing.GetOrderAsync(id, t) is not { ExecutionMode: ExecutionMode.Real } order) continue;
+            var leg = order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault(l => !l.IsTerminal);
+            if (leg is null || leg.AgvTaskCode is null || leg.DestinationLocationCode is null) continue;
+            if (await plans.EnabledAsync(order.ProcessCode, t) is not { } plan) continue;
+            var r = new Running(order, leg, plan);
+            var pick = await repo.GetStateAsync(leg.Id, LegPhase.Pick, t);
+            if (pick is not { Stage: LegTriggerStage.Completed }) { list.Add((r, LegPhase.Pick, pick)); continue; }
+            list.Add((r, LegPhase.Drop, await repo.GetStateAsync(leg.Id, LegPhase.Drop, t)));
+        }
+        return list;
+    }
+
+    private static bool BeforeTrigger(LegTriggerStage stage) => stage is LegTriggerStage.AwaitArrival or LegTriggerStage.AwaitPermission or LegTriggerStage.AwaitManualTrigger or LegTriggerStage.Paused;
+
+    /// <summary>
+    /// An error value of the PHYSICAL PLC at a station with an active step. 10: the station is latched (0 / 10). PLC_MissionCompleted = 1 before the AMR was let in: the RCS task is cancelled and the
+    /// station cleared (0 / 0); while the AMR is in the station: latched (0 / 10) with a safety warning. After the AMR left the step that waits for the signal handles it. False = nothing to do here.
+    /// </summary>
+    private async Task<bool> PlcErrorAsync(string location, string signal, int value, DateTimeOffset changedAt, CancellationToken ct)
+    {
+        var found = await uow.ExecuteAsync<(Guid LegId, LegPhase Phase, LegTriggerStage Stage)?>(async t =>
+        {
+            foreach (var (r, phase, s) in await ActiveStepsAsync(t))
+                if (r.Plan.RealPlc != RealPlcModes.Off && string.Equals(Station(r.Leg, phase), location, StringComparison.OrdinalIgnoreCase) && changedAt >= r.Leg.CreatedAt
+                    && (s?.Stage ?? LegTriggerStage.AwaitArrival) is not (LegTriggerStage.Completed or LegTriggerStage.Failed))
+                    return (r.Leg.Id, phase, s?.Stage ?? LegTriggerStage.AwaitArrival);
+            return null;
+        }, ct);
+        if (found is not { } f || value == 1 && f.Stage == LegTriggerStage.AwaitCompletion) return false;
+        if (value == 10 || f.Stage == LegTriggerStage.Continuing)
+        {
+            var safety = value == 1;
+            await uow.ExecuteAsync(async t =>
+            {
+                if (await RunningAsync(f.LegId, t) is not { } r) return 0;
+                var s = await StateAsync(r, f.Phase, t);
+                if (s.Stage is LegTriggerStage.Completed or LegTriggerStage.Failed) return 0;
+                FaultCore(r, s, location, $"{signal} = {value}{(safety ? " " + InStation : "")}", RealActor, safety);
+                return 0;
+            }, ct);
+            return true;
+        }
+        await AbortAsync(f.LegId, f.Phase, $"{TypeANote}: PLC_MissionCompleted = 1 before the AMR was let in", RealActor, ct);
+        return true;
+    }
+
+    /// <summary>Cancels the RCS task of the leg, clears the station (0 / 0) and ends the order: cancelled when nothing was picked, otherwise reconciliation (the rack position is unknown).</summary>
+    private async Task AbortAsync(Guid legId, LegPhase phase, string note, string by, CancellationToken ct)
+    {
+        var info = await uow.ExecuteAsync<(Guid OrderId, string Code, string? TaskId)?>(async t =>
+        {
+            if (await RunningAsync(legId, t) is not { } r) return null;
+            var session = await integrationRepo.GetSessionByRequestCodeAsync(r.Leg.AgvRequestCode, t);
+            return (r.Order.Id, r.Leg.AgvRequestCode, session?.RcsTaskId);
+        }, ct);
+        if (info is not { } x) return;
+        var cancel = guard.Check().Allowed ? await rcsClient.CancelTaskAsync(x.Code, x.TaskId, ct) : new RcsCallResult(RcsCallOutcome.Unknown, null, guard.Check().Code);
+        var cancelOrder = false;
+        await uow.ExecuteAsync(async t =>
+        {
+            if (await RunningAsync(legId, t) is not { } r) return 0;
+            var s = await StateAsync(r, phase, t);
+            var station = Station(r.Leg, phase);
+            if (await HasPlcAsync(station, t)) Clear(r, station, phase, 0);
+            cancelOrder = phase == LegPhase.Pick && s.PermittedAt is null && r.Leg.PickConfirmedAt is null && !r.Leg.RackOnAgv;
+            s.Fail(note, clock.UtcNow);
+            Event(r, "RCS_PLAN_ABORTED", $"{station} {phase}: {note}; cancelTask {cancel.Outcome}{(cancel.Message is { Length: > 0 } m ? " - " + m : "")}; AGV_ / Mission_Feedback = 0", by);
+            return 0;
+        }, ct);
+        logger.LogWarning("Planned order of leg {LegId} aborted at {Station}: {Note}. {EventCode}", legId, phase, note, "RCS_PLAN_ABORTED");
+        await engine.AbortPlannedAsync(x.OrderId, cancelOrder && cancel.Outcome == RcsCallOutcome.Accepted, note, by, ct);
+    }
+
+    /// <summary>
+    /// A new PLC_MissionRequest of a station (PHYSICAL PLC). A step that has not let the AMR in yet is paused when the station no longer asks for what started it (1 at the station the rack is taken
+    /// from, 2 at a station that asked for a rack); an operator lets it go on or cancels it. Nothing is sent here.
+    /// </summary>
+    public async Task RequestChangedAsync(string location, int value, CancellationToken ct = default)
+    {
+        if (simulation.Active) return;
+        await uow.ExecuteAsync(async t =>
+        {
+            foreach (var (r, phase, s) in await ActiveStepsAsync(t))
+            {
+                if (!string.Equals(Station(r.Leg, phase), location, StringComparison.OrdinalIgnoreCase) || r.Plan.RealPlc == RealPlcModes.Off) continue;
+                if ((s?.Stage ?? LegTriggerStage.AwaitArrival) is not (LegTriggerStage.AwaitArrival or LegTriggerStage.AwaitPermission or LegTriggerStage.AwaitManualTrigger)) continue;
+                int? want = phase == LegPhase.Pick
+                    ? string.Equals(r.Order.RequestLocationCode, location, StringComparison.OrdinalIgnoreCase) ? 1 : null
+                    : !r.Plan.SkipReceiveRequest && await HasPlcAsync(location, t) ? 2 : null;
+                if (want is not { } expected || value == expected) continue;
+                var state = s ?? await StateAsync(r, phase, t);
+                if (memory.LossAccepted(state.Id)) continue;
+                var note = $"REQUEST_LOST: PLC_MissionRequest = {value}, {expected} expected";
+                state.Pause(note, clock.UtcNow);
+                Event(r, "REQUEST_LOST_DURING_STEP", $"{location} {phase}: {note}; the AMR is not let in until an operator decides", RealActor);
+                logger.LogWarning("PLC request lost at {Station}: {Note}. {EventCode}", location, note, "REQUEST_LOST_DURING_STEP");
+            }
+            return 0;
+        }, ct);
+    }
+
+    /// <summary>
+    /// Without the last "left" callback: an RCS task status 9 (completed) some seconds after the drop was released counts as the AMR having left (as the test app does in the real mode).
+    /// </summary>
+    public async Task<int> ExitByStatusAsync(Func<string, CancellationToken, Task<RcsTaskInfo>> query, CancellationToken ct = default)
+    {
+        var after = TimeSpan.FromSeconds(Math.Max(0, routeOptions.Value.ExitByStatusSeconds));
+        var due = await uow.ExecuteAsync(async t => (await ActiveStepsAsync(t))
+            .Where(x => x.Phase == LegPhase.Drop && x.S is { Stage: LegTriggerStage.Continuing, PermittedAt: { } at } && clock.UtcNow - at >= after)
+            .Select(x => (x.R.Leg.Id, x.R.Leg.AgvRequestCode)).ToList(), ct);
+        var done = 0;
+        foreach (var (legId, code) in due)
+        {
+            if (!memory.Ask(legId, clock.UtcNow, TimeSpan.FromSeconds(1))) continue;
+            if ((await query(code, ct)).Status != RcsTaskStatus.Completed) continue;
+            var hand = false; var applied = false;
+            await uow.ExecuteAsync(async t =>
+            {
+                if (await RunningAsync(legId, t) is not { } r || await repo.GetStateAsync(legId, LegPhase.Drop, t) is not { Stage: LegTriggerStage.Continuing } s) return 0;
+                var plc = await HasPlcAsync(Station(r.Leg, LegPhase.Drop), t);
+                var res = await LeftCoreAsync(r, s, "RCS taskStatus 9", plc, t);
+                applied = res.Applied; hand = res.Applied && !plc;
+                if (applied) Event(r, "RCS_PLAN_LEFT_BY_STATUS", $"{Station(r.Leg, LegPhase.Drop)} Drop: no 'left' callback; the RCS reports the task completed (9)", "RCS");
+                return 0;
+            }, ct);
+            if (hand) await HandOverAsync(legId, LegPhase.Drop, ConfirmationSource.Rcs, "RCS", ct);
+            if (applied) done++;
+        }
+        return done;
+    }
+
+    /// <summary>How long the step has waited and the warning limit: the AMR (30 s by default) or the PLC (10 s by default). NULL = nothing measurable.</summary>
+    private (int Seconds, int Limit)? Waiting(Running r, LegPhase phase, LegTriggerState? s, LegTriggerState? pick)
+    {
+        var stage = s?.Stage ?? LegTriggerStage.AwaitArrival;
+        var o = routeOptions.Value;
+        DateTimeOffset? since = stage switch
+        {
+            LegTriggerStage.AwaitArrival => phase == LegPhase.Pick ? r.Leg.CreatedAt : pick?.LeftAt,
+            LegTriggerStage.AwaitPermission => s?.ArrivedAt,
+            LegTriggerStage.AwaitCompletion => s?.LeftAt,
+            _ => null,
+        };
+        var limit = stage == LegTriggerStage.AwaitArrival ? o.AgvWaitWarningSeconds : o.PlcWaitWarningSeconds;
+        if (since is null || limit <= 0) return null;
+        return ((int)Math.Max(0, (clock.UtcNow - since.Value).TotalSeconds), limit);
+    }
+
+    /// <summary>A warning, once per step, when the AMR or the PLC keeps a step waiting longer than the limit. Nothing is changed or sent.</summary>
+    public Task WarnOverdueAsync(CancellationToken ct = default) => uow.ExecuteAsync(async t =>
+    {
+        foreach (var (r, phase, s) in await ActiveStepsAsync(t))
+        {
+            var pick = phase == LegPhase.Drop ? await repo.GetStateAsync(r.Leg.Id, LegPhase.Pick, t) : null;
+            if (Waiting(r, phase, s, pick) is not { } w || w.Seconds < w.Limit) continue;
+            var stage = (s?.Stage ?? LegTriggerStage.AwaitArrival).ToString();
+            if (!memory.Warn(r.Leg.Id, phase.ToString(), stage)) continue;
+            var what = stage == nameof(LegTriggerStage.AwaitArrival) ? "the AMR" : "the PLC";
+            Event(r, "WAIT_TIMEOUT_WARNING", $"{Station(r.Leg, phase)} {phase}: waiting for {what} for more than {w.Limit} s ({stage})", "WCS");
+            logger.LogWarning("Step {Phase} of {Station} waits for {What} for more than {Limit} s. {EventCode}", phase, Station(r.Leg, phase), what, w.Limit, "WAIT_TIMEOUT_WARNING");
+        }
+        return 0;
+    }, ct);
+
+    /// <summary>The steps an operator should look at: a manual trigger, a paused step (request lost), a latched or failed station, a step waiting too long.</summary>
+    public Task<IReadOnlyList<PlanAttention>> AttentionAsync(CancellationToken ct = default) => uow.ExecuteAsync<IReadOnlyList<PlanAttention>>(async t =>
+    {
+        var list = new List<PlanAttention>();
+        foreach (var (r, phase, s) in await ActiveStepsAsync(t))
+        {
+            var pick = phase == LegPhase.Drop ? await repo.GetStateAsync(r.Leg.Id, LegPhase.Pick, t) : null;
+            var wait = Waiting(r, phase, s, pick);
+            string? kind = s?.Stage switch
+            {
+                LegTriggerStage.AwaitManualTrigger => "ManualTrigger",
+                LegTriggerStage.Paused => "RequestLost",
+                LegTriggerStage.Failed => s.Note?.StartsWith(FaultNote, StringComparison.Ordinal) == true ? "Fault" : "Failed",
+                _ => null,
+            };
+            if (kind is null && wait is { } w && w.Seconds >= w.Limit) kind = "Overdue";
+            if (kind is null) continue;
+            list.Add(new PlanAttention(r.Leg.Id, r.Order.Id, r.Order.RequestKey, r.Order.ProcessCode, phase.ToString(), Station(r.Leg, phase), kind, (s?.Stage ?? LegTriggerStage.AwaitArrival).ToString(),
+                s?.Note, wait?.Seconds, s?.Note?.Contains(InStation, StringComparison.Ordinal) == true));
+        }
+        return list;
+    }, ct);
 }
+
+/// <summary>CR-107: a step an operator should look at.</summary>
+public sealed record PlanAttention(Guid LegId, Guid OrderId, string RequestKey, string ProcessCode, string Phase, string Station, string Kind, string Stage, string? Note, int? WaitSeconds, bool Safety);

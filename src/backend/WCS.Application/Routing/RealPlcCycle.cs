@@ -15,10 +15,12 @@ namespace WCS.Application.Routing;
 ///  2. a new PLC_MissionRequest (1 = a rack leaves the station, 2 = the station wants a rack) goes through the SAME request rules as the simulation (CR-077 / CR-079);
 ///  3. PLC_ReaddyTranfer and PLC_MissionCompleted are offered to the step that waits for them;
 ///  4. Mission_Feedback follows the order of the station: 0 no AMR yet, 1-3 the AMR (the plan's table), 10 error;
-///  5. the saved WCS → PLC values are sent through the guarded PLC write path. WCS never writes 0 to clear a signal (the PLC does).
+///  5. the saved WCS → PLC values are sent through the guarded PLC write path.
+/// CR-107 (project owner, as the test app): the cycle of a station ends with AGV_ = 0 and Mission_Feedback = 0 written by WCS; a PLC error latches the station (0 / 10); a lost request pauses the step;
+/// without the last "left" callback the RCS task status 9 counts; waiting too long gives a warning; in the manual trigger mode a request waits for an operator.
 /// </summary>
 public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPlanService plans, IRoutingRepository routing, IPlcRuntime runtime, PlcSignalHandshake requests, RcsPlanHandshake handshake,
-    PlcSimulationState simulation, IExecutionModeGate mode, IClock clock, IPlcEvents events, ILegDispatcher dispatcher, LegAssignmentThrottle throttle, PlcActivationState activations, IOptions<RouteEngineOptions> options, ILogger<RealPlcCycle> logger)
+    PlcSimulationState simulation, IExecutionModeGate mode, IClock clock, IPlcEvents events, ILegDispatcher dispatcher, IRouteEngine engine, LegAssignmentThrottle throttle, PlcActivationState activations, IOptions<RouteEngineOptions> options, ILogger<RealPlcCycle> logger)
 {
     private static readonly string[] Inputs = [PlcSignalNames.MissionRequest, PlcSignalNames.Ready, PlcSignalNames.MissionCompleted];
     private static readonly TimeSpan RetryFailedWrite = TimeSpan.FromSeconds(2);
@@ -49,8 +51,14 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             try { await ReadAsync(port, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "The PLC cycle of station {Station} failed. {EventCode}", port.Station, "PLC_CYCLE_FAILED"); }
         }
+        try { await WithdrawnAsync(ports, ct); }   // CR-108
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The withdrawn requests could not be checked. {EventCode}", "REQUEST_WITHDRAW_CHECK_FAILED"); }
         try { await AssignAsync(ports, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The AMR of a task could not be asked from the RCS. {EventCode}", "PLC_AMR_QUERY_FAILED"); }
+        try { await handshake.ExitByStatusAsync(dispatcher.QueryAsync, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The RCS task status could not be checked. {EventCode}", "RCS_PLAN_EXIT_QUERY_FAILED"); }
+        try { await handshake.WarnOverdueAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The waiting steps could not be checked. {EventCode}", "WAIT_CHECK_FAILED"); }
         try { await FeedbackAsync(ports, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogError(ex, "Mission_Feedback could not be prepared. {EventCode}", "PLC_FEEDBACK_FAILED"); }
         await WriteAsync(ct);
@@ -67,7 +75,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             var memory = await uow.ExecuteAsync(async t =>
             {
                 var row = await repo.GetSignalAsync(port.Station, signal, t);
-                var raised = false;
+                var raised = false; var changed = false;
                 if (row is null)
                 {   // the first value ever seen is only remembered: what stood there before WCS looked is not a new signal
                     row = new PlcSignalMemory(port.Station, signal, value, clock.UtcNow);
@@ -77,12 +85,20 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
                 else if (row.Change(value, clock.UtcNow))
                 {
                     events.Log(PlcLogLevel.Info, port.PlcId, port.Station, "PLAN_SIGNAL_CHANGED", $"{signal} = {value}", WCS.Application.Logging.LogArgs.Of(("signal", signal), ("value", value)));
-                    raised = value != 0;
+                    raised = value != 0; changed = true;
                 }
-                return (row.Value, row.ChangedAt, row.Handled, Raised: raised);
+                // CR-107: manual trigger mode - a new request waits for an operator to create the task (an operator offer goes through)
+                if (raised && signal == PlcSignalNames.MissionRequest && value is 1 or 2 && row.Note is null && await plans.ManualTriggerAsync(t))
+                {
+                    row.Ignore($"{PlcSignalMemory.ManualCreateNote}: waits for an operator to create the task");
+                    events.Log(PlcLogLevel.Info, port.PlcId, port.Station, "PLAN_REQUEST_MANUAL", $"{signal} = {value}: manual trigger mode, waits for an operator", WCS.Application.Logging.LogArgs.Of(("signal", signal), ("value", value)));
+                }
+                return (row.Value, row.ChangedAt, row.Handled, Raised: raised, Changed: changed);
             }, ct);
+            // CR-107: a step that has not let the AMR in yet is paused when its station drops the request
+            if (memory.Changed && signal == PlcSignalNames.MissionRequest) await handshake.RequestChangedAsync(port.Location, memory.Value, ct);
             // CR-101: a request raised again right after the last counted one is a bouncing signal
-            if (memory.Raised && signal == PlcSignalNames.MissionRequest && !activations.Count(port.Station, memory.ChangedAt, TimeSpan.FromSeconds(options.Value.RequestRepeatSeconds)))
+            if (memory.Raised && memory.Value != 10 && signal == PlcSignalNames.MissionRequest && !activations.Count(port.Station, memory.ChangedAt, TimeSpan.FromSeconds(options.Value.RequestRepeatSeconds)))
             {
                 await uow.ExecuteAsync(async t =>
                 {
@@ -97,7 +113,16 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             }
             if (memory.Handled || memory.Value == 0) continue;
 
-            if (signal == PlcSignalNames.MissionRequest)
+            if (signal == PlcSignalNames.MissionRequest && memory.Value == 10)
+            {   // CR-107: error 10 of the station latches its active step; it never creates an order
+                if (await handshake.TryRealSignalAsync(port.Station, port.Location, signal, memory.Value, memory.ChangedAt, ct))
+                    await uow.ExecuteAsync(async t =>
+                    {
+                        if (await repo.GetSignalAsync(port.Station, signal, t) is { } row && row.ChangedAt == memory.ChangedAt) row.Ignore("PLC_ERROR: the active step is latched");
+                        return 0;
+                    }, ct);
+            }
+            else if (signal == PlcSignalNames.MissionRequest)
             {
                 var entry = await requests.RealRequestAsync(port.Station, port.PlcId, port.Location, memory.Value, memory.ChangedAt, ct);
                 await uow.ExecuteAsync(async t =>
@@ -123,6 +148,34 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
                     if (await repo.GetSignalAsync(port.Station, signal, t) is { } row && row.ChangedAt == memory.ChangedAt) row.Take(null);
                     return 0;
                 }, ct);
+        }
+    }
+
+    /// <summary>
+    /// CR-108 (project owner, as the test app): a station that no longer asks for at least the bounce time (RouteEngine:RequestRepeatSeconds). Its waiting order (value not 1) is cancelled while nothing was sent to the RCS; its open request to receive a rack
+    /// (value not 2) is closed, so no task brings it one. Nothing is written to the PLC.
+    /// </summary>
+    private async Task WithdrawnAsync(IReadOnlyList<Port> ports, CancellationToken ct)
+    {
+        if (!options.Value.CancelWaitingOnWithdraw) return;
+        var hold = TimeSpan.FromSeconds(Math.Max(0, options.Value.RequestRepeatSeconds));   // a signal back to 0 for a moment is a bounce (CR-101), not a withdrawal
+        foreach (var port in ports)
+        {
+            var row = await uow.ExecuteAsync(async t => await repo.GetSignalAsync(port.Station, PlcSignalNames.MissionRequest, t) is { } r ? (r.Value, r.ChangedAt, r.OrderId) : ((int, DateTimeOffset, Guid?)?)null, ct);
+            if (row is not { } x || clock.UtcNow - x.Item2 < hold) continue;
+            var (value, _, orderId) = x;
+            if (value != 1 && orderId is { } id && await engine.WithdrawRequestAsync(id, port.Location, value, ct))
+                events.Log(PlcLogLevel.Warning, port.PlcId, port.Station, "PLAN_REQUEST_WITHDRAWN", $"PLC_MissionRequest = {value}: the waiting order is cancelled", WCS.Application.Logging.LogArgs.Of(("value", value)));
+            if (value == 2) continue;
+            await uow.ExecuteAsync(async t =>
+            {
+                if (await routing.FindOpenReceiveRequestAsync(port.Location, t) is { Source: PlcSignalNames.Actor } open)
+                {
+                    open.Withdraw(clock.UtcNow);
+                    events.Log(PlcLogLevel.Warning, port.PlcId, port.Station, "PLAN_RECEIVE_WITHDRAWN", $"PLC_MissionRequest = {value}: the request to receive a rack is closed", WCS.Application.Logging.LogArgs.Of(("value", value)));
+                }
+                return 0;
+            }, ct);
         }
     }
 
@@ -168,8 +221,15 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             if (await repo.GetSignalAsync(port.Station, PlcSignalNames.MissionRequest, t) is not { OrderId: { } orderId }) continue;
             if (await routing.GetOrderAsync(orderId, t) is not { } order) continue;
             var last = await repo.LastWriteAsync(port.Station, PlcSignalNames.Feedback, orderId, t);
+            // CR-107: the step of this station decides first: its cycle ended (0), a latched error (10), a failed PLC evaluation or a cancelled step (0)
+            var step = order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault() is { } leg0 ? (await repo.ListStatesAsync(leg0.Id, t))
+                .Where(s => string.Equals(s.Phase == LegPhase.Pick ? leg0.SourceLocationCode : leg0.DestinationLocationCode, port.Location, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(s => s.Phase).FirstOrDefault() : null;
             int value;
-            if (order.State is OrderState.Failed or OrderState.Cancelled or OrderState.ReconciliationRequired) value = 10;
+            if (step is { Stage: LegTriggerStage.Completed }) value = 0;
+            else if (step is { Stage: LegTriggerStage.Failed }) value = step.Note?.StartsWith(RcsPlanHandshake.FaultNote, StringComparison.Ordinal) == true ? 10 : 0;
+            else if (order.State is OrderState.Cancelled or OrderState.Completed) value = 0;
+            else if (order.State is OrderState.Failed or OrderState.ReconciliationRequired) value = 10;
             else if (order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault(l => l.RobotCode is not null)?.RobotCode is { } robot)
                 value = await plans.AmrNumberAsync(order.ProcessCode, robot, t);
             else value = 0;
@@ -197,7 +257,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             PlcWriteState state; string? detail = null;
             var over = await uow.ExecuteAsync(async t => await routing.GetOrderAsync(w.OrderId, t) is { IsTerminal: true }, ct);
             if (superseded) { state = PlcWriteState.Cancelled; detail = "A newer value waits for the same register"; }
-            else if (over && w.Signal != PlcSignalNames.Feedback) state = PlcWriteState.Cancelled;
+            else if (over && w.Signal != PlcSignalNames.Feedback && w.Value != 0) state = PlcWriteState.Cancelled;   // CR-107: the clearing 0 is still written
             else if (over && clock.UtcNow - w.CreatedAt > TimeSpan.FromSeconds(options.Value.StaleWriteSeconds)) { state = PlcWriteState.Cancelled; detail = $"The order ended and the value waited longer than {options.Value.StaleWriteSeconds} s"; }
             else if (w.Shadow) { state = PlcWriteState.Shadow; detail = "Shadow run: not sent"; }
             else

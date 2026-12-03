@@ -22,4 +22,6 @@ public class StationReceiveRequest
     public Guid? FulfilledByOrderId { get; private set; }
 
     public void Fulfil(Guid orderId, DateTimeOffset now) { if (FulfilledAt is null) { FulfilledAt = now; FulfilledByOrderId = orderId; } }
+    /// <summary>CR-108: the station no longer asks: closed without an order (FulfilledByOrderId stays NULL).</summary>
+    public void Withdraw(DateTimeOffset now) { if (FulfilledAt is null) FulfilledAt = now; }
 }

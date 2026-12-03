@@ -25,6 +25,10 @@ public interface IRouteEngine
     /// <summary>CR-050: the AGV system says it cannot go on with a leg. No approved rule says what follows, so it is only recorded on the order: no state, inventory or reservation changes.</summary>
     Task ReportLegProblemAsync(Guid legId, string code, string detail, CancellationToken ct = default);
     Task<OrderDto> CancelAsync(Guid orderId, string reason, string? user, CancellationToken ct = default);
+    /// <summary>CR-107: ends an order after its RCS task was cancelled by a PLC failure or an operator. cancel = nothing was picked (cancelled); otherwise the rack position is unknown (reconciliation).</summary>
+    Task AbortPlannedAsync(Guid orderId, bool cancel, string reason, string actor, CancellationToken ct = default);
+    /// <summary>CR-108: the station that created a waiting order no longer asks.</summary>
+    Task<bool> WithdrawRequestAsync(Guid orderId, string station, int value, CancellationToken ct = default);
     /// <summary>CR-042 (OQ-42-08): an Admin confirms that the racks a FAILED order moved may be used again. Moves nothing and changes no inventory.</summary>
     Task<OrderDto> ReleaseRacksAsync(Guid orderId, string reason, string? user, CancellationToken ct = default);
     /// <summary>CR-042: queue scopes whose oldest waiting request has waited longer than the configured time. Read only.</summary>
@@ -753,6 +757,7 @@ public sealed partial class RouteEngine(
                 //         One leg = one independent RCS task (the contract of ILegDispatcher). Only the PORT check stays: a port with another active Station Transaction is a PLC / Station matter.
                 if (leg.State == LegState.Ready)
                 {
+                    if (await PairCheckAsync(order, leg, t) is not null) return null;   // CR-108
                     if (!await stations.CanOpenAsync(order, leg, leg.SourceLocationCode!, t)
                         || (leg.DestinationLocationCode is { } mdc && !await stations.CanOpenAsync(order, leg, mdc, t)))
                     {
@@ -1001,6 +1006,93 @@ public sealed partial class RouteEngine(
         }, ct);
         await notifier.PublishAsync([new WcsEvent("OrderChanged", new { orderId })], ct);
         return await GetDtoAsync(orderId, ct);
+    }
+
+    public async Task AbortPlannedAsync(Guid orderId, bool cancel, string reason, string actor, CancellationToken ct = default)
+    {
+        using var _frame = DiagnosticContext.Begin(await CorrelationOfOrderAsync(orderId, ct));
+        await uow.ExecuteAsync(async t =>
+        {
+            if (await routing.GetOrderAsync(orderId, t) is not { IsTerminal: false } order || order.State == OrderState.ReconciliationRequired) return 0;
+            var now = clock.UtcNow;
+            if (!cancel)
+            {   // the AMR may hold or have put down the rack: a person checks where it is
+                order.TransitionTo(OrderState.ReconciliationRequired, reason, WaitKind.None, now);
+                Event(order, null, null, "RECONCILIATION_REQUIRED", $"{reason} ({actor})");
+                return 0;
+            }
+            await CancelPlannedCoreAsync(order, reason, actor, t);
+            return 0;
+        }, ct);
+        await notifier.PublishAsync([new WcsEvent("OrderChanged", new { orderId })], ct);
+    }
+
+    private async Task CancelPlannedCoreAsync(TransportOrder order, string reason, string actor, CancellationToken t)
+    {
+        var now = clock.UtcNow;
+        foreach (var leg in order.Legs.Where(l => !l.IsTerminal))
+        {
+            await ReleaseLegReservationsAsync(leg, t);
+            leg.TransitionTo(LegState.Cancelled, reason, WaitKind.None, now);
+            await stations.FailForLegAsync(leg.Id, "ORDER_CANCELLED", t);
+        }
+        order.TransitionTo(OrderState.Cancelled, reason, WaitKind.None, now);
+        Event(order, null, null, "ORDER_CANCELLED", $"{reason} by {actor}");
+    }
+
+    /// <summary>CR-108: the orders the rule applies to - a physical PLC request, a process whose plan uses the physical PLC, no rack exchange (CR-073 untouched).</summary>
+    private async Task<RcsPlanDefinition?> PairRuleAsync(TransportOrder order, CancellationToken t)
+    {
+        if (!routeOptions.Value.CancelWaitingOnWithdraw || order.ExecutionMode != WCS.Domain.Rcs.ExecutionMode.Real || order.ExchangeGroup is not null
+            || !order.RequestKey.StartsWith(PlcSignalHandshake.RealRequestKeyPrefix, StringComparison.Ordinal)) return null;
+        return await plans.EnabledAsync(order.ProcessCode, t) is { } plan && plan.RealPlc != RealPlcModes.Off ? plan : null;
+    }
+
+    /// <summary>
+    /// CR-108: right before a task is sent to the RCS. The station the rack is taken from must still ask (1): otherwise the order is cancelled (nothing was sent). A PLC station the rack is
+    /// brought to must still ask (2): otherwise the leg waits until it asks again. A value WCS never read is not checked. NULL = send.
+    /// </summary>
+    private async Task<string?> PairCheckAsync(TransportOrder order, TransportLeg leg, CancellationToken t)
+    {
+        if (await PairRuleAsync(order, t) is not { } plan) return null;
+        var now = clock.UtcNow;
+        if (string.Equals(leg.SourceLocationCode, order.RequestLocationCode, StringComparison.OrdinalIgnoreCase)
+            && await plans.RequestValueAtAsync(order.RequestLocationCode, t) is { } source && source != 1)
+        {
+            await CancelPlannedCoreAsync(order, $"REQUEST_WITHDRAWN: PLC_MissionRequest of {order.RequestLocationCode} = {source} before the task was sent", Wcs, t);
+            logger.LogWarning("Order {RequestKey} cancelled before dispatch: {Station} no longer asks. {EventCode}", order.RequestKey, order.RequestLocationCode, "REQUEST_WITHDRAWN");
+            return "cancelled";
+        }
+        if (RequireReceive && !plan.SkipReceiveRequest && leg.DestinationLocationCode is { } dest && order.Snapshot.Step(leg.StepKey)?.DestinationMode == DestinationMode.Candidates
+            && await plans.RequestValueAtAsync(dest, t) is { } drop && drop != 2)
+        {
+            if (leg.StateReason != "PAIR_NOT_REQUESTING") Event(order, leg, null, "LEG_HELD_PAIR", $"{dest}: PLC_MissionRequest = {drop}, 2 expected; the task is sent when it asks again");
+            leg.TransitionTo(LegState.Ready, "PAIR_NOT_REQUESTING", WaitKind.None, now);
+            return "held";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// CR-108: the station that created a waiting order no longer asks (its PLC_MissionRequest is not 1 any more). The order is cancelled while nothing was sent to the RCS; once a task exists the
+    /// step rules of CR-107 apply. Returns true when the order was cancelled.
+    /// </summary>
+    public async Task<bool> WithdrawRequestAsync(Guid orderId, string station, int value, CancellationToken ct = default)
+    {
+        var cancelled = await uow.ExecuteAsync(async t =>
+        {
+            if (await routing.GetOrderAsync(orderId, t) is not { IsTerminal: false } order || order.State == OrderState.ReconciliationRequired) return false;
+            if (await PairRuleAsync(order, t) is null) return false;
+            if (order.Legs.Any(l => l.AgvTaskCode is not null || l.State == LegState.InProgress || l.IsTerminal)) return false;   // sent, being sent, or done: not a waiting order
+            await CancelPlannedCoreAsync(order, $"REQUEST_WITHDRAWN: PLC_MissionRequest of {station} = {value} while the order waited", "PLC", t);
+            return true;
+        }, ct);
+        if (cancelled)
+        {
+            logger.LogWarning("Waiting order of {Station} cancelled: the station no longer asks. {EventCode}", station, "REQUEST_WITHDRAWN");
+            await notifier.PublishAsync([new WcsEvent("OrderChanged", new { orderId })], ct);
+        }
+        return cancelled;
     }
 
     public async Task<OrderDto> ReleaseRacksAsync(Guid orderId, string reason, string? user, CancellationToken ct = default)
