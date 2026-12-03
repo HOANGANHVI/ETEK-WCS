@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: trang /tasks có khoảng trống khá lớn, cần tối ưu giao diện). **Đã triển khai trên nhánh `feature/cr-112-tasks-layout`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: trang /tasks có khoảng trống khá lớn, cần tối ưu giao diện). **Đã triển khai và merge vào `main` 2026-12-03 (merge 7bf0f30)** |
 | **Phạm vi** | Chỉ giao diện tab *Quản lý nhiệm vụ*. Không đổi backend, API, database, PLC, RCS, dữ liệu hay hành vi chọn / thao tác |
 
 ## Nguyên nhân
