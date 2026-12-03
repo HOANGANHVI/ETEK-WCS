@@ -11,6 +11,7 @@ import { MODE_VI, NO_SOURCE_VI } from '../../i18n/config'
 import { ALLOWED_KIND_VI, flowInfo, LOCATION_TYPE_VI, RACK_KIND_VI, TASK_STATE_VI, AGV_ROLE_VI } from '../../i18n/vi'
 import type { TaskState } from '../../api/types'
 import { Field, Switch } from './FormKit'
+import { DeployedProcessesPanel } from './DeployedProcessesPanel'
 import { fromApiError, type Errors } from './formUtils'
 
 const EVENTS = ['InventoryChanged', 'AgvStatusChanged', 'TaskStateChanged'] as const
@@ -56,7 +57,10 @@ function OperationsView({ ops, onChanged }: { ops: OperationsView; onChanged: ()
         </Panel>
       </div>
 
-      <Panel title={tr('config.flowsPanel')} flush>
+      {/* CR-115: the processes really deployed (Phase 2); the retired Phase 1 flows appear only while ProcessFlows:LegacyEnabled is switched on again */}
+      <DeployedProcessesPanel />
+
+      {ops.flows.length > 0 && <Panel title={tr('config.legacyFlowsPanel')} flush>
         <div className="table-wrap">
           <table className="grid">
             <thead><tr><th>{tr('config.flowCol')}</th><th>{tr('config.flowRack')}</th><th>{tr('config.flowAgv')}</th><th>{tr('config.flowStations')}</th><th>{tr('config.flowSource')}</th><th>{tr('config.flowDestination')}</th><th>{tr('config.flowNoBind')}</th></tr></thead>
@@ -75,7 +79,7 @@ function OperationsView({ ops, onChanged }: { ops: OperationsView; onChanged: ()
             </tbody>
           </table>
         </div>
-      </Panel>
+      </Panel>}
 
       <Panel title={tr('config.agvPanel')} flush>
         <div className="table-wrap">

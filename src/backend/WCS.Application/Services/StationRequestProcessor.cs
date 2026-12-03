@@ -20,13 +20,14 @@ namespace WCS.Application.Services;
 /// </summary>
 public sealed class StationRequestProcessor(IStationSignalService stations, ITaskOrchestrator orchestrator, IRcsDispatchGuard rcsGuard, IMaintenanceGate maintenance,
     IStationRequestRepository requests, IUnitOfWork uow, IClock clock, IOptions<SchedulerOptions> options, ILogger<StationRequestProcessor> logger,
-    WCS.Application.Plc.IStationSignalOwnership ownership)
+    WCS.Application.Plc.IStationSignalOwnership ownership, WCS.Application.Flows.IFlowCatalog? flows = null)
 {
     private const int BatchSize = 100;
 
     /// <summary>Returns the number of requests accepted in this pass (including re-detected requests that were already accepted).</summary>
     public async Task<int> RunOnceAsync(CancellationToken ct = default)
     {
+        if (flows is { Enabled: false }) return 0;   // CR-115: the Phase 1 flows are retired; a station signal is never turned into a BP task
         var handled = 0;
         var alreadyAccepted = new List<StationRequest>();
         var alreadyRejected = new List<StationRequest>();

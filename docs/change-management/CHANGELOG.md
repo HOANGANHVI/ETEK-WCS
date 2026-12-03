@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-115 Phase 1 flows retired (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-115-retire-bp-flows 2026-12-03 (not merged yet)
+
+- New switch `ProcessFlows:LegacyEnabled` (default false): the BP flows are not loaded, `/api/flows` is empty, a BP task is refused (`LEGACY_FLOWS_RETIRED`), station requests of the task engine are not taken, and the flows no longer take part in the Real-mode readiness, the RCS location list or the location warnings. The configuration shows the deployed Phase 2 processes with links to the process page. No migration; rollback = switch on.
+
 ## CR-112 Tasks page layout (2026-12-03) – IMPLEMENTED and MERGED to main 2026-12-03 (merge 7bf0f30)
 
 - The order detail on the tasks page uses the same bounded, scrolling frame as the task detail; side by side, the detail takes the height of the list row so both columns end on one line. Front end only, no migration, API unchanged.

@@ -68,6 +68,9 @@ interface Row { code: string; positionCode: string; type: string }
 
 function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsView; locationCodes: string[]; onSaved: () => void }) {
   const t = useT()
+  // CR-115: the Phase 1 flows are retired: their RCS mapping table is shown only while the server still offers them (the saved values are kept)
+  const legacy = useApi(useCallback(() => api.flows(), []))
+  const legacyFlows = (legacy.data?.length ?? 0) > 0
   const v = view.realRcs.values
   const [general, setGeneral] = useState({ servicePath: v.servicePath, clientCode: v.clientCode, cancelMode: v.cancelMode, port: String(v.port), timeoutSeconds: String(v.timeoutSeconds), statusCheckSeconds: String(v.statusCheckSeconds) })
   const [rows, setRows] = useState<Row[]>(() => Object.entries(v.locations).map(([code, m]) => ({ code, positionCode: m.positionCode, type: m.type })).sort((a, b) => a.code.localeCompare(b.code)))
@@ -131,6 +134,7 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
         {missing.length > 0 && <Button onClick={() => setRows([...rows, ...missing.map((code) => ({ code, positionCode: '', type: '00' }))])}>{t('runtime.fillLocations')}</Button>}
       </div>
 
+      {legacyFlows && <>
       <h3>{t('runtime.processes')}</h3>
       <div className="rs-scroll">
         <table className="rs-table" data-table="flows">
@@ -138,6 +142,7 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
           <tbody>{FLOWS.map((f) => <tr key={f} data-flow={f}><th scope="row">{f}</th><MappingFields value={flows[f]} paths={FLOW_PATHS} onChange={(m) => setFlows({ ...flows, [f]: m })} /></tr>)}</tbody>
         </table>
       </div>
+      </>}
 
       <h3>{t('runtime.legTitle')}</h3>
       <p className="muted small">{t('runtime.legHint')}</p>

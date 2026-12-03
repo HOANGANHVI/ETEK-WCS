@@ -152,6 +152,7 @@ public sealed partial class OperationalConfigService(
         var warnings = new List<LocationBlocker>();
         void Flows(string warning, Func<FlowRuleOptions, bool> uses)
         {
+            if (!flowOptions.Value.LegacyEnabled) return;   // CR-115: retired flows keep no location
             var names = flowOptions.Value.Flows.Where(f => uses(f.Value)).Select(f => f.Key.ToUpperInvariant().Replace("BP", "BP-")).Order(StringComparer.Ordinal).ToList();
             if (names.Count > 0) warnings.Add(new(warning, string.Join(", ", names)));
         }
