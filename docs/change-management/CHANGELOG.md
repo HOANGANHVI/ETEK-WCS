@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-118 RCS check uses the polling (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-118-rcs-check-uses-polling 2026-12-03 (not merged yet)
+
+- When the TCP port is open, the RCS connection check reads the stored state of the real queryAgvStatus polling: a fresh answer reports OK (protocol and authentication confirmed), polling without a fresh answer reports a failure with the last error. Without real polling the TCP result stays. Nothing is sent to the RCS; no migration.
+
 ## CR-115 Phase 1 flows retired (2026-12-03) – IMPLEMENTED and MERGED to main 2026-12-03 (5000898, merge 49c84e6)
 
 - New switch `ProcessFlows:LegacyEnabled` (default false): the BP flows are not loaded, `/api/flows` is empty, a BP task is refused (`LEGACY_FLOWS_RETIRED`), station requests of the task engine are not taken, and the flows no longer take part in the Real-mode readiness, the RCS location list or the location warnings. The configuration shows the deployed Phase 2 processes with links to the process page. No migration; rollback = switch on.

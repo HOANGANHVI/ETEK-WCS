@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using WCS.Application.Abstractions;
+using WCS.Application.Fleet;
+using WCS.Domain.Fleet;
 using WCS.Domain.Common;
 
 namespace WCS.Application.Config;
@@ -16,7 +19,10 @@ public sealed class ConnectionConfigService(
     ISecretProtector protector,
     IConnectionProbe probe,
     IClock clock,
-    ILogger<ConnectionConfigService> logger)
+    ILogger<ConnectionConfigService> logger,
+    IRcsFleetQuery? fleetQuery = null,
+    IRcsFleetRepository? fleetRepo = null,
+    IOptions<RcsFleetOptions>? fleetOptions = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -119,6 +125,8 @@ public sealed class ConnectionConfigService(
             {
                 var p = await probe.ProbeAsync(kind, host, port.Value, TimeSpan.FromMilliseconds(timeout.Value), ct);
                 result = Done(p.Outcome, p.Mode, p.Message, p.Error, p.LatencyMs);
+                if (kind == ConnectionKind.Rcs && p.Outcome == ConnectionTestOutcome.Success && await PollingEvidenceAsync(ct) is { } e)
+                    result = Done(e.Outcome, p.Mode, e.Message, e.Error, p.LatencyMs);
             }
         }
 
@@ -131,6 +139,26 @@ public sealed class ConnectionConfigService(
             }, ct);
         logger.LogInformation("Connection check {Kind}: {Outcome} ({Mode})", kind, result.Outcome, result.Mode);
         return result;
+    }
+
+    /// <summary>
+    /// CR-118: an open TCP port says nothing about the RCS API. The fleet polling (queryAgvStatus to the real RCS, every few seconds) does: when it is running, its
+    /// last answer is the evidence. A fresh successful answer = the RCS answers its API (protocol and authentication confirmed by the polling); polling that runs
+    /// but gets no fresh answer = the RCS does not answer. Nothing is sent here – only the stored polling state is read. NULL = no evidence (simulated fleet, or the
+    /// real polling is not running): the plain TCP result stays.
+    /// </summary>
+    private async Task<(ConnectionTestOutcome Outcome, string Message, string? Error)?> PollingEvidenceAsync(CancellationToken ct)
+    {
+        if (fleetQuery is not { Source: FleetSource.Real } || fleetRepo is null) return null;
+        var state = await uow.ExecuteAsync(t => fleetRepo.GetStateAsync(FleetSource.Real, t), ct);
+        var fresh = TimeSpan.FromSeconds((fleetOptions?.Value ?? new RcsFleetOptions()).EffectiveStaleAfter);
+        var now = clock.UtcNow;
+        bool Recent(DateTimeOffset? at) => at is { } a && now - a <= fresh;
+        if (state is null || !Recent(state.LastAttemptAt)) return null;
+        if (Recent(state.LastSuccessAt))
+            return (ConnectionTestOutcome.Success, $"[RCS_API_OK] queryAgvStatus {state.LastSuccessAt!.Value.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz} · {state.LastAmrCount} AMR", null);
+        var last = state.LastSuccessAt is { } ls ? $" · {ls.ToLocalTime():yyyy-MM-dd HH:mm:ss zzz}" : "";
+        return (ConnectionTestOutcome.Failed, $"[RCS_API_NOT_ANSWERING] {state.LastErrorCode ?? "?"} ×{state.ConsecutiveFailures}{last}", state.LastErrorCode);
     }
 
     // ------------------------------------------------------------------ helpers
