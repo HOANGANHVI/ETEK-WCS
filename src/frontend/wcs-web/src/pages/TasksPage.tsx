@@ -182,9 +182,9 @@ export function TasksPage() {
           <TaskDetail key={selectedId} id={selectedId} codes={codes} askCancel={isAdmin && cancelFor === selectedId} isAdmin={isAdmin}
             onCancelDone={() => setCancelFor(null)} onEdit={(t) => setDialog({ kind: 'edit', task: t })} onDelete={(t) => setDialog({ kind: 'delete', task: t })} />
         )}
+        {/* CR-113: under the list, beside the detail (the detail runs down beside both) */}
+        <RequestOverview className="task-overview" />
       </div>
-
-      <RequestOverview />
 
       {dialog?.kind === 'create' && <CreateTaskDialog onClose={() => setDialog(null)} onCreated={(t) => { setDialog(null); setParams({ id: t.id }); tasks.reload() }} onOrderCreated={() => { setDialog(null); void navigate('/routing') }} />}
       {dialog?.kind === 'edit' && <EditTaskDialog task={dialog.task} stationCode={codes.loc(dialog.task.requestLocationId)} onClose={() => setDialog(null)} onChanged={() => tasks.reload()} />}

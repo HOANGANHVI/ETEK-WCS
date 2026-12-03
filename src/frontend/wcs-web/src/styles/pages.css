@@ -84,6 +84,13 @@
   .task-layout.with-detail > .task-detail { align-self: stretch; contain: size; max-height: none; min-height: calc(100vh - 150px); }
   .task-layout.with-detail > .task-detail .panel-body { flex: 1 1 auto; }
 }
+/* CR-113: the list and "all transport requests" share the left column; the detail runs down beside both (it is no longer cut at the list) */
+@media (min-width: 1101px) {
+  .task-layout.with-detail > .panel:first-child { grid-column: 1; grid-row: 1; }
+  .task-layout.with-detail > .task-detail { grid-column: 2; grid-row: 1 / span 2; }
+  .task-layout.with-detail > .task-overview { grid-column: 1; grid-row: 2; }
+}
+.task-layout > .task-overview { margin: 0; }
 .detail-sec { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .detail-sec:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 .detail-sec h3 { font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .05em; color: var(--accent-text); margin-bottom: 10px; }

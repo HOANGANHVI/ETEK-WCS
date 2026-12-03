@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-113 Tasks page detail height (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-113-tasks-detail-height 2026-12-03 (not merged yet)
+
+- The all-requests panel sits under the list in the left column; the detail runs down beside both. Front end only, no migration, API unchanged.
+
 ## CR-112 Tasks page layout (2026-12-03) – IMPLEMENTED and MERGED to main 2026-12-03 (merge 7bf0f30)
 
 - The order detail on the tasks page uses the same bounded, scrolling frame as the task detail; side by side, the detail takes the height of the list row so both columns end on one line. Front end only, no migration, API unchanged.
