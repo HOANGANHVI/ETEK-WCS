@@ -151,6 +151,8 @@ export const SYSTEM_LOG_TEMPLATES: Record<string, Bilingual> = {
   'RCS plan callback {Method} at {Position} for leg {LegId}: {Message}. {EventCode}': { vi: 'Callback {Method} tại {Position} của chặng {LegId}: {Message}', en: 'RCS plan callback {Method} at {Position} for leg {LegId}: {Message}' },
   'The PLC cycle of station {Station} failed. {EventCode}': { vi: 'Vòng xử lý PLC của trạm {Station} bị lỗi', en: 'The PLC cycle of station {Station} failed' },
   'PLC fault at {Station}: {Note}. {EventCode}': { vi: 'PLC báo lỗi tại {Station}: {Note}', en: 'PLC fault at {Station}: {Note}' },
+  'Cancel of order {OrderId} by {User} refused: {Detail}. {EventCode}': { vi: 'RCS không chấp nhận hủy lệnh {OrderId} ({User}): {Detail}', en: 'Cancel of order {OrderId} by {User} refused: {Detail}' },
+  'Order {OrderId} cancelled by {User} with the RCS: {Detail}; {Result}. {EventCode}': { vi: 'Lệnh {OrderId} được {User} hủy cùng RCS: {Detail}; kết quả {Result}', en: 'Order {OrderId} cancelled by {User} with the RCS: {Detail}; {Result}' },
   'Planned order of leg {LegId} aborted at {Station}: {Note}. {EventCode}': { vi: 'Lệnh của chặng {LegId} bị dừng ở bước {Station}: {Note}', en: 'Planned order of leg {LegId} aborted at {Station}: {Note}' },
   'PLC request lost at {Station}: {Note}. {EventCode}': { vi: 'Trạm {Station} mất yêu cầu giữa chừng: {Note}', en: 'PLC request lost at {Station}: {Note}' },
   'Step {Phase} of {Station} waits for {What} for more than {Limit} s. {EventCode}': { vi: 'Bước {Phase} tại {Station} chờ {What} quá {Limit} s', en: 'Step {Phase} of {Station} waits for {What} for more than {Limit} s' },
