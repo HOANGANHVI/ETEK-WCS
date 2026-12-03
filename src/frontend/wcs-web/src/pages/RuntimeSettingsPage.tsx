@@ -171,7 +171,7 @@ function PlcSection({ view, onSaved }: { view: RuntimeSettingsView; onSaved: () 
       <label className="inline-check"><input type="checkbox" checked={s.allowLiveConnection} onChange={(e) => { setS({ ...s, allowLiveConnection: e.target.checked }); setConfirmed(false) }} /> {t('runtime.plcLive')}</label>
       <label className="inline-check"><input type="checkbox" checked={s.writeEnabled} onChange={(e) => { setS({ ...s, writeEnabled: e.target.checked }); setConfirmed(false) }} /> {t('runtime.plcWrite')}</label>
       {real && <div className="notice notice-warn"><label className="inline-check"><input type="checkbox" data-field="plc-confirm" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> {t('runtime.plcConfirm')}</label></div>}
-      <p className="muted small">{t('runtime.plcGuard', { count: view.plcWriteDeclarations, reserved: view.plcReservedAddresses.join(', ') || '—' })}</p>
+      <p className="muted small">{t('runtime.plcGuard')}</p>
       <p className="muted small">{t('runtime.plcRestart')}</p>
       <SaveBar disabled={real && !confirmed} onSave={async (reason) => { await api.savePlcSettings({ settings: s, confirmRealPlc: real && confirmed, reason }); setConfirmed(false); onSaved() }} />
     </Panel>

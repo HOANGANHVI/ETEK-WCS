@@ -60,8 +60,7 @@ public class Cr046IoMapCatalogTests(DatabaseFixture fixture)
         o.Write.Enabled = true;
         foreach (var name in new[] { "HeartBit", "PLC_ReaddyTranfer" })
         {
-            o.Write.AllowListText = $"PLC-01|A1|{name}|D1700";   // declared, approved, outside the reserved registers
-            var p = new IoPointRef(Guid.NewGuid(), "PLC-01", "A1", name, PlcSignalDirection.SoftwareToPlc, PlcDataType.Int, "D1700", null, null, true, "Command", true);
+            var p = new IoPointRef(Guid.NewGuid(), "PLC-01", "A1", name, PlcSignalDirection.SoftwareToPlc, PlcDataType.Int, "D1700", null, null, true, "Command", true);   // approved, not a PLC input register
             var d = WritePolicy.Evaluate(o, p);
             Assert.False(d.Allowed);
             Assert.Equal("WRITE_SIGNAL_NOT_CONFIRMED", d.Code);

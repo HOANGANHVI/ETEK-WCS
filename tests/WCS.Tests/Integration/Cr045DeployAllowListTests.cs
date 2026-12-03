@@ -42,60 +42,46 @@ public class Cr045DeployAllowListTests
 
     private static IoPointRef Point(string address, string signal = "Request_Ack", string station = "A1", PlcDataType type = PlcDataType.Bool, int? words = null) =>
         new(Guid.NewGuid(), "PLC-01", station, signal, PlcSignalDirection.SoftwareToPlc, type, address, words, type == PlcDataType.String ? "ASCII" : null, true, "Command");
+    private static IoPointRef Input(string address) =>
+        new(Guid.NewGuid(), "PLC-01", "A1", "PLC_MissionRequest", PlcSignalDirection.PlcToSoftware, PlcDataType.Int, address, null, null, false, "Command");
 
     [Fact]
-    public void The_deployment_defaults_enable_no_write_and_declare_nothing()
+    public void The_deployment_defaults_enable_no_write()
     {
         var o = Bind();
         Assert.False(o.AllowLiveConnection); Assert.False(o.Write.Enabled);
-        Assert.Empty(PlcWriteGuard.Declarations(o));
-        Assert.NotEmpty(o.Write.ReservedAddresses);
         Assert.Equal("READ_ONLY", WritePolicy.Evaluate(o, Point("M101")).Code);
         var example = File.ReadAllLines(RepoFile("deployment", ".env.example"));
-        Assert.Contains("PLC_WRITE_ALLOWLIST=", example); Assert.Contains("PLC_WRITE_ENABLED=false", example); Assert.Contains("PLC_ALLOW_LIVE_CONNECTION=false", example);
+        Assert.Contains("PLC_WRITE_ENABLED=false", example); Assert.Contains("PLC_ALLOW_LIVE_CONNECTION=false", example);
     }
 
     [Fact]
-    public void With_both_keys_and_an_empty_list_a_real_write_is_still_refused()
+    public void CR125_with_both_keys_an_approved_point_is_written_without_any_declaration()
     {
         var o = Bind(Keys());
         Assert.Equal(PlcRuntimeMode.RealReadWrite, WritePolicy.EffectiveMode(o));
-        Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, Point("M101")).Code);
-    }
-
-    [Fact]
-    public void The_value_of_the_env_file_declares_exactly_its_points()
-    {
-        var o = Bind(Keys(" PLC-01|A1|Request_Ack|M101 ; PLC-01|A2|Note|D100|4 ;"));
-        Assert.Equal(2, PlcWriteGuard.Declarations(o).Count);
         Assert.True(WritePolicy.Evaluate(o, Point("M101")).Allowed);
-        Assert.True(WritePolicy.Evaluate(o, Point("D100", "Note", "A2", PlcDataType.String, 4)).Allowed);
-        Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, Point("M102")).Code);
-        Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, Point("D100", "Note", "A2", PlcDataType.String, 8)).Code);
+        Assert.True(WritePolicy.Evaluate(o, Point("D1601", "Mission_Feedback", type: PlcDataType.Int), plcPoints: [Input("D1500")]).Allowed);
         Assert.Equal("WRITE_NOT_ALLOWED", WritePolicy.Evaluate(o, Point("M101") with { WriteAllowed = false }).Code);   // the Admin approval is still required
     }
 
     [Theory]
-    [InlineData("D1600")] [InlineData("D1501")] [InlineData("M9200")]
-    public void A_reserved_register_stays_refused_when_the_env_file_declares_it(string address)
+    [InlineData("")]
+    [InlineData("PLC-01|A1|Request_Ack|M999")]
+    [InlineData("garbage")]
+    public void CR125_an_old_allow_list_line_in_the_env_file_is_ignored(string text)
     {
-        var type = address[0] == 'M' ? PlcDataType.Bool : PlcDataType.Int;
-        var o = Bind(Keys($"PLC-01|A1|Request_Ack|{address}"));
-        Assert.Equal(PlcWriteGuard.Reserved, WritePolicy.Evaluate(o, Point(address, type: type)).Code);
+        var o = Bind(Keys(text));
+        Assert.True(WritePolicy.Evaluate(o, Point("M101")).Allowed);
+        Assert.True(WritePolicy.Evaluate(o, Point("D100", "Note", "A2", PlcDataType.String, 4)).Allowed);
     }
 
     [Theory]
-    [InlineData("PLC-01|A1|Request_Ack")]
-    [InlineData("PLC-01|A1|Request_Ack|M101;garbage")]
-    [InlineData("PLC-01|A1|*|M101")]
-    [InlineData("PLC-01||Request_Ack|M101")]
-    [InlineData("PLC-01|A1|Request_Ack|M101|zero")]
-    [InlineData("PLC-01,A1,Request_Ack,M101")]
-    public void One_unreadable_entry_makes_the_whole_value_declare_nothing(string text)
+    [InlineData("D1500")] [InlineData("D1501")]
+    public void CR125_a_register_the_PLC_writes_is_never_written(string address)
     {
-        var o = Bind(Keys(text));
-        o.Write.AllowList.Add(new() { PlcId = "PLC-01", StationId = "A1", Signal = "Request_Ack", Address = "M101" });   // even with a valid structured entry
-        Assert.Null(PlcWriteGuard.ParseAllowList(o.Write.AllowListText));
-        Assert.Equal(PlcWriteGuard.NotDeclared, WritePolicy.Evaluate(o, Point("M101")).Code);
+        var o = Bind(Keys());
+        Assert.Equal(PlcWriteGuard.InputRegister, WritePolicy.Evaluate(o, Point(address, type: PlcDataType.Int), plcPoints: [Input("D1500"), Input("D1501")]).Code);
+        Assert.Equal(PlcWriteGuard.InputRegister, WritePolicy.Evaluate(o, Point("D1499", "Note", "A2", PlcDataType.String, 3), plcPoints: [Input(address)]).Code);   // a string reaching into it
     }
 }

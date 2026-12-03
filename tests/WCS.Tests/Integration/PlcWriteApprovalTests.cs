@@ -80,9 +80,7 @@ public class WriteValueValidatorTests
         var all = new PlcRuntimeOptions { Mode = PlcRuntimeMode.RealReadWrite, AllowLiveConnection = true, Write = new PlcWriteOptions { Enabled = true } };
         var point = new IoPointRef(Guid.NewGuid(), "PLC-01", "A1", "Request_Ack", PlcSignalDirection.SoftwareToPlc, PlcDataType.Bool, "M101", null, null, WriteAllowed: false, "Command", Pollable: true);
         Assert.Equal("WRITE_NOT_ALLOWED", WritePolicy.Evaluate(all, point).Code);                                         // pollable is not enough
-        Assert.Equal("WRITE_NOT_DECLARED", WritePolicy.Evaluate(all, point with { WriteAllowed = true }).Code);              // CR-044: nor is the Admin approval
-        all.Declare(point);
-        Assert.True(WritePolicy.Evaluate(all, point with { WriteAllowed = true }).Allowed);
+        Assert.True(WritePolicy.Evaluate(all, point with { WriteAllowed = true }).Allowed);                                // CR-125: the Admin approval decides, no declaration
         Assert.Equal("READ_ONLY", WritePolicy.Evaluate(new PlcRuntimeOptions { Mode = PlcRuntimeMode.RealReadOnly, AllowLiveConnection = true }, point with { WriteAllowed = true }).Code);   // the mode still wins
     }
 }

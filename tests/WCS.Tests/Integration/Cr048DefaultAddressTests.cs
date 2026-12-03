@@ -157,13 +157,10 @@ public class Cr048DefaultAddressTests(DatabaseFixture fixture)
         Assert.Contains("WRITE_SIGNAL_NOT_CONFIRMED", (await admin.SendJsonAsync(HttpMethod.Put, $"/api/plc/points/{Id(input)}/write-allowed", new { allowed = true })).Raw);
         var o = new PlcRuntimeOptions { Mode = PlcRuntimeMode.RealReadWrite, AllowLiveConnection = true };
         o.Write.Enabled = true;
-        o.Write.AllowListText = "PLC-01|A1|Mission_Feedback|D1601";
-        o.Write.ReservedAddresses.Add("D1600-D1601");
         var point = new IoPointRef(Guid.Parse(Id(p)), "PLC-01", "A1", "Mission_Feedback", PlcSignalDirection.SoftwareToPlc, PlcDataType.Int, "D1601", null, null, true, "Command", true);
-        Assert.Equal("WRITE_ADDRESS_RESERVED", WritePolicy.Evaluate(o, point).Code);
-        o.Write.ReleasedAddressesText = "D1610-D1611";
-        Assert.Equal("WRITE_ADDRESS_RESERVED", WritePolicy.Evaluate(o, point).Code);   // another entry was released
-        o.Write.ReleasedAddressesText = "D1600-D1601";
-        Assert.True(WritePolicy.Evaluate(o, point).Allowed);                            // CR-086: released, declared, approved, read-write
+        var request = new IoPointRef(Guid.Parse(Id(input)), "PLC-01", "A1", "PLC_MissionRequest", PlcSignalDirection.PlcToSoftware, PlcDataType.Int, "D1500", null, null, false, "Command", true);
+        Assert.Equal("WRITE_NOT_ALLOWED", WritePolicy.Evaluate(o, point with { WriteAllowed = false }, plcPoints: [point, request]).Code);   // a default address alone permits no write
+        Assert.True(WritePolicy.Evaluate(o, point, plcPoints: [point, request]).Allowed);                                                  // CR-125: approved, read-write: no declaration needed
+        Assert.Equal(PlcWriteGuard.InputRegister, WritePolicy.Evaluate(o, point with { Address = "D1500" }, plcPoints: [point, request]).Code);   // never the register the PLC writes
     }
 }

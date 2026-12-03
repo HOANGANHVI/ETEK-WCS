@@ -62,10 +62,7 @@ public sealed class PlcRuntime(IServiceScopeFactory scopes, IOptions<PlcRuntimeO
         if (o.Mode != PlcRuntimeMode.Simulator && !o.AllowLiveConnection) notes.Add("[LIVE_CONNECTION_DISABLED] Plc:AllowLiveConnection = false: không mở socket tới PLC thật.");
         if (o.Mode == PlcRuntimeMode.RealReadWrite && effective != PlcRuntimeMode.RealReadWrite)
             notes.Add("[WRITE_KEYS_MISSING] REAL_READ_WRITE đã được yêu cầu nhưng thiếu khóa ghi (AllowLiveConnection, Write.Enabled): hệ thống chạy REAL_READ_ONLY.");
-        if (o.Mode != PlcRuntimeMode.Simulator && PlcWriteGuard.ParseAllowList(o.Write.AllowListText) is null)
-            notes.Add("[WRITE_ALLOWLIST_INVALID] Plc:Write:AllowListText cannot be read: nothing is declared, so nothing is written to a real PLC.");
-        else if (effective == PlcRuntimeMode.RealReadWrite && PlcWriteGuard.Declarations(o).Count == 0)
-            notes.Add("[WRITE_ALLOWLIST_EMPTY] Plc:Write:AllowList is empty: no point is written to a real PLC.");
+        // CR-125: no deployment declaration of write points any more (Plc:Write:AllowList is ignored): the Admin write approval of each point decides
         if (o.Mode == PlcRuntimeMode.Simulator) notes.Add("[SIMULATOR_MODE] Chế độ mô phỏng: không có kết nối nào tới PLC vật lý.");
         return new PlcRuntimeInfo(o.Mode.ToString(), effective.ToString(), o.AllowLiveConnection, o.Write.Enabled, WritePolicy.WriteKeysComplete(o), _running, notes, WritePolicy.MissingWriteKeys(o));
     }
@@ -178,17 +175,17 @@ public sealed class PlcRuntime(IServiceScopeFactory scopes, IOptions<PlcRuntimeO
         catch (Exception) { /* diagnostics must never disturb start-up */ }
     }
 
-    /// <summary>CR-044: says at start-up / reload which configured points the write guard refuses, so an address that collides with a reserved register is seen before anyone writes. Reading is not touched.</summary>
+    /// <summary>CR-125: says at start-up / reload which configured WCS -> PLC points sit on a register the PLC writes (they are always refused in a real mode). Reading is not touched.</summary>
     private void LogWriteGuardCheck(string plcId, PlcRuntimeMode mode, PlcRuntimeOptions o, IReadOnlyList<StationIoHandler> handlers)
     {
-        var writable = handlers.SelectMany(h => h.Points).Where(p => p.Direction == PlcSignalDirection.SoftwareToPlc && !string.IsNullOrWhiteSpace(p.Address)).ToList();
-        var reserved = writable.Where(p => PlcWriteGuard.OverlapsReserved(o, p) != false).ToList();
-        var undeclared = mode == PlcRuntimeMode.Simulator ? [] : writable.Where(p => p.WriteAllowed && !PlcWriteGuard.IsDeclared(o, p)).ToList();
-        if (reserved.Count == 0 && undeclared.Count == 0) return;
-        var sample = string.Join(", ", reserved.Concat(undeclared).Distinct().Take(5).Select(p => $"{p.StationId}/{p.SignalName}={p.Address}"));
-        events.Log(PlcLogLevel.Warning, plcId, null, "WRITE_GUARD_CHECK",
-            $"{plcId}: {reserved.Count} Software -> PLC point(s) on a reserved register, {undeclared.Count} write-approved point(s) not declared for real writes ({sample}). They are refused in a real mode; reading is unchanged.",
-            WCS.Application.Logging.LogArgs.Of(("plc", plcId), ("reserved", reserved.Count), ("undeclared", undeclared.Count), ("sample", sample)));
+        if (mode == PlcRuntimeMode.Simulator) return;
+        var all = handlers.SelectMany(h => h.Points).ToList();
+        var refused = all.Where(p => p.Direction == PlcSignalDirection.SoftwareToPlc && !string.IsNullOrWhiteSpace(p.Address) && PlcWriteGuard.Check(p, all) is not null).ToList();
+        if (refused.Count == 0) return;
+        var sample = string.Join(", ", refused.Take(5).Select(p => $"{p.StationId}/{p.SignalName}={p.Address}"));
+        events.Log(PlcLogLevel.Warning, plcId, null, "WRITE_INPUT_REGISTER_CHECK",
+            $"{plcId}: {refused.Count} Software -> PLC point(s) on a register the PLC writes ({sample}). They are refused in a real mode; reading is unchanged.",
+            WCS.Application.Logging.LogArgs.Of(("plc", plcId), ("count", refused.Count), ("sample", sample)));
     }
 
     public async Task<WriteResult> WriteAsync(string plcId, string stationId, string signal, PointValue value, string actor, CancellationToken ct = default, bool handshake = false)

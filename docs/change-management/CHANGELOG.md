@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-125 No PLC write declaration in .env (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-125-no-env-write-declaration 2026-12-03 (not merged yet)
+
+- PLC_WRITE_ALLOWLIST and PLC_WRITE_RELEASED_REGISTERS are no longer read. A real write needs the write keys, a WCS -> PLC point with an address and the Admin write approval. New fixed rule WRITE_INPUT_REGISTER: never write a register used by a PLC -> WCS point of the same PLC. Deployment files, README and CLAUDE.md 7.9 updated. No migration, no API change.
+
 ## CR-122 Mission_Feedback at every PLC station (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (d30caea)
 
 - When the AMR reaches any PLC station (pick or drop, requesting or not), WCS writes Mission_Feedback = the AMR number together with AGV_RequestTranfer 1 / 4, as the sample code WCS-Test. The number is 1, 2, 3 in the order the AMRs come from the RCS (CR-098); the AGV code sent to the RCS is unchanged (plan fixed AGV or none). No migration, no API change.
