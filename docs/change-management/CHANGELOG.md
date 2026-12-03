@@ -1,5 +1,8 @@
 # Change Log
 
+## CR-118 RCS check uses the polling (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-118-rcs-check-uses-polling 2026-12-03 (not merged yet)
+
+- When the TCP port is open, the RCS connection check reads the stored state of the real queryAgvStatus polling: a fresh answer reports OK (protocol and authentication confirmed), polling without a fresh answer reports a failure with the last error. Without real polling the TCP result stays. Nothing is sent to the RCS; no migration.
 ## CR-117 Demo without the BP flows (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-117-demo-without-bp 2026-12-03 (not merged yet)
 
 - The demo build (VITE_DEMO_MODE) no longer defines, seeds or runs the BP flows; its scenario buttons are removed. The demo is for viewing the pages and the sample data. Demo files only.
