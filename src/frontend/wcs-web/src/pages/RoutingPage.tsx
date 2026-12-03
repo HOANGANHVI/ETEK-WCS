@@ -138,8 +138,9 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
             {error && <div className="notice notice-error" role="alert">{error}</div>}
             {isAdmin && orderIsOpen(order.state) && (
               <div className="btn-row">
-                <Button size="sm" variant="danger" disabled={orderInMotion(order.legs)} onClick={() => { setError(null); setCancelReason('') }}>{t('linked.btnCancelOrder')}</Button>
-                {orderInMotion(order.legs) && <span className="muted small">{t('linked.cancelOrderInMotion')}</span>}
+                {/* CR-124: a Real order is cancelled with its RCS task even in motion (then reconciliation); a simulator order keeps the rule of before */}
+                <Button size="sm" variant="danger" disabled={order.executionMode !== 'Real' && orderInMotion(order.legs)} onClick={() => { setError(null); setCancelReason('') }}>{t('linked.btnCancelOrder')}</Button>
+                {order.executionMode !== 'Real' && orderInMotion(order.legs) && <span className="muted small">{t('linked.cancelOrderInMotion')}</span>}
               </div>
             )}
             {order.racksHeld && (
