@@ -1,9 +1,9 @@
 # Change Log
 
-## CR-120 Bilingual backend reasons (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-120-bilingual-reasons 2026-12-03 (not merged yet)
+## CR-120 Bilingual backend reasons (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (b67b7e1)
 
 - Frontend: backend sentences (reasons, event details, signal results, notes, problems) are shown in Vietnamese from a template catalog (`reasonTemplates.ts`, `describeReason`); the stored text stays in the tooltip. Log values that are null show '—'. RCS fleet errors show the translated code, the English sentence only as tooltip. `i18n:check` section 3h. No backend, database or API change.
-## CR-121 Exchange A3/A4-D1/D2 with one-way trips (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-121-exchange-one-way 2026-12-03 (not merged yet)
+## CR-121 Exchange A3/A4-D1/D2 with one-way trips (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (25f0016)
 
 - PH2-05/PH2-06: when no exchange can start and a destination station asks to receive a rack (2), the rack goes there alone (one AMR, destination reserved before the pick, the receive request closed at the drop). Both stations giving a rack still exchange (preferred). No migration, no API change.
 

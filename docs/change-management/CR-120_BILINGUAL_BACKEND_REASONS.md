@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Lý do hiện tại trong chi tiết tác vụ: No usable destination - B1: … cho dù chọn ngôn ngữ tiếng việt vẫn ra tiếng anh, hãy rà soát và xử lý các lỗi liên quan tới song ngữ"; "Duyệt CR-120"). **Đã triển khai trên nhánh `feature/cr-120-bilingual-reasons`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Lý do hiện tại trong chi tiết tác vụ: No usable destination - B1: … cho dù chọn ngôn ngữ tiếng việt vẫn ra tiếng anh, hãy rà soát và xử lý các lỗi liên quan tới song ngữ"; "Duyệt CR-120"). **Đã triển khai, đã merge vào main (`b67b7e1`, 2026-12-03)** |
 | **Phạm vi** | Chỉ frontend. Không đổi backend, database, API, PLC, RCS |
 
 ## Vấn đề

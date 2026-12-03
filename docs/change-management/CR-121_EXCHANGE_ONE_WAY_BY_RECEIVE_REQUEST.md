@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "A3 gửi lệnh 1 yêu cầu Pick rack đầy. D1 gửi 2 … nó phải ghép được cặp"; "A3 bằng 2, D1 hoặc D2 bằng 1 thì tạo đơn pick từ D1,D2 qua A3 (tương tự A4)"; chọn: chuyến một chiều, cần cả hai tín hiệu, giữ đổi rack khi cả hai trạm báo 1; "Duyệt CR-121"). **Đã triển khai trên nhánh `feature/cr-121-exchange-one-way`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "A3 gửi lệnh 1 yêu cầu Pick rack đầy. D1 gửi 2 … nó phải ghép được cặp"; "A3 bằng 2, D1 hoặc D2 bằng 1 thì tạo đơn pick từ D1,D2 qua A3 (tương tự A4)"; chọn: chuyến một chiều, cần cả hai tín hiệu, giữ đổi rack khi cả hai trạm báo 1; "Duyệt CR-121"). **Đã triển khai, đã merge vào main (`25f0016`, 2026-12-03)** |
 | **Thay đổi** | CR-073 (PH2-05/PH2-06, quy tắc được bảo vệ ở CLAUDE.md mục 2) |
 
 ## Quy tắc mới
