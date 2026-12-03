@@ -20,6 +20,7 @@ import { useT, type MsgKey } from '../i18n'
 import { formatDateTime, formatTime } from '../i18n/format'
 import { LEG_STATE_LABEL, LEG_STATE_TONE, ORDER_STATE_LABEL, ORDER_STATE_TONE, RACK_KIND_LABEL, STEP_TYPE_LABEL, TX_RESUME_STATES, TX_STATE_LABEL, TX_STATE_TONE } from '../i18n/routing'
 import { describeError } from '../i18n/vi'
+import { describeReason } from '../i18n/reasons'
 
 const EVENTS = ['OrderChanged', 'InventoryChanged', 'AgvStatusChanged'] as const
 
@@ -162,7 +163,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
                 <dt>{t('routing.colCreated')}</dt><dd>{formatDateTime(order.createdAt)}</dd>
                 <dt>{t('linked.rowRequestedBy')}</dt><dd>{order.requestedBy ?? '—'}</dd>
                 <dt>{t('linked.colQueue')}</dt><dd>{order.queueSequence != null ? t('linked.queueCell', { status: t(`linked.queue_${order.queueStatus}` as MsgKey), position: order.queueSequence, scope: order.queueScope ?? t('linked.scopeNone') }) : '—'}</dd>
-                {order.stateReason && <><dt>{t('linked.rowReason')}</dt><dd>{order.stateReason}</dd></>}
+                {order.stateReason && <><dt>{t('linked.rowReason')}</dt><dd title={order.stateReason}>{describeReason(order.stateReason)}</dd></>}
               </dl>
             </section>
 
@@ -226,7 +227,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
                           <td className="num">{order.legs.find((l) => c.requestCode && l.agvRequestCode === c.requestCode)?.sequence ?? '—'}</td>
                           <td>{c.direction} · {c.messageType}</td>
                           <td>{c.mode}</td>
-                          <td>{c.result ?? '—'}{c.errorCode ? ` (${c.errorCode})` : ''}</td>
+                          <td title={c.result ?? undefined}>{c.result ? describeReason(c.result) : '—'}{c.errorCode ? ` (${c.errorCode})` : ''}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -241,7 +242,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
               <h3>{t('routing.secEvents')}</h3>
               {events.length === 0 ? <p className="muted">{t('routing.eventsNone')}</p> : (
                 <ol className="timeline">
-                  {events.map((e) => <li key={e.id}><span className="tl-time num">{formatTime(e.occurredAt)}</span><span className="tl-body"><strong>{e.kind}</strong>{e.detail ? <small>{e.detail}</small> : null}</span></li>)}
+                  {events.map((e) => <li key={e.id}><span className="tl-time num">{formatTime(e.occurredAt)}</span><span className="tl-body"><strong>{e.kind}</strong>{e.detail ? <small title={e.detail}>{describeReason(e.detail)}</small> : null}</span></li>)}
                 </ol>
               )}
             </section>

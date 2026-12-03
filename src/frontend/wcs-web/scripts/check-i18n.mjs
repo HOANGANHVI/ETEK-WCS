@@ -8,7 +8,8 @@
 // The checks read source text only (no build needed), so they also run in CI without a database.
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { extractReasonTemplates } from './reason-templates.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const web = path.resolve(here, '..')
@@ -182,6 +183,17 @@ if (!fs.existsSync(backend)) { notes.push('backend source not found: backend cod
     const needle = tpl.includes("'") ? `"${tpl.replace(/"/g, '\\"')}":` : `'${tpl}':`
     if (!tplFile.includes(needle)) fail('log-template', `persisted log template has no translation: ${tpl.slice(0, 100)}`)
   }
+  // 3h. CR-120: English sentences the backend stores or returns as display data (reasons, event details, signal results) have a Vietnamese template
+  const { REASON_VI } = await import(pathToFileURL(path.join(src, 'i18n', 'reasonTemplates.ts')).href)   // Node strips the types
+  const reasons = extractReasonTemplates(backend)
+  for (const [tpl, at] of reasons) if (!(tpl in REASON_VI)) fail('reason', `${at}: backend sentence has no Vietnamese template (i18n/reasonTemplates.ts): ${tpl.slice(0, 110)}`)
+  for (const [en, vi] of Object.entries(REASON_VI)) {
+    const n = en.split('{}').length - 1
+    const used = new Set([...vi.matchAll(/\{(\d+)\}/g)].map((x) => Number(x[1])))
+    if (used.size !== n || [...used].some((x) => x >= n)) fail('reason', `reasonTemplates.ts: the placeholders of the Vietnamese text do not match the English one: ${en.slice(0, 90)}`)
+    if (VI_ANY.test(en)) fail('vi-in-en', `reasonTemplates.ts: English key contains Vietnamese: ${en.slice(0, 90)}`)
+  }
+  notes.push(`backend: ${reasons.size} reason templates`)
   // 3g. Vietnamese text in the backend may only exist where the UI never shows it as it is: fallback messages of coded errors, coded texts ([CODE] ...),
   //     the default administrator name (mapped in the UI) and seed data. Anything else (log messages, reasons, exception texts) must be English + code/args.
   const VI_ALLOWED_LINE = [

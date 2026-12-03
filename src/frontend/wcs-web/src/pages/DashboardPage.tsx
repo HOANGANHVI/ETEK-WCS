@@ -22,6 +22,7 @@ import { useRealtime } from '../realtime/RealtimeProvider'
 import { formatNumber, formatTime } from '../i18n/format'
 import { useLang, useT } from '../i18n'
 import { describeHistory } from '../i18n/logCatalog'
+import { describeReason } from '../i18n/reasons'
 import { flowInfo, INVENTORY_EVENT_VI, reasonVi, TASK_STATE_VI, taskCode, type Tone } from '../i18n/vi'
 import { formatUptime } from '../lib/resourceMonitor'
 import { buildBuckets, completedPerAgv, completedPerRobot, countByBucket, failureRate, isRunningOrder, meanCycle, meanCycleByBucket, RANGES, type RangeKey } from '../lib/dashboardStats'
@@ -134,7 +135,7 @@ export function DashboardPage() {
       list.push({
         id: `o-${o.id}-${o.updatedAt}`, at: o.updatedAt, tone: ORDER_STATE_TONE[o.state] ?? 'muted',
         text: `${orderCode(o.id)} · ${o.processCode}: ${ORDER_STATE_LABEL[o.state] ?? o.state}`,
-        detail: o.stateReason ?? undefined,
+        detail: o.stateReason ? describeReason(o.stateReason) : undefined,
       })
     }
     for (const x of (tx.data ?? []) as InventoryTransaction[]) {
