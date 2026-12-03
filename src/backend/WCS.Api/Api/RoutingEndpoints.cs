@@ -52,13 +52,13 @@ public static class RoutingEndpoints
             var codes = (await uow.ExecuteAsync(t => repo.ListProcessesAsync(t), ct)).ToDictionary(p => p.Id, p => p.Code);   // CR-073: renumbered processes
             return ApiResults.Ok(c, new { total, items = items.Select(o => o.ToDto(null, codes.GetValueOrDefault(o.ProcessId))).ToList() });
         });
-        orders.MapGet("orders/{id:guid}", async (HttpContext c, Guid id, WCS.Application.Abstractions.IUnitOfWork uow, IRoutingRepository repo, WCS.Application.Abstractions.IRcsMessageQuery messages, CancellationToken ct) =>
+        orders.MapGet("orders/{id:guid}", async (HttpContext c, Guid id, WCS.Application.Abstractions.IUnitOfWork uow, IRoutingRepository repo, WCS.Application.Abstractions.IRcsMessageQuery messages, RcsPlanService plans, CancellationToken ct) =>
             ApiResults.Ok(c, await uow.ExecuteAsync(async t =>
             {
                 var o = await repo.GetOrderAsync(id, t) ?? throw AppException.NotFound("ORDER_NOT_FOUND", "Transport Task not found.");
                 return new
                 {
-                    order = o.ToDto(await repo.ListTransactionsAsync(false, null, id, 100, t), (await repo.GetProcessAsync(o.ProcessId, t))?.Code), events = (await repo.ListEventsAsync(id, 500, t)).Select(e => e.ToDto()).ToList(),
+                    order = o.ToDto(await repo.ListTransactionsAsync(false, null, id, 100, t), (await repo.GetProcessAsync(o.ProcessId, t))?.Code) with { RecreatableAt = await plans.RecreatableAtAsync(id, t) }, events = (await repo.ListEventsAsync(id, 500, t)).Select(e => e.ToDto()).ToList(),
                     // CR-040: request -> legs -> RCS commands and their results (the messages recorded for the request codes of these legs; no payload here)
                     commands = await messages.ByRequestCodesAsync(o.Legs.Select(l => l.AgvRequestCode).ToList(), t),
                 };
@@ -80,6 +80,10 @@ public static class RoutingEndpoints
         orders.MapPost("orders/{id:guid}/cancel", async (HttpContext c, Guid id, CancelOrderRequest r, RcsPlanHandshake handshake, CancellationToken ct) =>   // CR-124: the RCS task is cancelled first
             ApiResults.Ok(c, await Audited.RunAsync(c, "ROUTING_ORDER_CANCEL", "TransportOrder", id.ToString(), null,
                 () => handshake.CancelOrderAsync(id, r.Reason ?? "Cancelled by operator", c.Actor().Username, ct), x => new { x.State }))).RequireAuthorization(admin);
+
+        // CR-123: an Operator or an Admin creates a failed / cancelled order again while its station still holds the same request (never automatic)
+        orders.MapPost("orders/{id:guid}/recreate", async (HttpContext c, Guid id, RcsPlanService plans, CancellationToken ct) =>
+            ApiResults.Ok(c, new { station = await plans.RecreateOrderAsync(c.Actor(), id, ct) })).RequireAuthorization(AuthSetup.OperationsPolicy);
 
         // CR-042 (OQ-42-08): the confirmed release of the racks a failed order still owns
         orders.MapPost("orders/{id:guid}/release-racks", async (HttpContext c, Guid id, CancelOrderRequest r, IRouteEngine engine, CancellationToken ct) =>
