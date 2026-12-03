@@ -96,6 +96,7 @@ public static class DependencyInjection
         services.AddSingleton<Routing.PlcHandshakeState>();   // CR-077
         services.AddScoped<Routing.PlcSignalHandshake>();
         services.AddScoped<Services.RackAdminService>();   // CR-040
+        services.AddScoped<History.HistoryArchiveService>();   // CR-114
         services.AddScoped<Routing.PlcSimulationService>();
         services.AddScoped<ConnectionConfigService>();
         services.AddScoped<OperationalConfigService>();

@@ -86,6 +86,11 @@ export interface Order {
   exchangeGroup?: string | null
   exchangeId?: string | null
   currentProcessCode?: string | null
+  /** CR-114: history (see TransportTask) */
+  archivedAt?: string | null
+  archivedBy?: string | null
+  archiveReason?: string | null
+  canArchive?: boolean
 }
 
 export interface RoutingEvent { id: string; legId: string | null; transactionId: string | null; kind: string; detail: string | null; source: string; occurredAt: string }

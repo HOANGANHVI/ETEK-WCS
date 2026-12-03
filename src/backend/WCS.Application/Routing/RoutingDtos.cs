@@ -16,7 +16,8 @@ public sealed record OrderDto(Guid Id, string RequestKey, string ProcessCode, in
     string? StateReason, string? CurrentStepKey, Guid? RackId, IReadOnlyList<LegDto> Legs, IReadOnlyList<StationTransactionDto> Transactions,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? FinishedAt,
     long? QueueSequence = null, string? QueueScope = null, string? QueueStatus = null, string? RequestedBy = null, string? ExecutionMode = null, bool RacksHeld = false,
-    string? ExchangeGroup = null, Guid? ExchangeId = null, string? CurrentProcessCode = null);
+    string? ExchangeGroup = null, Guid? ExchangeId = null, string? CurrentProcessCode = null,
+    DateTimeOffset? ArchivedAt = null, string? ArchivedBy = null, string? ArchiveReason = null, bool CanArchive = false);   // CR-114 (additive): history
 
 public sealed record RoutingEventDto(Guid Id, Guid? LegId, Guid? TransactionId, string Kind, string? Detail, string Source, DateTimeOffset OccurredAt);
 
@@ -35,7 +36,8 @@ public static class RoutingMapping
         o.RackKind.ToString(), o.RequestLocationCode, o.State.ToString(), o.WaitKind.ToString(), o.StateReason, o.CurrentStepKey, o.RackId,
         o.Legs.OrderBy(l => l.Sequence).Select(l => l.ToDto()).ToList(), (transactions ?? []).OrderBy(t => t.CreatedAt).Select(t => t.ToDto()).ToList(),
         o.CreatedAt, o.UpdatedAt, o.FinishedAt, o.QueueSequence, o.QueueScope, QueueStatusOf(o), o.RequestedBy, o.ExecutionMode?.ToString(), o.RacksHeld,
-        o.ExchangeGroup, o.ExchangeId, currentCode is not null && currentCode != o.ProcessCode ? currentCode : null);
+        o.ExchangeGroup, o.ExchangeId, currentCode is not null && currentCode != o.ProcessCode ? currentCode : null,
+        o.ArchivedAt, o.ArchivedBy, o.ArchiveReason, o.CanArchive);
 
     /// <summary>CR-040: the queue state of a request (NULL = not a queued request). Waiting / Held = not dispatched yet.</summary>
     public static string? QueueStatusOf(TransportOrder o) => o.QueueSequence is null ? null

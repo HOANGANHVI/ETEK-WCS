@@ -7,6 +7,7 @@ import { TASK_STATES, type TaskState, type TransportTask } from '../api/types'
 import { CreateTaskDialog, DeleteTaskDialog, EditTaskDialog } from './TaskDialogs'
 import { ReconciliationPanel } from './ReconciliationPanel'
 import { RequestOverview } from '../components/RequestOverview'
+import { HistoryDialog, type HistoryItem } from './HistoryDialog'
 import { USER_EDITABLE } from './taskRules'
 import { OrderDetailPanel, OrderStatePill } from './RoutingPage'
 import { ORDER_STATES, type OrderState } from '../api/routingTypes'
@@ -50,11 +51,17 @@ export function TasksPage() {
   const [search, setSearch] = useState('')
   const [reconOnly, setReconOnly] = useState(false)
   const [cancelFor, setCancelFor] = useState<string | null>(null)
+  // CR-114: the current list or the history; the Admin selects finished items and moves them to the history (or back)
+  const [view, setView] = useState<'active' | 'history'>('active')
+  const history = view === 'history'
+  const canManage = isAdmin && !DEMO_MODE
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [historyDialog, setHistoryDialog] = useState<{ mode: 'archive' | 'restore'; items: HistoryItem[] } | null>(null)
   const urlId = params.get('id')
   const urlOrder = params.get('order')
 
-  const tasks = useApi(useCallback(() => api.tasks(taskState, 0, 200), [taskState]), [...EVENTS])
-  const orders = useApi(useCallback(() => api.routingOrders(orderState, 200), [orderState]), [...ORDER_EVENTS])
+  const tasks = useApi(useCallback(() => api.tasks(taskState, 0, 200, history), [taskState, history]), [...EVENTS])
+  const orders = useApi(useCallback(() => api.routingOrders(orderState, 200, 0, history), [orderState, history]), [...ORDER_EVENTS])
   const allOrders = useApi(useCallback(() => api.routingOrders(undefined, 200), []), [...ORDER_EVENTS])
   const agvs = useApi(useCallback(() => api.agvs(), []))
   const locations = useApi(useCallback(() => api.locations(), []))
@@ -85,6 +92,19 @@ export function TasksPage() {
   const select = (id: string, cancel = false) => { setParams({ id }); setCancelFor(cancel ? id : null) }
   const selectOrder = (id: string) => { setParams({ order: id }); setCancelFor(null) }
   const total = (showTasks ? tasks.data?.total ?? 0 : 0) + (showOrders ? orders.data?.total ?? 0 : 0)
+  // CR-114: what the Admin may pick: in the list, a finished item the server allows in the history; in the history, every item
+  const itemOf = (row: (typeof rows)[number]): HistoryItem | null => {
+    const ok = history || (row.kind === 'order' ? row.order.canArchive : row.task.canArchive)
+    return ok ? { kind: row.kind, id: row.id, code: row.kind === 'order' ? orderCode(row.id) : taskCode(row.id) } : null
+  }
+  const pickable = canManage ? rows.map(itemOf).filter((x): x is HistoryItem => x !== null) : []
+  const pickedItems = pickable.filter((i) => picked.has(`${i.kind}:${i.id}`))
+  const togglePick = (i: HistoryItem) => setPicked((old) => { const next = new Set(old); const k = `${i.kind}:${i.id}`; if (next.has(k)) next.delete(k); else next.add(k); return next })
+  const allPicked = pickable.length > 0 && pickedItems.length === pickable.length
+  const switchView = (v: 'active' | 'history') => { setView(v); setPicked(new Set()); setParams({}) }
+  const archivedLine = (at?: string | null, by?: string | null, why?: string | null) => at
+    ? <div className="muted small">{tr('tasks.archivedInfo', { at: formatDateTime(at), by: by ?? '—' })}{why ? ` · ${/^AUTO_(\d+)D$/.test(why) ? tr('tasks.archivedAuto', { days: why.replace(/\D/g, '') }) : why}` : ''}</div>
+    : null
 
   return (
     <>
@@ -103,6 +123,15 @@ export function TasksPage() {
           flush
           actions={
             <>
+              <div className="range-switch" role="group" aria-label={tr('tasks.viewAria')}>
+                <button type="button" className={history ? '' : 'active'} aria-pressed={!history} onClick={() => switchView('active')}>{tr('tasks.viewActive')}</button>
+                <button type="button" className={history ? 'active' : ''} aria-pressed={history} onClick={() => switchView('history')}>{tr('tasks.viewHistory')}</button>
+              </div>
+              {canManage && pickedItems.length > 0 && (
+                <Button size="sm" variant={history ? 'primary' : 'danger'} onClick={() => setHistoryDialog({ mode: history ? 'restore' : 'archive', items: pickedItems })}>
+                  {tr(history ? 'tasks.restoreSelected' : 'tasks.archiveSelected', { n: pickedItems.length })}
+                </Button>
+              )}
               <input type="search" placeholder={tr('tasks.searchCode')} aria-label={tr('tasks.searchCode')} value={search} onChange={(e) => setSearch(e.target.value)} />
               {isAdmin && !DEMO_MODE && <label className="inline-check"><input type="checkbox" checked={reconOnly} onChange={(e) => setReconOnly(e.target.checked)} /> {tr('tasks.needsRecon')}</label>}
               <select aria-label={tr('tasks.filterAgv')} value={agvFilter} onChange={(e) => setAgvFilter(e.target.value)}>
@@ -123,14 +152,15 @@ export function TasksPage() {
           }
         >
           {orders.error && <div className="notice notice-bad" role="alert">{tr('linked.workOrdersUnavailable')}</div>}
-          <Async state={tasks} isEmpty={() => listed.length === 0 && !orders.loading} empty={{ title: tr('tasks.none'), hint: stateFilter || kindFilter ? tr('tasks.noneHintFiltered') : tr('tasks.noneHint') }}>
+          <Async state={tasks} isEmpty={() => listed.length === 0 && !orders.loading} empty={history ? { title: tr('tasks.historyNone'), hint: tr('tasks.historyNoneHint') } : { title: tr('tasks.none'), hint: stateFilter || kindFilter ? tr('tasks.noneHintFiltered') : tr('tasks.noneHint') }}>
             {() => rows.length === 0 ? (
               <div className="state state-empty"><div><strong>{tr('tasks.noMatch')}</strong></div></div>
             ) : (
               <div className="table-wrap task-table">
                 <table className="grid clickable">
                   <thead>
-                    <tr><th>{tr('tasks.colCode')}</th><th>{tr('tasks.colCreated')}</th><th>{tr('tasks.colFlow')}</th><th>{tr('tasks.colAgv')}</th><th>{tr('tasks.colSource')}</th><th>{tr('tasks.colDestination')}</th><th>{tr('tasks.colState')}</th><th>{tr('tasks.colActions')}</th></tr>
+                    <tr>{canManage && <th className="pick-col"><input type="checkbox" aria-label={tr('tasks.selectAll')} disabled={pickable.length === 0} checked={allPicked}
+                      onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((i) => `${i.kind}:${i.id}`)))} /></th>}<th>{tr('tasks.colCode')}</th><th>{tr('tasks.colCreated')}</th><th>{tr('tasks.colFlow')}</th><th>{tr('tasks.colAgv')}</th><th>{tr('tasks.colSource')}</th><th>{tr('tasks.colDestination')}</th><th>{tr('tasks.colState')}</th><th>{tr('tasks.colActions')}</th></tr>
                   </thead>
                   <tbody>
                     {rows.map((row) => {
@@ -138,7 +168,8 @@ export function TasksPage() {
                         const o = row.order, route = orderRoute(o)
                         return (
                           <tr key={o.id} data-request={o.requestKey} className={o.id === selectedOrder ? 'selected' : ''} onClick={() => selectOrder(o.id)}>
-                            <td className="nowrap" title={o.requestKey}><span className="mono">{orderCode(o.id)}</span><div className="muted small">{tr('linked.workKindOrder')} · {o.requestedBy ?? '—'}</div></td>
+                            {canManage && <PickCell item={itemOf(row)} picked={picked} onToggle={togglePick} label={(c) => tr('tasks.selectRow', { code: c })} />}
+                            <td className="nowrap" title={o.requestKey}><span className="mono">{orderCode(o.id)}</span><div className="muted small">{tr('linked.workKindOrder')} · {o.requestedBy ?? '—'}</div>{archivedLine(o.archivedAt, o.archivedBy, o.archiveReason)}</td>
                             <td className="nowrap num">{formatTime(o.createdAt)}</td>
                             <td className="nowrap"><strong>{o.processCode}</strong></td>
                             <td>{orderRobots(o, codes.agv) || '—'}</td>
@@ -148,6 +179,8 @@ export function TasksPage() {
                             <td className="nowrap" onClick={(e) => e.stopPropagation()}>
                               <Button size="sm" onClick={() => selectOrder(o.id)}>{tr('tasks.btnDetail')}</Button>{' '}
                               <Link to={`/routing?order=${o.id}`}>{tr('linked.workOpenRouting')}</Link>
+                              {canManage && !history && o.canArchive && <>{' '}<Button size="sm" title={tr('tasks.btnArchiveTitle')} onClick={() => setHistoryDialog({ mode: 'archive', items: [{ kind: 'order', id: o.id, code: orderCode(o.id) }] })}>{tr('tasks.btnArchive')}</Button></>}
+                              {canManage && history && <>{' '}<Button size="sm" onClick={() => setHistoryDialog({ mode: 'restore', items: [{ kind: 'order', id: o.id, code: orderCode(o.id) }] })}>{tr('tasks.btnRestore')}</Button></>}
                             </td>
                           </tr>
                         )
@@ -155,7 +188,8 @@ export function TasksPage() {
                       const t = row.task
                       return (
                       <tr key={t.id} data-request={t.requestKey} className={t.id === selectedId ? 'selected' : ''} onClick={() => select(t.id)}>
-                        <td className="nowrap" title={t.requestKey}><span className="mono">{taskCode(t.id)}</span><div className="muted small">{tr('linked.workKindTask')} · {t.requestedBy ?? '—'}</div></td>
+                        {canManage && <PickCell item={itemOf(row)} picked={picked} onToggle={togglePick} label={(c) => tr('tasks.selectRow', { code: c })} />}
+                        <td className="nowrap" title={t.requestKey}><span className="mono">{taskCode(t.id)}</span><div className="muted small">{tr('linked.workKindTask')} · {t.requestedBy ?? '—'}</div>{archivedLine(t.archivedAt, t.archivedBy, t.archiveReason)}</td>
                         <td className="nowrap num">{formatTime(t.createdAt)}</td>
                         <td className="nowrap"><strong>{flowInfo(t.flow).code}</strong></td>
                         <td>{t.robotCode ?? codes.agv(t.agvId)}{t.rcsDispatchState && t.rcsDispatchState !== 'Assigned' && !['Completed', 'Failed', 'Cancelled'].includes(t.state) && <> <Pill tone={t.rcsDispatchState === 'SyncError' ? 'bad' : 'muted'} dot={false}>{tr(`tasks.dispatchState_${t.rcsDispatchState}` as MsgKey)}</Pill></>}</td>
@@ -166,6 +200,8 @@ export function TasksPage() {
                           <Button size="sm" onClick={() => select(t.id)}>{tr('tasks.btnDetail')}</Button>{' '}
                           {USER_EDITABLE.includes(t.state) && <><Button size="sm" onClick={() => setDialog({ kind: 'edit', task: t })}>{tr('tasks.btnEdit')}</Button>{' '}<Button size="sm" variant="danger" onClick={() => setDialog({ kind: 'delete', task: t })}>{tr('tasks.btnDelete')}</Button>{' '}</>}
                           {isAdmin && !USER_EDITABLE.includes(t.state) && CANCELLABLE.includes(t.state) && <Button size="sm" variant="danger" onClick={() => select(t.id, true)}>{tr('tasks.btnCancel')}</Button>}
+                          {canManage && !history && t.canArchive && <Button size="sm" title={tr('tasks.btnArchiveTitle')} onClick={() => setHistoryDialog({ mode: 'archive', items: [{ kind: 'task', id: t.id, code: taskCode(t.id) }] })}>{tr('tasks.btnArchive')}</Button>}
+                          {canManage && history && <Button size="sm" onClick={() => setHistoryDialog({ mode: 'restore', items: [{ kind: 'task', id: t.id, code: taskCode(t.id) }] })}>{tr('tasks.btnRestore')}</Button>}
                         </td>
                       </tr>
                       )
@@ -186,10 +222,21 @@ export function TasksPage() {
         <RequestOverview className="task-overview" />
       </div>
 
+      {historyDialog && <HistoryDialog mode={historyDialog.mode} items={historyDialog.items} onClose={() => setHistoryDialog(null)}
+        onDone={() => { setPicked(new Set()); setParams({}); tasks.reload(); orders.reload(); allTasks.reload(); allOrders.reload() }} />}
       {dialog?.kind === 'create' && <CreateTaskDialog onClose={() => setDialog(null)} onCreated={(t) => { setDialog(null); setParams({ id: t.id }); tasks.reload() }} onOrderCreated={() => { setDialog(null); void navigate('/routing') }} />}
       {dialog?.kind === 'edit' && <EditTaskDialog task={dialog.task} stationCode={codes.loc(dialog.task.requestLocationId)} onClose={() => setDialog(null)} onChanged={() => tasks.reload()} />}
       {dialog?.kind === 'delete' && <DeleteTaskDialog task={dialog.task} onClose={() => setDialog(null)} onChanged={() => tasks.reload()} />}
     </>
+  )
+}
+
+/** CR-114: the selection box of one row (empty cell when the item cannot be picked). Clicking it never opens the detail. */
+function PickCell({ item, picked, onToggle, label }: { item: HistoryItem | null; picked: ReadonlySet<string>; onToggle: (i: HistoryItem) => void; label: (code: string) => string }) {
+  return (
+    <td className="pick-col" onClick={(e) => e.stopPropagation()}>
+      {item && <input type="checkbox" aria-label={label(item.code)} checked={picked.has(`${item.kind}:${item.id}`)} onChange={() => onToggle(item)} />}
+    </td>
   )
 }
 
@@ -241,6 +288,7 @@ function TaskDetail({ id, codes, askCancel, isAdmin, onCancelDone, onEdit, onDel
               {t.requiresReconciliation && (
                 <div className="notice notice-warn">{tr('tasks.reconNotice')}</div>
               )}
+              {t.archivedAt && <div className="notice">{tr('tasks.archivedNotice', { at: formatDateTime(t.archivedAt), by: t.archivedBy ?? '—' })}</div>}
 
               <section className="detail-sec">
                 <h3>{tr('tasks.secGeneral')}</h3>

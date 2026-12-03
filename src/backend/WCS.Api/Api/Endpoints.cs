@@ -204,8 +204,9 @@ public static class Endpoints
 
         // ---- Task
         var task = api.MapGroup("/tasks").WithTags("Task");
-        task.MapGet("", async (HttpContext c, WcsQueries q, TaskState? state, Guid? agvId, int? skip, int? take, CancellationToken ct) =>
-            ApiResults.Ok(c, await q.ListTasksAsync(state, agvId, skip ?? 0, take ?? 50, ct)));
+        // CR-114: archived=true reads the history; by default the tasks moved there are left out
+        task.MapGet("", async (HttpContext c, WcsQueries q, TaskState? state, Guid? agvId, int? skip, int? take, bool? archived, CancellationToken ct) =>
+            ApiResults.Ok(c, await q.ListTasksAsync(state, agvId, skip ?? 0, take ?? 50, ct, archived ?? false)));
         task.MapGet("{id:guid}", async (HttpContext c, Guid id, WcsQueries q, CancellationToken ct) => ApiResults.Ok(c, await q.GetTaskAsync(id, ct)));
         task.MapGet("{id:guid}/history", async (HttpContext c, Guid id, WcsQueries q, CancellationToken ct) =>
             ApiResults.Ok(c, await q.GetTaskHistoryAsync(id, ct)));

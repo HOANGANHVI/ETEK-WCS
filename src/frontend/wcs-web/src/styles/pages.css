@@ -220,3 +220,6 @@
 .log-detail > p.small { margin-top: 12px; }
 .log-original summary { cursor: pointer; font-size: var(--fs-sm); color: var(--accent-text); }
 .log-original p { margin: 6px 0 0; overflow-wrap: anywhere; }
+/* CR-114: selection column of the tasks list and the failures of a history action */
+.grid .pick-col { width: 34px; padding-right: 0; text-align: center; }
+.history-failed { margin: 6px 0 0; padding-left: 18px; }

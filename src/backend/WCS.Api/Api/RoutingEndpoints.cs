@@ -44,10 +44,11 @@ public static class RoutingEndpoints
 
         // ================================================================ Transport Task (order) monitoring
         var orders = api.MapGroup("/routing").WithTags("Routing");
-        orders.MapGet("orders", async (HttpContext c, WCS.Application.Abstractions.IUnitOfWork uow, IRoutingRepository repo, string? state, int? skip, int? take, CancellationToken ct) =>
+        // CR-114: archived=true reads the history; by default the orders moved there are left out
+        orders.MapGet("orders", async (HttpContext c, WCS.Application.Abstractions.IUnitOfWork uow, IRoutingRepository repo, string? state, int? skip, int? take, bool? archived, CancellationToken ct) =>
         {
             OrderState? st = Enum.TryParse<OrderState>(state, true, out var s) ? s : null;
-            var (items, total) = await uow.ExecuteAsync(t => repo.QueryOrdersAsync(st, skip ?? 0, Math.Clamp(take ?? 50, 1, 200), t), ct);
+            var (items, total) = await uow.ExecuteAsync(t => repo.QueryOrdersAsync(st, skip ?? 0, Math.Clamp(take ?? 50, 1, 200), t, archived ?? false), ct);
             var codes = (await uow.ExecuteAsync(t => repo.ListProcessesAsync(t), ct)).ToDictionary(p => p.Id, p => p.Code);   // CR-073: renumbered processes
             return ApiResults.Ok(c, new { total, items = items.Select(o => o.ToDto(null, codes.GetValueOrDefault(o.ProcessId))).ToList() });
         });

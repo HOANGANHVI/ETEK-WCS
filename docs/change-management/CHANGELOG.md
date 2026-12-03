@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-114 Task / order history (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-114-task-history 2026-12-03 (not merged yet)
+
+- Finished tasks and transport orders can be moved to a history (soft delete, restorable) by an Admin, one by one or several at once, or automatically N days after they finished (default off). The lists and every figure computed from them leave the history out; `?archived=true` reads it. Additive migration `AddTaskOrderHistory` (3 nullable columns + index on two tables). New Admin endpoints for archive / restore / settings; existing endpoints unchanged except the optional `archived` filter.
+
 ## CR-113 Tasks page detail height (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-113-tasks-detail-height 2026-12-03 (not merged yet)
 
 - The all-requests panel sits under the list in the left column; the detail runs down beside both. Front end only, no migration, API unchanged.

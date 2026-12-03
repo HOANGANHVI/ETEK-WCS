@@ -115,6 +115,32 @@ public class TransportOrder
     public ICollection<TransportLeg> Legs { get; private set; } = new List<TransportLeg>();
 
     public bool IsTerminal => State is OrderState.Completed or OrderState.Failed or OrderState.Cancelled;
+
+    /// <summary>CR-114: when an Admin (or the automatic clean-up) moved the finished order to the history. NULL = shown in the lists. Nothing is deleted.</summary>
+    public DateTimeOffset? ArchivedAt { get; private set; }
+    public string? ArchivedBy { get; private set; }
+    public string? ArchiveReason { get; private set; }
+
+    /// <summary>CR-114: only a finished order that holds no rack and has no unfinished leg goes to the history (the caller loads the legs).</summary>
+    public bool CanArchive => IsTerminal && !RacksHeld && Legs.All(l => l.IsTerminal);
+
+    /// <summary>CR-114: moves the order to the history. Idempotent: an archived order stays as it is.</summary>
+    public bool Archive(string actor, string? reason, DateTimeOffset now)
+    {
+        if (ArchivedAt is not null) return false;
+        if (!CanArchive) throw new DomainException("ORDER_NOT_ARCHIVABLE", $"Order in state {State} cannot be moved to the history: only a finished order that holds no rack can.");
+        ArchivedAt = now; ArchivedBy = actor; ArchiveReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        return true;
+    }
+
+    /// <summary>CR-114: brings the order back to the lists. Idempotent.</summary>
+    public bool Restore()
+    {
+        if (ArchivedAt is null) return false;
+        ArchivedAt = null; ArchivedBy = null; ArchiveReason = null;
+        return true;
+    }
+
     public ProcessSnapshot Snapshot => ProcessSnapshot.FromJson(SnapshotJson);
 
     public void TransitionTo(OrderState next, string? reason, WaitKind wait, DateTimeOffset now)

@@ -130,7 +130,10 @@ public interface IRoutingRepository
     /// <summary>CR-040: true when an older request of the scope still has a leg that was not sent to the AGV system.</summary>
     Task<bool> HasOlderUnsentLegInScopeAsync(string scope, long sequence, CancellationToken ct = default);
     Task<IReadOnlyList<Guid>> ListReadyLegIdsAsync(int take, CancellationToken ct = default);
-    Task<(IReadOnlyList<TransportOrder> Items, int Total)> QueryOrdersAsync(OrderState? state, int skip, int take, CancellationToken ct = default);
+    /// <param name="archived">CR-114: false (default) = the orders shown in the lists; true = the history.</param>
+    Task<(IReadOnlyList<TransportOrder> Items, int Total)> QueryOrdersAsync(OrderState? state, int skip, int take, CancellationToken ct = default, bool archived = false);
+    /// <summary>CR-114: finished orders, not in the history yet, that finished before <paramref name="finishedBefore"/> (tracked, with legs, oldest first).</summary>
+    Task<IReadOnlyList<TransportOrder>> ListOrderArchiveCandidatesAsync(DateTimeOffset finishedBefore, int take, CancellationToken ct = default);
     void Add(RoutingEvent e);
     /// <summary>CR-042: the newest event of this kind recorded for a leg.</summary>
     Task<RoutingEvent?> GetLastLegEventAsync(Guid legId, string kind, CancellationToken ct = default);

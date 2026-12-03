@@ -178,6 +178,15 @@ export default defineMessages({
   blk_LOCATION_DELETE_PORT: 'Đang liên kết với cổng PLC: {detail} (bỏ liên kết trước)',
   blk_LOCATION_DELETE_PROCESS: 'Đang được quy trình sử dụng: {detail}. Hãy bỏ vị trí khỏi bước tuyến (tạo phiên bản mới, lưu rồi công bố) hoặc khỏi trạm kích hoạt',
   blk_LOCATION_DELETE_OPEN_WORK: 'Còn {detail} việc chưa kết thúc (giữ chỗ, nhiệm vụ, lệnh, giao dịch trạm hoặc đang chờ đối soát)',
+  // CR-114
+  historyPanel: 'Lịch sử nhiệm vụ',
+  historySub: 'Tự động đưa nhiệm vụ / lệnh đã kết thúc vào lịch sử để danh sách và trang Tổng quan gọn hơn. Không xóa dữ liệu.',
+  historyDays: 'Đưa vào lịch sử sau',
+  historyDaysUnit: 'ngày kể từ khi kết thúc (0 = tắt)',
+  historyOff: 'Đang tắt: chỉ Admin xóa thủ công trên trang Nhiệm vụ.',
+  historyOn: 'Đang bật: mục đã kết thúc quá {n} ngày được tự động đưa vào lịch sử (kiểm tra mỗi 10 phút).',
+  historyUpdated: 'cập nhật {at} bởi {by}',
+  historySaved: 'Đã lưu.',
 }, {
   title: 'System Settings',
   tabsLabel: 'Configuration groups',
@@ -353,4 +362,13 @@ export default defineMessages({
   blk_LOCATION_DELETE_PORT: 'Linked to PLC port: {detail} (unlink first)',
   blk_LOCATION_DELETE_PROCESS: 'Used by process: {detail}. Remove it from the route steps (new version, save, publish) or from the trigger locations',
   blk_LOCATION_DELETE_OPEN_WORK: '{detail} unfinished item(s) (reservations, tasks, orders, station transactions or a pending reconciliation)',
+  // CR-114
+  historyPanel: 'Task history',
+  historySub: 'Moves finished tasks / orders to the history automatically, so the lists and the Overview stay short. Nothing is deleted.',
+  historyDays: 'Move to the history after',
+  historyDaysUnit: 'days from the end (0 = off)',
+  historyOff: 'Off: only an Admin deletes by hand on the Tasks page.',
+  historyOn: 'On: items finished more than {n} days ago are moved to the history automatically (checked every 10 minutes).',
+  historyUpdated: 'updated {at} by {by}',
+  historySaved: 'Saved.',
 })

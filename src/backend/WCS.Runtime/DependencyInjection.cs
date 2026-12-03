@@ -20,6 +20,7 @@ public static class DependencyInjection
             services.AddHostedService<LogMaintenanceHostedService>();   // CR-007
             services.AddHostedService<DiagnosticExportCleanupHostedService>();   // CR-021
             services.AddHostedService<DbHealthMonitorHostedService>();  // CR-007
+            services.AddHostedService<HistoryArchiveHostedService>();   // CR-114: automatic history clean-up (off until an Admin sets a number of days)
         }
         return services;
     }
