@@ -385,7 +385,8 @@ public sealed partial class RouteEngine(
         var mc = new ModelContext(order.Snapshot.ProductModelId, real);   // CR-036 / CR-089
         var sel = modelGuard.SelectionFor(mc.ProcessModelId);        // null unless Mode = Enforce
 
-        if (order.ExchangeGroup is not null) return await StartExchangeAsync(order, step, ct);   // CR-073: both directions together or neither
+        // CR-073: both directions together or neither. CR-121: NULL = no exchange started, but a destination station asks to receive a rack: this rack goes there alone (one AMR, one direction)
+        if (order.ExchangeGroup is not null && await StartExchangeAsync(order, step, ct) is { } exchange) return exchange;
 
         if (await QueueBlockAsync(order, ct) is { } queued)
         {   // CR-040 (D-13): no resource is looked at, so none can be taken ahead of an older request
@@ -491,7 +492,8 @@ public sealed partial class RouteEngine(
             return await eval.DestinationUsableAsync(order.RequestLocationCode, kind, [], order.Id, ct, new ModelContext(order.Snapshot.ProductModelId, order.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real)) ? (order.RequestLocationCode, false) : (null, false);
         foreach (var c in step.Destinations)   // already ordered by priority then order; ONLY declared candidates are ever considered
         {
-            if (RequireReceive && !await ReceiveAllowedAsync(c.LocationCode, kind, ct) && !await SkipsReceiveAsync(order, ct)) continue;   // CR-079 / CR-083
+            if (order.ExchangeGroup is not null) { if (!await AskedToReceiveAsync(c.LocationCode, kind, ct)) continue; }   // CR-121: only a station that really asks (2)
+            else if (RequireReceive && !await ReceiveAllowedAsync(c.LocationCode, kind, ct) && !await SkipsReceiveAsync(order, ct)) continue;   // CR-079 / CR-083
             if (await eval.DestinationUsableAsync(c.LocationCode, kind, c.Conditions, order.Id, ct, new ModelContext(order.Snapshot.ProductModelId, order.ExecutionMode == WCS.Domain.Rcs.ExecutionMode.Real))) return (c.LocationCode, c.NoBind);
         }
         return (null, false);
@@ -946,7 +948,7 @@ public sealed partial class RouteEngine(
             inventoryTx.Add(new InventoryTransaction(InventoryEventType.DropConfirmed, rack.Id, null, dest.Id, leg.Id, before, rack.Status, source, user, bind, $"leg {leg.Sequence} of {order.ProcessCode}", now));
             Event(order, leg, null, "DROP_CONFIRMED", leg.DestinationLocationCode, source.ToString());
             await stations.OnHandoverAsync(leg, leg.DestinationLocationCode, t);
-            if (RequireReceive && order.ExchangeGroup is null && order.Snapshot.Step(leg.StepKey)?.DestinationMode == DestinationMode.Candidates)
+            if (RequireReceive && order.ExchangeId is null && order.Snapshot.Step(leg.StepKey)?.DestinationMode == DestinationMode.Candidates)   // CR-121: a one-way order of an exchange group closes the request too
                 await ServeReceiveRequestAsync(order, leg, t);   // CR-079
             if (order.State == OrderState.Waiting) order.TransitionTo(OrderState.InProgress, "Drop confirmed", WaitKind.None, now);
             await AdvanceCoreAsync(order, continues, t);   // next step in the same unit of work (completion, waiting at a buffer, next leg)

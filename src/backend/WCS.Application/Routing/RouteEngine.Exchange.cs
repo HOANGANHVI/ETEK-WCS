@@ -26,11 +26,15 @@ public sealed partial class RouteEngine
         return LegCreation.Waiting;
     }
 
-    private async Task<LegCreation> StartExchangeAsync(TransportOrder order, StepSnapshot step, CancellationToken ct)
+    /// <summary>
+    /// CR-073: starts the exchange with a partner order. CR-121 (project owner 2026-12-03): when no exchange starts and a destination station asks to receive a rack (PLC_MissionRequest = 2, or its
+    /// delivery order that has not started), NULL is returned: the order runs one way like every other order (destination chosen and reserved before the pick). The exchange is preferred.
+    /// </summary>
+    private async Task<LegCreation?> StartExchangeAsync(TransportOrder order, StepSnapshot step, CancellationToken ct)
     {
         await routing.LockQueueAsync(ExchangeLock, ct);   // one exchange decision at a time, until the transaction ends
         if (await routing.HasOpenExchangeAsync(ct))
-            return ExchangeWait(order, step, "EXCHANGE_BUSY: another exchange is not finished; one exchange runs at a time.");
+            return await OneWayAsync(order, step, ct) ? null : ExchangeWait(order, step, "EXCHANGE_BUSY: another exchange is not finished; one exchange runs at a time.");
 
         var why = $"EXCHANGE_NO_PARTNER: {order.RequestLocationCode} waits for the opposite rack request of exchange {order.ExchangeGroup} at {string.Join(" or ", step.Destinations.Select(c => c.LocationCode))}; one direction never runs alone.";
         foreach (var id in await routing.ListUnpairedExchangeOrderIdsAsync(order.ExchangeGroup!, ct))
@@ -45,7 +49,16 @@ public sealed partial class RouteEngine
             if (blocker is null) return LegCreation.Created;
             why = $"EXCHANGE_NOT_READY with {partner.RequestKey}: {blocker}";
         }
-        return ExchangeWait(order, step, why);
+        return await OneWayAsync(order, step, ct) ? null : ExchangeWait(order, step, why);
+    }
+
+    /// <summary>CR-121: a destination of the step asks to receive a rack. Only with the receive rule on (without it no station's request is known).</summary>
+    private async Task<bool> OneWayAsync(TransportOrder order, StepSnapshot step, CancellationToken ct)
+    {
+        if (!RequireReceive) return false;
+        foreach (var c in step.Destinations)
+            if (await AskedToReceiveAsync(c.LocationCode, order.RackKind, ct)) return true;
+        return false;
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

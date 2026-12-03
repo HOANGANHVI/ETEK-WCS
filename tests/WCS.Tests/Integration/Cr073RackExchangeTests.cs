@@ -20,9 +20,12 @@ namespace WCS.Tests.Integration;
 [Collection("Database")]
 public class Cr073RackExchangeTests(DatabaseFixture fixture)
 {
-    private async Task<RoutingKit> ReadyKitAsync()
+    private Task<RoutingKit> ReadyKitAsync() => ReadyKitAsync(fixture);
+
+    /// <summary>CR-121: shared with the one-way tests, which run with the receive rule of the deployment.</summary>
+    internal static async Task<RoutingKit> ReadyKitAsync(DatabaseFixture fixture, IReadOnlyDictionary<string, string?>? config = null)
     {
-        var kit = await RoutingKit.CreateAsync(fixture, seedPorts: false);
+        var kit = await RoutingKit.CreateAsync(fixture, seedPorts: false, extraConfig: config);
         await kit.H.Db(async db => { db.Locations.RemoveRange(await db.Locations.ToListAsync()); await db.SaveChangesAsync(); return 0; });
         await kit.With(sp => sp.GetRequiredService<WcsDataSeeder>().SeedDefaultLocationsAsync());
         await kit.With(sp => sp.GetRequiredService<DefaultProcessSeeder>().SeedAsync());

@@ -23,6 +23,10 @@ public sealed partial class RouteEngine
         || await routing.FindWaitingDeliveryOrderAsync(code, kind, ct) is not null
         || await routing.FindOpenReceiveRequestAsync(code, ct) is not null;
 
+    /// <summary>CR-121: the station itself asks to receive a rack: its delivery order that has not started, or a recorded receive request. Free capacity alone is not asking.</summary>
+    private async Task<bool> AskedToReceiveAsync(string code, RackKind kind, CancellationToken ct) =>
+        await routing.FindWaitingDeliveryOrderAsync(code, kind, ct) is not null || await routing.FindOpenReceiveRequestAsync(code, ct) is not null;
+
     /// <summary>A waiting order that can take a rack now and may put it down at the station of this delivery order.</summary>
     private async Task<TransportOrder?> OrderBringingToAsync(TransportOrder delivery, CancellationToken ct)
     {
