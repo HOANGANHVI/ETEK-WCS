@@ -170,6 +170,36 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(RcsSessionState.Closed, (await s.H.Db(db => db.RcsTaskSessions.AsNoTracking().SingleAsync())).State);
     }
 
+    /// <summary>
+    /// CR-122 (as the sample code WCS-Test): E2 only asked to receive a rack (2), the order belongs to E1. When the AMR reaches E2, WCS writes Mission_Feedback = the AMR number together with
+    /// AGV_RequestTranfer = 4, exactly as at the requesting station; the cycle still ends with 0 / 0. Before the AMR reaches E2, E2 is told nothing.
+    /// </summary>
+    [Fact]
+    public async Task CR122_a_station_that_did_not_make_the_request_gets_the_AMR_number_when_the_AMR_arrives()
+    {
+        await using var s = await SiteAsync();
+        var (_, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        Assert.Equal(1, await s.Register("E1", Ask));
+        Assert.Equal(2, await s.Register("E1", Feedback));                                      // robot 77 is AMR 2
+        await s.Plc("E1", Ready, 1);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle();
+        await s.Plc("E1", Done, 2);
+        Assert.DoesNotContain(await s.Writes(), w => w.Station == "E2");                         // the AMR has not reached E2: nothing written there
+
+        await s.Callback(task, "applyFromAgv", "E2_1"); await s.Cycle();
+        Assert.Equal(4, await s.Register("E2", Ask));
+        Assert.Equal(2, await s.Register("E2", Feedback));                                      // CR-122: the AMR number at the receiving station
+        Assert.True(await HasEvent(s, "RCS_PLAN_FEEDBACK"));
+        await s.Plc("E2", Ready, 2);
+        await s.Callback(task, "release", "E2_1"); await s.Cycle();
+        Assert.Equal(6, await s.Register("E2", Left));
+        await s.Plc("E2", Done, 2);
+        Assert.Equal(OrderState.Completed, (await s.Order())!.State);
+        foreach (var station in new[] { "E1", "E2" }) { Assert.Equal(0, await s.Register(station, Ask)); Assert.Equal(0, await s.Register(station, Feedback)); }
+        Assert.All(await s.Writes(), w => Assert.Equal(PlcWriteState.Sent, w.State));
+    }
+
     [Fact]
     public async Task A_process_on_the_common_configuration_runs_with_positions_taken_from_the_location_codes()
     {

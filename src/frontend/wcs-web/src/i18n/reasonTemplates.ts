@@ -328,6 +328,9 @@ export const REASON_VI: Record<string, string> = {
   // ---- RCS connection messages (fleet / diagnostics infrastructure, shown in logs and connection checks)
   'The RCS connection is not saved or is switched off.': 'Chưa lưu hoặc chưa bật kết nối RCS.',
   'The RCS connection is not saved.': 'Chưa lưu kết nối RCS.',
+  // CR-122: Mission_Feedback when the AMR reaches a station
+  '{} {}: AMR {} has no number in the AMR number table; Mission_Feedback is not written': '{0} {1}: AMR {2} chưa có số trong bảng số AMR; không ghi Mission_Feedback',
+  '{} {}: Mission_Feedback = {} (AMR {})': '{0} {1}: Mission_Feedback = {2} (AMR {3})',
   'not usable': 'không dùng được',
   'Accepted': 'Đã nhận',
 }
