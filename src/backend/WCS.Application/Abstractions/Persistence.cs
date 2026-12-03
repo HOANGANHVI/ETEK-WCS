@@ -128,7 +128,8 @@ public interface IInventoryTransactionRepository
     Task<IReadOnlyList<InventoryTransaction>> ListAsync(Guid? locationId, Guid? taskId, int take, CancellationToken ct = default);
 }
 
-public sealed record TaskQuery(TaskState? State, Guid? AgvId, int Skip, int Take);
+/// <param name="Archived">CR-114: false (default) = the tasks shown in the lists; true = the history (moved there by an Admin or the automatic clean-up).</param>
+public sealed record TaskQuery(TaskState? State, Guid? AgvId, int Skip, int Take, bool Archived = false);
 
 public interface ITransportTaskRepository
 {
@@ -151,6 +152,8 @@ public interface ITransportTaskRepository
     Task<int> CountActiveByModeAsync(bool rcsManaged, CancellationToken ct = default);
     /// <summary>CR-008B-3: tasks whose physical outcome still has to be reconciled by an Admin (newest first).</summary>
     Task<IReadOnlyList<TransportTask>> ListRequiringReconciliationAsync(int take, CancellationToken ct = default);
+    /// <summary>CR-114: finished tasks, not in the history yet, that finished before <paramref name="finishedBefore"/> (tracked, oldest first).</summary>
+    Task<IReadOnlyList<TransportTask>> ListArchiveCandidatesAsync(DateTimeOffset finishedBefore, int take, CancellationToken ct = default);
 }
 
 public interface IProcessedEventRepository

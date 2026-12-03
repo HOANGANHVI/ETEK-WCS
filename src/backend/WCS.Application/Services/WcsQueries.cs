@@ -69,10 +69,10 @@ public sealed class WcsQueries(
         return (await transactions.ListAsync(locId, taskId, Math.Clamp(take, 1, 1000), ct)).Select(t => t.ToDto()).ToList();
     }
 
-    public async Task<PagedResult<TaskDto>> ListTasksAsync(TaskState? state, Guid? agvId, int skip, int take, CancellationToken ct = default)
+    public async Task<PagedResult<TaskDto>> ListTasksAsync(TaskState? state, Guid? agvId, int skip, int take, CancellationToken ct = default, bool archived = false)
     {
         skip = Math.Max(0, skip); take = Math.Clamp(take, 1, 200);
-        var (items, total) = await tasks.QueryAsync(new TaskQuery(state, agvId, skip, take), ct);
+        var (items, total) = await tasks.QueryAsync(new TaskQuery(state, agvId, skip, take, archived), ct);
         return new PagedResult<TaskDto>(items.Select(t => t.ToDto()).ToList(), total, skip, take);
     }
 

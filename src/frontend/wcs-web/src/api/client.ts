@@ -1,6 +1,6 @@
 import type { Timeline, TraceDetail, TraceHit } from './traceTypes'
 import type { MapPointNote, RcsMapFiles, RcsMapPreview, RcsMapImportResult, RcsMapInfo, RcsMapSettings, RcsMapView } from './rcsMapTypes'
-import type { LocationRemoval } from './types'
+import type { HistoryChange, HistorySettings, LocationRemoval } from './types'
 import type { ProcessRemoval } from './routingTypes'
 import { DEMO_MODE } from '../config'
 import { demoDataApi } from '../demo/demoApi'
@@ -216,7 +216,8 @@ const realApi = {
   locations: () => request<Location[]>('/api/locations'),
   racks: (location?: string) => request<Rack[]>(`/api/inventory/racks${qs({ location, take: 500 })}`),
   transactions: (location?: string) => request<InventoryTransaction[]>(`/api/inventory/transactions${qs({ location, take: 50 })}`),
-  tasks: (state?: TaskState, skip = 0, take = 50) => request<Paged<TransportTask>>(`/api/tasks${qs({ state, skip, take })}`),
+  /** CR-114: archived = true reads the history (finished tasks an Admin or the automatic clean-up moved there). */
+  tasks: (state?: TaskState, skip = 0, take = 50, archived = false) => request<Paged<TransportTask>>(`/api/tasks${qs({ state, skip, take, archived: archived ? 'true' : undefined })}`),
   task: (id: string) => request<TransportTask>(`/api/tasks/${id}`),
   taskHistory: (id: string) => request<TaskHistory[]>(`/api/tasks/${id}/history`),
   cancelTask: (id: string, reason: string) =>
@@ -297,7 +298,14 @@ const realApi = {
     request<IoPointConfig>(`/api/plc/points/${id}/write-approval`, { method: 'POST', body: JSON.stringify({ decision, note }) }),
   plcWriteAllowed: (id: string, allowed: boolean) => request<IoPointState>(`/api/plc/points/${id}/write-allowed`, { method: 'PUT', body: JSON.stringify({ allowed }) }),
   // CR-010 multi-leg Transport Tasks, Station Transactions and configurable Business Processes
-  routingOrders: (state?: string, take = 100, skip = 0) => request<OrderPage>(`/api/routing/orders${qs({ state, take, skip: skip || undefined })}`),
+  routingOrders: (state?: string, take = 100, skip = 0, archived = false) => request<OrderPage>(`/api/routing/orders${qs({ state, take, skip: skip || undefined, archived: archived ? 'true' : undefined })}`),
+  // CR-114 (Admin only): move a finished task / order to the history and back; the automatic clean-up
+  archiveTask: (id: string, reason?: string) => request<HistoryChange>(`/api/tasks/${id}/archive`, { method: 'POST', body: JSON.stringify({ reason: reason || null }) }),
+  restoreTask: (id: string) => request<HistoryChange>(`/api/tasks/${id}/restore`, { method: 'POST' }),
+  archiveOrder: (id: string, reason?: string) => request<HistoryChange>(`/api/routing/orders/${id}/archive`, { method: 'POST', body: JSON.stringify({ reason: reason || null }) }),
+  restoreOrder: (id: string) => request<HistoryChange>(`/api/routing/orders/${id}/restore`, { method: 'POST' }),
+  historySettings: () => request<HistorySettings>('/api/history/settings'),
+  saveHistorySettings: (autoArchiveDays: number) => request<HistorySettings>('/api/history/settings', { method: 'PUT', body: JSON.stringify({ autoArchiveDays }) }),
   routingOrder: (id: string) => request<OrderDetail>(`/api/routing/orders/${id}`),
   // CR-051: what was created / sent to the RCS by both engines (task and order leg)
   rcsWork: (sentOnly = true, orderId?: string, take = 200) => request<RcsWork[]>(`/api/routing/rcs-work${qs({ sentOnly: String(sentOnly), orderId, take })}`),

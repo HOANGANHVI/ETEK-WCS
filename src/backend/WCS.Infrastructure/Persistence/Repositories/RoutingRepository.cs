@@ -169,13 +169,20 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
             .Where(l => l.State == LegState.Ready || (l.State == LegState.InProgress && l.AgvTaskCode == null))
             .OrderBy(l => l.CreatedAt).Select(l => l.Id).Take(take).ToListAsync(ct);
 
-    public async Task<(IReadOnlyList<TransportOrder> Items, int Total)> QueryOrdersAsync(OrderState? state, int skip, int take, CancellationToken ct)
+    public async Task<(IReadOnlyList<TransportOrder> Items, int Total)> QueryOrdersAsync(OrderState? state, int skip, int take, CancellationToken ct, bool archived = false)
     {
         var q = db.TransportOrders.AsNoTracking().Include(o => o.Legs).AsQueryable();
+        q = archived ? q.Where(o => o.ArchivedAt != null) : q.Where(o => o.ArchivedAt == null);   // CR-114
         if (state is { } s) q = q.Where(o => o.State == s);
         var total = await q.CountAsync(ct);
         return (await q.OrderByDescending(o => o.CreatedAt).Skip(Math.Max(0, skip)).Take(take).ToListAsync(ct), total);
     }
+
+    public async Task<IReadOnlyList<TransportOrder>> ListOrderArchiveCandidatesAsync(DateTimeOffset finishedBefore, int take, CancellationToken ct) =>
+        await db.TransportOrders.Include(o => o.Legs)
+            .Where(o => o.ArchivedAt == null && (o.State == OrderState.Completed || o.State == OrderState.Failed || o.State == OrderState.Cancelled) && !o.RacksHeld
+                        && o.FinishedAt != null && o.FinishedAt < finishedBefore)
+            .OrderBy(o => o.FinishedAt).Take(take).ToListAsync(ct);   // CR-114: the domain re-checks (legs) before archiving
 
     public void Add(RoutingEvent e) => db.RoutingEvents.Add(e);
     public Task<RoutingEvent?> GetLastLegEventAsync(Guid legId, string kind, CancellationToken ct) =>

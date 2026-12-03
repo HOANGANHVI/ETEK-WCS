@@ -117,7 +117,18 @@ export interface TransportTask {
   createdAt: string
   updatedAt: string
   finishedAt: string | null
+  /** CR-114: set when the finished task was moved to the history (it is then left out of the lists). */
+  archivedAt?: string | null
+  archivedBy?: string | null
+  archiveReason?: string | null
+  /** CR-114: finished and no reconciliation needed: it may go to the history. */
+  canArchive?: boolean
 }
+
+/** CR-114: the result of moving one item to the history or back; changed = false: it already was there. */
+export interface HistoryChange { kind: 'Task' | 'Order'; id: string; changed: boolean; archivedAt: string | null }
+/** CR-114: the automatic clean-up; 0 days = off. */
+export interface HistorySettings { autoArchiveDays: number; updatedAt: string | null; updatedBy: string | null }
 
 /** CR-008B-3: what an Admin needs to reconcile a task (GET /api/tasks/{id}/reconciliation). */
 export interface ReconciliationDetail {

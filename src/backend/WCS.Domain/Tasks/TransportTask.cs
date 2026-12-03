@@ -108,6 +108,31 @@ public class TransportTask
     /// <summary>Optimistic concurrency token (PostgreSQL xmin).</summary>
     public uint Version { get; private set; }
 
+    /// <summary>CR-114: when an Admin (or the automatic clean-up) moved the finished task to the history. NULL = shown in the lists. Nothing is deleted.</summary>
+    public DateTimeOffset? ArchivedAt { get; private set; }
+    public string? ArchivedBy { get; private set; }
+    public string? ArchiveReason { get; private set; }
+
+    /// <summary>CR-114: only a finished task that needs no reconciliation goes to the history.</summary>
+    public bool CanArchive => TaskStateMachine.TerminalStates.Contains(State) && (!RequiresReconciliation || ReconciliationCompleted);
+
+    /// <summary>CR-114: moves the task to the history. Idempotent: an archived task stays as it is.</summary>
+    public bool Archive(string actor, string? reason, DateTimeOffset now)
+    {
+        if (ArchivedAt is not null) return false;
+        if (!CanArchive) throw new DomainException("TASK_NOT_ARCHIVABLE", $"Task in state {State} cannot be moved to the history: only a finished task that needs no reconciliation can.");
+        ArchivedAt = now; ArchivedBy = actor; ArchiveReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        return true;
+    }
+
+    /// <summary>CR-114: brings the task back to the lists. Idempotent.</summary>
+    public bool Restore()
+    {
+        if (ArchivedAt is null) return false;
+        ArchivedAt = null; ArchivedBy = null; ArchiveReason = null;
+        return true;
+    }
+
     public IReadOnlyCollection<TaskHistoryEntry> History => _history;
 
     public bool IsTerminal => TaskStateMachine.IsTerminal(State);

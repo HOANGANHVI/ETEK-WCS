@@ -11,6 +11,7 @@ import { MODE_VI, NO_SOURCE_VI } from '../../i18n/config'
 import { ALLOWED_KIND_VI, flowInfo, LOCATION_TYPE_VI, RACK_KIND_VI, TASK_STATE_VI, AGV_ROLE_VI } from '../../i18n/vi'
 import type { TaskState } from '../../api/types'
 import { Field, Switch } from './FormKit'
+import { HistorySettingsPanel } from './HistorySettingsPanel'
 import { fromApiError, type Errors } from './formUtils'
 
 const EVENTS = ['InventoryChanged', 'AgvStatusChanged', 'TaskStateChanged'] as const
@@ -55,6 +56,8 @@ function OperationsView({ ops, onChanged }: { ops: OperationsView; onChanged: ()
           </dl>
         </Panel>
       </div>
+
+      <HistorySettingsPanel />
 
       <Panel title={tr('config.flowsPanel')} flush>
         <div className="table-wrap">

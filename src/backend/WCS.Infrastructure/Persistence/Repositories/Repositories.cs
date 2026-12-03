@@ -219,6 +219,10 @@ internal sealed class TransportTaskRepository(WcsDbContext db) : ITransportTaskR
     public Task<TransportTask?> NextQueuedForAgvAsync(Guid agvId, CancellationToken ct) =>
         WithHistory.Where(x => x.AgvId == agvId && x.State == TaskState.Queued).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<TransportTask>> ListArchiveCandidatesAsync(DateTimeOffset finishedBefore, int take, CancellationToken ct) =>
+        await db.Tasks.Where(x => x.ArchivedAt == null && Finished.Contains(x.State) && x.FinishedAt != null && x.FinishedAt < finishedBefore)
+            .OrderBy(x => x.FinishedAt).Take(take).ToListAsync(ct);   // CR-114: the domain re-checks (reconciliation) before archiving
+
     public async Task<IReadOnlyList<TransportTask>> ListRequiringReconciliationAsync(int take, CancellationToken ct) =>
         await db.Tasks.AsNoTracking().Where(x => x.RequiresReconciliation).OrderByDescending(x => x.UpdatedAt).Take(take).ToListAsync(ct);
 
@@ -231,6 +235,7 @@ internal sealed class TransportTaskRepository(WcsDbContext db) : ITransportTaskR
     public async Task<(IReadOnlyList<TransportTask> Items, int Total)> QueryAsync(TaskQuery query, CancellationToken ct)
     {
         var q = db.Tasks.AsNoTracking().AsQueryable();
+        q = query.Archived ? q.Where(x => x.ArchivedAt != null) : q.Where(x => x.ArchivedAt == null);   // CR-114
         if (query.State is not null) q = q.Where(x => x.State == query.State);
         if (query.AgvId is not null) q = q.Where(x => x.AgvId == query.AgvId);
         var total = await q.CountAsync(ct);
