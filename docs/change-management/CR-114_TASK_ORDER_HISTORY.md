@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Nhiệm vụ, yêu cầu vận chuyển để thêm tính năng xóa, khi xóa thì sẽ đưa vào lịch sử, để có thể xem lại, tuy nhiên mục đích giảm phần hiển thị ở trang chính đi"; duyệt CR-114 cùng ngày). **Đã triển khai trên nhánh `feature/cr-114-task-history`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Nhiệm vụ, yêu cầu vận chuyển để thêm tính năng xóa, khi xóa thì sẽ đưa vào lịch sử, để có thể xem lại, tuy nhiên mục đích giảm phần hiển thị ở trang chính đi"; duyệt CR-114 cùng ngày). **Đã triển khai và merge vào main 2026-12-03 (9e41f1e, merge 3ecaea9)** |
 | **Phạm vi** | Backend (domain, migration bổ sung, API, dịch vụ nền) và giao diện trang Nhiệm vụ, Cấu hình hệ thống. Không đổi PLC, RCS, tồn kho, rack, vị trí hay các quy tắc được bảo vệ |
 
 ## Quyết định của chủ dự án (2026-12-03)

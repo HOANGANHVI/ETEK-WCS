@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Quy trình đã triển khai có các quy trình cũ và đang không đúng với thực tế… hiệu chỉnh sự liên kết giữa các trang"; "các luồng BP-xx cũ hiện tại có dùng đâu… xóa hẳn đi"; chọn chia 2 bước, duyệt CR-115). **Đã triển khai trên nhánh `feature/cr-115-retire-bp-flows`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Quy trình đã triển khai có các quy trình cũ và đang không đúng với thực tế… hiệu chỉnh sự liên kết giữa các trang"; "các luồng BP-xx cũ hiện tại có dùng đâu… xóa hẳn đi"; chọn chia 2 bước, duyệt CR-115). **Đã triển khai và merge vào main 2026-12-03 (5000898, merge 49c84e6)** |
 | **Phạm vi** | Bước 1 của việc xóa BP: gỡ khỏi hoạt động bằng cấu hình, không xóa mã. Bước 2 (xóa mã nguồn bộ máy Phase 1) là CR-116, chưa thực hiện |
 
 ## Hiện trạng trước CR-115

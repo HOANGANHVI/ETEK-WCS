@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: chi tiết Transport Task nên dài thêm xuống dưới, co diện tích của "Tất cả yêu cầu vận chuyển"). **Đã triển khai trên nhánh `feature/cr-113-tasks-detail-height`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: chi tiết Transport Task nên dài thêm xuống dưới, co diện tích của "Tất cả yêu cầu vận chuyển"). **Đã triển khai và merge vào main 2026-12-03 (ce95ab9, merge 2ce7380)** |
 | **Phạm vi** | Chỉ giao diện tab *Quản lý nhiệm vụ* (tiếp theo CR-112). Không đổi backend, API, database, PLC, RCS hay dữ liệu |
 
 ## Thay đổi
