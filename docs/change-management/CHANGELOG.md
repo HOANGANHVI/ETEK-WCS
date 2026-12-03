@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-125 No PLC write declaration in .env (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-125-no-env-write-declaration 2026-12-03 (not merged yet)
+## CR-125 No PLC write declaration in .env (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (ff1d057)
 
 - PLC_WRITE_ALLOWLIST and PLC_WRITE_RELEASED_REGISTERS are no longer read. A real write needs the write keys, a WCS -> PLC point with an address and the Admin write approval. New fixed rule WRITE_INPUT_REGISTER: never write a register used by a PLC -> WCS point of the same PLC. Deployment files, README and CLAUDE.md 7.9 updated. No migration, no API change.
 

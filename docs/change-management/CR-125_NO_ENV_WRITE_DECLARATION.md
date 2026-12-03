@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Đề nghị đổi code bằng xóa việc giới hạn này đi đi, tôi đã cấu hình duyệt ghi rồi, việc thêm cấu hình trong .env quá rắc rối"; "CR-125 Duyệt làm"). **Đã triển khai trên nhánh `feature/cr-125-no-env-write-declaration`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: "Đề nghị đổi code bằng xóa việc giới hạn này đi đi, tôi đã cấu hình duyệt ghi rồi, việc thêm cấu hình trong .env quá rắc rối"; "CR-125 Duyệt làm"). **Đã triển khai, merge vào main (ff1d057)** |
 | **Thay thế một phần** | CR-044 / CR-045 (danh sách điểm được ghi `PLC_WRITE_ALLOWLIST`), CR-086 (`PLC_WRITE_RELEASED_REGISTERS`, thanh ghi dành riêng) |
 
 ## Vấn đề
