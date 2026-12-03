@@ -17,15 +17,15 @@ function niceMax(max: number): number {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * exp
 }
 
-function Axes({ ticks, format, labels, step }: { ticks: number[]; format: (n: number) => string; labels: string[]; step: number }) {
+function Axes({ ticks, format, labels, step, w = W }: { ticks: number[]; format: (n: number) => string; labels: string[]; step: number; w?: number }) {
   const top = ticks[ticks.length - 1] || 1
   const y = (v: number) => MT + (1 - v / top) * (H - MT - MB)
-  const slot = (W - ML - MR) / Math.max(1, labels.length)
+  const slot = (w - ML - MR) / Math.max(1, labels.length)
   return (
     <g className="ch-axes">
       {ticks.map((v) => (
         <g key={v}>
-          <line x1={ML} x2={W - MR} y1={y(v)} y2={y(v)} className={v === 0 ? 'ch-base' : 'ch-grid'} />
+          <line x1={ML} x2={w - MR} y1={y(v)} y2={y(v)} className={v === 0 ? 'ch-base' : 'ch-grid'} />
           <text x={ML - 6} y={y(v) + 4} textAnchor="end" className="ch-tick">{format(v)}</text>
         </g>
       ))}
@@ -46,17 +46,18 @@ const stepFor = (n: number) => Math.max(1, Math.ceil(n / 12))
 
 export interface BarSeries { label: string; tone: ChartTone; values: number[] }
 
-export function BarChart({ labels, series, ariaLabel, tooltipLabels }: { labels: string[]; series: BarSeries[]; ariaLabel: string; tooltipLabels: string[] }) {
+/** `width` (CR-110): drawing width in viewBox units, default 640; a wider panel can ask for a wider drawing so the chart keeps its height. */
+export function BarChart({ labels, series, ariaLabel, tooltipLabels, width = W }: { labels: string[]; series: BarSeries[]; ariaLabel: string; tooltipLabels: string[]; width?: number }) {
   const max = Math.max(0, ...series.flatMap((s) => s.values))
   const ticks = countTicks(max)
   const top = ticks[ticks.length - 1]
-  const slot = (W - ML - MR) / Math.max(1, labels.length)
-  const group = slot * 0.7
+  const slot = (width - ML - MR) / Math.max(1, labels.length)
+  const group = Math.min(slot * 0.7, 64)
   const bar = group / Math.max(1, series.length)
   const y = (v: number) => MT + (1 - v / top) * (H - MT - MB)
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
-      <Axes ticks={ticks} format={(n) => String(Math.round(n * 10) / 10)} labels={labels} step={stepFor(labels.length)} />
+    <svg viewBox={`0 0 ${width} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
+      <Axes ticks={ticks} format={(n) => String(Math.round(n * 10) / 10)} labels={labels} step={stepFor(labels.length)} w={width} />
       {labels.map((_, i) => (
         <g key={i} className="ch-group">
           <title>{tooltipLabels[i]}</title>
@@ -71,21 +72,21 @@ export function BarChart({ labels, series, ariaLabel, tooltipLabels }: { labels:
   )
 }
 
-export function LineChart({ labels, values, tone = 'info', ariaLabel, tooltipLabels, formatY }: {
-  labels: string[]; values: (number | null)[]; tone?: ChartTone; ariaLabel: string; tooltipLabels: string[]; formatY: (n: number) => string
+export function LineChart({ labels, values, tone = 'info', ariaLabel, tooltipLabels, formatY, width = W }: {
+  labels: string[]; values: (number | null)[]; tone?: ChartTone; ariaLabel: string; tooltipLabels: string[]; formatY: (n: number) => string; width?: number
 }) {
   const max = Math.max(0, ...values.filter((v): v is number => v !== null))
   const ticks = ticksFor(max)
   const top = ticks[ticks.length - 1]
-  const slot = (W - ML - MR) / Math.max(1, labels.length)
+  const slot = (width - ML - MR) / Math.max(1, labels.length)
   const x = (i: number) => ML + slot * (i + 0.5)
   const y = (v: number) => MT + (1 - v / top) * (H - MT - MB)
   // a gap (no completed task in that bucket) breaks the line: nothing is interpolated
   const segments: { i: number; v: number }[][] = []
   values.forEach((v, i) => { if (v === null) { segments.push([]) } else { if (!segments.length) segments.push([]); segments[segments.length - 1].push({ i, v }) } })
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
-      <Axes ticks={ticks} format={formatY} labels={labels} step={stepFor(labels.length)} />
+    <svg viewBox={`0 0 ${width} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
+      <Axes ticks={ticks} format={formatY} labels={labels} step={stepFor(labels.length)} w={width} />
       {segments.filter((s) => s.length > 1).map((s, k) => <polyline key={k} points={s.map((p) => `${x(p.i)},${y(p.v)}`).join(' ')} className={`ch-line ch-stroke-${tone}`} />)}
       {values.map((v, i) => v === null ? null : (
         <g key={i} className="ch-point">
