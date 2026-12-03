@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: sau CR-110 nhiều nội dung bị giãn, thông tin ít mà chiếm vùng lớn). **Đã triển khai trên nhánh `feature/cr-111-dashboard-density`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-03: sau CR-110 nhiều nội dung bị giãn, thông tin ít mà chiếm vùng lớn). **Đã triển khai, đã merge vào `main`** (97d76c4, merge 30751f3), áp dụng trên máy phát triển 2026-12-03 |
 | **Phạm vi** | Chỉ giao diện trang Tổng quan (tiếp theo CR-110). Không đổi backend, API, database, PLC, RCS hay cách tính số liệu |
 
 ## Nguyên nhân

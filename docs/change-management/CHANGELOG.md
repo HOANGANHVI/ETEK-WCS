@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-111 Denser dashboard (2026-12-03) – IMPLEMENTED ON BRANCH feature/cr-111-dashboard-density 2026-12-03 (not merged yet)
+## CR-111 Denser dashboard (2026-12-03) – MERGED INTO MAIN (97d76c4, merge 30751f3) AND APPLIED LOCALLY 2026-12-03
 
 - Bar and line charts are drawn at the measured pixel width (fixed 210 px height); the layout planner merges a lone widget into a neighbouring row when the minimum widths fit; stock figures on one line and location bars in as many columns as fit. Front end only, no migration, API unchanged.
 
