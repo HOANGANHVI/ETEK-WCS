@@ -597,6 +597,54 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.True(await HasEvent(s, "RCS_PLAN_ABORTED"));
     }
 
+    private static readonly ActorInfo Operator = new(Guid.NewGuid(), "op1", UserRole.Operator);
+    private static async Task<StationBoardRow> Tile(Site s, string station) => (await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().StationBoardAsync())).Single(x => x.Station == station);
+    private static Task<StationBoardRow?> Clear(Site s, string station) => s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().ClearStationAsync(Operator, station, "handled at the station"));
+
+    [Fact]
+    public async Task CR127_an_Operator_resets_a_latched_station_with_the_one_button_of_the_station_board()
+    {
+        await using var s = await SiteAsync();
+        Assert.Equal(("Idle", (string?)null), ((await Tile(s, "E1")).State, (await Tile(s, "E1")).Action));
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        s.H.Clock.Advance(TimeSpan.FromSeconds(1)); await s.Plc("E1", Ready, 10);
+        var tile = await Tile(s, "E1");
+        Assert.Equal(("Fault", "reset", order.Id, 10), (tile.State, tile.Action, tile.OrderId!.Value, tile.Feedback!.Value));
+        Assert.Equal(10, tile.Ready);
+        // an Operator may end a step, but not do the other manual actions
+        await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().ManualAsync(Operator, order.Legs.Single().Id, LegPhase.Pick, "retry", "x")));
+        await Clear(s, "E1"); await s.Cycle();
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal(0, await s.Register("E1", Feedback));
+        Assert.Null((await Tile(s, "E1")).Action);                                                         // nothing left to clear
+        Assert.Equal("STATION_NOTHING_TO_CLEAR", (await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => Clear(s, "E1"))).Code);
+    }
+
+    [Fact]
+    public async Task CR127_the_button_cancels_a_step_the_AMR_has_not_entered_and_cancels_the_order_with_the_RCS_when_it_has()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        Assert.Equal(("Running", "cancel"), ((await Tile(s, "E1")).State, (await Tile(s, "E1")).Action));
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle(); await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));                                                    // the AMR is let into E1
+        Assert.Equal("cancelOrder", (await Tile(s, "E1")).Action);
+        await Clear(s, "E1");
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal(OrderState.ReconciliationRequired, (await s.Order())!.State);                      // CR-124: a person checks where the rack is
+    }
+
+    [Fact]
+    public async Task CR127_an_Operator_cancels_a_step_before_the_AMR_arrives()
+    {
+        await using var s = await SiteAsync();
+        await RequestedAsync(s);
+        await Clear(s, "E1");
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));
+        Assert.Equal(OrderState.Cancelled, (await s.Order())!.State);
+    }
+
     [Fact]
     public async Task CR107_PLC_error_10_latches_the_station_until_an_Admin_resets_it()
     {

@@ -358,7 +358,8 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
     /// <summary>"arrived" / "left": the Admin saw it on site. "retry": wait again for the PLC after a reported error. Nothing is sent to the RCS for "arrived" / "retry" at a PLC station.</summary>
     public async Task<LegPlanView> ManualAsync(ActorInfo actor, Guid legId, LegPhase phase, string action, string? reason, CancellationToken ct = default)
     {
-        if (!actor.IsAdmin) throw AppException.Forbidden("RCS_DIAG_ADMIN_ONLY", "This is for Administrators only.");
+        // CR-127: an Operator may end a step (cancel / reset after a fault); every other manual action stays for Administrators
+        if (!actor.IsAdmin && !(actor.Role == WCS.Domain.Users.UserRole.Operator && action is "cancel" or "reset")) throw AppException.Forbidden("RCS_DIAG_ADMIN_ONLY", "This is for Administrators only.");
         var why = string.IsNullOrWhiteSpace(reason) ? throw AppException.Validation("REASON_REQUIRED", "A reason is required.") : reason.Trim();
         if (action is "cancel" or "reset")
         {   // CR-107: the operator ends the step: the RCS task is cancelled, AGV_ / Mission_Feedback = 0, the order is cancelled (nothing picked) or goes to reconciliation
@@ -694,6 +695,71 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         return 0;
     }, ct);
 
+    // ================================================================================ CR-127 (project owner 2026-12-04): the station board
+    private static string? ClearAction(LegTriggerStage stage) => stage switch
+    {
+        LegTriggerStage.Failed => "reset",
+        LegTriggerStage.AwaitArrival or LegTriggerStage.AwaitPermission or LegTriggerStage.AwaitManualTrigger or LegTriggerStage.Paused => "cancel",
+        LegTriggerStage.Completed => null,
+        _ => "cancelOrder",   // the AMR is in the station: cancelTask, then the order needs reconciliation (CR-124)
+    };
+
+    /// <summary>CR-127: every PLC station with what WCS last read and wrote, the step running there and what the one button would do. Read only.</summary>
+    public Task<IReadOnlyList<StationBoardRow>> StationBoardAsync(CancellationToken ct = default) => uow.ExecuteAsync<IReadOnlyList<StationBoardRow>>(async t =>
+    {
+        var signals = (await repo.ListSignalsAsync(t)).GroupBy(x => (x.Station.ToUpperInvariant(), x.Signal)).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.ChangedAt).First().Value);
+        // what the register holds: the newest value WCS really sent (or, in shadow, would have sent)
+        var writes = (await repo.RecentWritesAsync(300, t)).Where(w => w.State is PlcWriteState.Sent or PlcWriteState.Shadow).OrderByDescending(w => w.UpdatedAt).ThenByDescending(w => w.CreatedAt).ToList();
+        int? Read(string station, string signal) => signals.TryGetValue((station.ToUpperInvariant(), signal), out var v) ? v : null;
+        int? Written(string station, params string[] names) => writes.FirstOrDefault(w => string.Equals(w.Station, station, StringComparison.OrdinalIgnoreCase) && names.Contains(w.Signal))?.Value;
+        var steps = await ActiveStepsAsync(t);
+        var rows = new List<StationBoardRow>();
+        foreach (var port in (await routing.ListLinkedPortsAsync(t)).Where(p => p.LocationCode is not null).OrderBy(p => p.PlcId).ThenBy(p => p.Id))
+        {
+            var step = steps.FirstOrDefault(x => string.Equals(Station(x.R.Leg, x.Phase), port.LocationCode, StringComparison.OrdinalIgnoreCase));
+            var (request, ready, done) = (Read(port.Id, PlcSignalNames.MissionRequest), Read(port.Id, PlcSignalNames.Ready), Read(port.Id, PlcSignalNames.MissionCompleted));
+            var (agv, feedback) = (Written(port.Id, PlcSignalNames.RequestTransfer, PlcSignalNames.TransferCompleted), Written(port.Id, PlcSignalNames.Feedback));
+            if (step.R is not { } r)
+            {
+                rows.Add(new(port.Id, port.PlcId, port.LocationCode!, request, ready, done, agv, feedback, null, null, null, null, null, null, feedback == 10 ? "Error" : "Idle", null, null, false, false, null));
+                continue;
+            }
+            var s = step.S;
+            var stage = s?.Stage ?? LegTriggerStage.AwaitArrival;
+            var pick = step.Phase == LegPhase.Drop ? await repo.GetStateAsync(r.Leg.Id, LegPhase.Pick, t) : null;
+            var wait = Waiting(r, step.Phase, s, pick);
+            var state = stage switch
+            {
+                LegTriggerStage.Failed => s!.Note?.StartsWith(FaultNote, StringComparison.Ordinal) == true ? "Fault" : "Failed",
+                LegTriggerStage.Paused => "RequestLost",
+                LegTriggerStage.AwaitManualTrigger => "ManualTrigger",
+                _ => "Running",
+            };
+            rows.Add(new(port.Id, port.PlcId, port.LocationCode!, request, ready, done, agv, feedback, r.Order.Id, r.Order.RequestKey, r.Order.ProcessCode, r.Leg.Id, step.Phase.ToString(),
+                stage.ToString(), state, s?.Note, wait?.Seconds, wait is { } w && w.Seconds >= w.Limit, s?.Note?.Contains(InStation, StringComparison.Ordinal) == true, ClearAction(stage)));
+        }
+        return rows;
+    }, ct);
+
+    /// <summary>
+    /// CR-127: the one button of a station ("Cancel and reset 0 / 0"), for an Operator or an Admin, after confirming the site is safe. A failed or latched step is reset, a step the AMR has not entered
+    /// is cancelled (both: cancelTask, AGV_ / Mission_Feedback = 0, CR-107); with the AMR in the station the order is cancelled with the RCS and goes to reconciliation (CR-124).
+    /// </summary>
+    public async Task<StationBoardRow?> ClearStationAsync(ActorInfo actor, string station, string? reason, CancellationToken ct = default)
+    {
+        if (actor.Role is not (WCS.Domain.Users.UserRole.Admin or WCS.Domain.Users.UserRole.Operator)) throw AppException.Forbidden("FORBIDDEN", "Only an Operator or an Admin clears a station.");
+        var why = string.IsNullOrWhiteSpace(reason) ? throw AppException.Validation("REASON_REQUIRED", "A reason is required.") : reason.Trim();
+        var id = (station ?? "").Trim();
+        var row = (await StationBoardAsync(ct)).FirstOrDefault(x => string.Equals(x.Station, id, StringComparison.OrdinalIgnoreCase))
+                  ?? throw AppException.NotFound("STATION_NOT_FOUND", $"Station {id} is not a PLC station.");
+        if (row.Action is null || row.LegId is not { } leg || row.OrderId is not { } order)
+            throw AppException.Rejected("STATION_NOTHING_TO_CLEAR", $"Station {row.Station} has no step to cancel or reset.");
+        if (row.Action == "cancelOrder") await CancelOrderAsync(order, $"{why} (station {row.Station})", actor.Username, ct);
+        else await ManualAsync(actor, leg, Enum.Parse<LegPhase>(row.Phase!), row.Action, $"{why} (station {row.Station})", ct);
+        logger.LogWarning("Station {Station} cleared by {User} ({Action}): {Reason}. {EventCode}", row.Station, actor.Username, row.Action, why, "STATION_CLEARED");
+        return (await StationBoardAsync(ct)).FirstOrDefault(x => string.Equals(x.Station, id, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>The steps an operator should look at: a manual trigger, a paused step (request lost), a latched or failed station, a step waiting too long.</summary>
     public Task<IReadOnlyList<PlanAttention>> AttentionAsync(CancellationToken ct = default) => uow.ExecuteAsync<IReadOnlyList<PlanAttention>>(async t =>
     {
@@ -717,6 +783,10 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         return list;
     }, ct);
 }
+
+/// <summary>CR-127: one PLC station on the station board of the operations page. Values are what WCS last read / wrote; Action = what the one button does (null = nothing to clear).</summary>
+public sealed record StationBoardRow(string Station, string PlcId, string Location, int? Request, int? Ready, int? Completed, int? Agv, int? Feedback,
+    Guid? OrderId, string? RequestKey, string? ProcessCode, Guid? LegId, string? Phase, string? Stage, string State, string? Note, int? WaitSeconds, bool Overdue, bool Safety, string? Action);
 
 /// <summary>CR-107: a step an operator should look at.</summary>
 public sealed record PlanAttention(Guid LegId, Guid OrderId, string RequestKey, string ProcessCode, string Phase, string Station, string Kind, string Stage, string? Note, int? WaitSeconds, bool Safety);

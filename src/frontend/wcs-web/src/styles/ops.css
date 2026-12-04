@@ -16,3 +16,19 @@
 .json-key { color: var(--muted, #667085); }
 .json-str { color: var(--ok, #067647); }
 .json-val { color: var(--info, #1849a9); }
+
+/* CR-127: station board (tablet friendly: big tiles and buttons) */
+.station-board-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.station-board-head h3 { margin: 0; }
+.station-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 8px; }
+.station-tile { border: 1px solid var(--border, #d0d5dd); border-left-width: 6px; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface, #fff); }
+.station-tile header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.station-tile .station-name { font-size: 1.25rem; }
+.station-tile .station-state { display: flex; flex-wrap: wrap; gap: 6px; }
+.station-tile p { margin: 0; }
+.station-tile .station-note { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.station-tile .station-btn { margin-top: auto; min-height: 44px; width: 100%; }
+.station-tile.tone-bad { border-left-color: var(--bad, #d92d20); }
+.station-tile.tone-warn { border-left-color: var(--amber, #f79009); }
+.station-tile.tone-info { border-left-color: var(--accent-blue, #2e90fa); }
+.station-tile.tone-ok, .station-tile.tone-muted { border-left-color: var(--border, #d0d5dd); }

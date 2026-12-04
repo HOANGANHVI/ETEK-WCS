@@ -12,6 +12,13 @@ internal static class RcsPlanEndpoints
 {
     public static void MapRcsPlanApi(this WebApplication app)
     {
+        // CR-127: the station board of the operations page and its one button, for an Operator or an Admin
+        var board = app.MapGroup("/api/operations/stations").WithTags("RcsPlans").RequireAuthorization(AuthSetup.OperationsPolicy);
+        board.MapGet("", async (HttpContext c, RcsPlanHandshake s, CancellationToken ct) => ApiResults.Ok(c, await s.StationBoardAsync(ct)));
+        board.MapPost("{station}/clear", async (HttpContext c, string station, RcsPlanManualRequest r, RcsPlanHandshake s, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, "STATION_CLEAR", "PlcStation", station, r.Reason,
+                () => s.ClearStationAsync(c.Actor(), station, r.Reason, ct), x => new { x?.State, x?.Stage })));
+
         var g = app.MapGroup("/api/rcs-plans").WithTags("RcsPlans").RequireAuthorization(AuthSetup.AdminPolicy);
         g.MapGet("", async (HttpContext c, RcsPlanService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListAsync(ct)));
         // CR-086: what WCS last read from the physical PLC and what it wrote (or, in shadow, would have written)
