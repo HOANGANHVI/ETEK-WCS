@@ -118,7 +118,7 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
       {amrs.map((r, i) => (
         <div className="btn-row" key={i}>
           <input aria-label={t('rcsPlan.robotCode')} placeholder={t('rcsPlan.robotCode')} size={12} value={r.robot} onChange={(e) => amr(i, { robot: e.target.value })} />
-          <select aria-label={t('rcsPlan.amrs')} value={r.number} onChange={(e) => amr(i, { number: Number(e.target.value) })}>{[1, 2, 3].map((n) => <option key={n} value={n}>AGV{n}</option>)}</select>
+          <select aria-label={t('rcsPlan.amrs')} value={r.number} onChange={(e) => amr(i, { number: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>AGV{n}</option>)}</select>
           <Button size="sm" onClick={() => setAmrs(amrs.filter((_, n) => n !== i))}>{t('rcsPlan.removeRow')}</Button>
         </div>
       ))}

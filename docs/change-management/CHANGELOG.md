@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-126 AMR numbers 1..9 (2026-12-04) – IMPLEMENTED ON BRANCH feature/cr-126-amr-numbers-1-9 2026-12-04 (not merged yet)
+
+- WCS numbers the AMRs 1..9 for Mission_Feedback (was 1..3); a tenth AMR gets 10 = error. Manual entries 1..9. No migration, no API change.
+
 ## CR-123 "Create the order again" button (2026-12-03) – IMPLEMENTED 2026-12-03, merged into main (a27e00c)
 
 - Order detail: an Operator or an Admin creates a failed / cancelled PLC order again while its station still holds the same request (CR-101 condition); not in reconciliation; confirmed and audited (ROUTING_ORDER_RECREATE). New API POST /api/routing/orders/{id}/recreate; additive field recreatableAt. No migration.

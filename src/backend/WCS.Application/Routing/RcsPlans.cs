@@ -116,6 +116,9 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
     /// a number entered by an Admin (or given before) for the robot code is used wherever it stands; otherwise the next free one is given and saved in the table the process uses (the common one, or its own).
     /// A fourth AMR gets no number (10). Staged in the caller's unit of work.
     /// </summary>
+    /// <summary>CR-126 (project owner 2026-12-04): at most 9 numbered AMRs; Mission_Feedback = 10 means an error (also for a tenth AMR).</summary>
+    public const int MaxAmrNumber = 9;
+
     public async Task<int> AmrNumberAsync(string processCode, string robotCode, CancellationToken ct = default)
     {
         var robot = (robotCode ?? "").Trim();
@@ -130,7 +133,7 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         if (number == 0)
         {
             var used = all.SelectMany(n => n?.Values ?? Enumerable.Empty<int>()).ToHashSet();
-            number = Enumerable.Range(1, 3).FirstOrDefault(n => !used.Contains(n));
+            number = Enumerable.Range(1, MaxAmrNumber).FirstOrDefault(n => !used.Contains(n));   // CR-126: 1..9 in the order the AMRs are met; 10 stays the error value
         }
         if (number == 0) return 10;
         var numbers = new Dictionary<string, int>(plan.AmrNumbers ?? [], StringComparer.OrdinalIgnoreCase) { [robot] = number };
@@ -284,7 +287,7 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         var numbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, n) in input.AmrNumbers ?? [])
         {
-            if (string.IsNullOrWhiteSpace(key) || n is < 1 or > 3 || !numbers.TryAdd(key.Trim(), n)) throw Bad("An AMR entry is a robot code with the number 1, 2 or 3.");
+            if (string.IsNullOrWhiteSpace(key) || n is < 1 or > MaxAmrNumber || !numbers.TryAdd(key.Trim(), n)) throw Bad("An AMR entry is a robot code with a number from 1 to 9.");
         }
         var plan = input with { TaskTyp = taskTyp, Pick = pick, Drop = drop, Locations = locations.Count == 0 ? null : locations, RealPlc = real, AmrNumbers = numbers.Count == 0 ? null : numbers };
         if (!inherits && plan.Pick.TaskSeq == plan.Drop.TaskSeq) throw Bad("The pick and the drop continue different sub tasks.");
