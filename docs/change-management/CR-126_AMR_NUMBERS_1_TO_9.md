@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: "AMR số 4 thì tiếp tục đặt số thứ tự là 4 nếu có. Số lượng AMR sẽ giới hạn <10. để đảm bảo nếu là 10 thì là có lỗi"; "CR-126 Duyệt"). **Đã triển khai trên nhánh `feature/cr-126-amr-numbers-1-9`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: "AMR số 4 thì tiếp tục đặt số thứ tự là 4 nếu có. Số lượng AMR sẽ giới hạn <10. để đảm bảo nếu là 10 thì là có lỗi"; "CR-126 Duyệt"). **Đã triển khai, merge vào main (2175ecd)** |
 | **Thay đổi một phần** | CR-098 (WCS tự đánh số 1–3) |
 
 ## Thay đổi
