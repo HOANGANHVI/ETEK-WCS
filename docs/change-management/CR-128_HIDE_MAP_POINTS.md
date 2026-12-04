@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: "Monitor AMR – bản đồ nên có tính năng chọn các điểm và xóa đi, nó đang có các điểm tôi cần xóa"; chọn: cả hai loại điểm, ẩn và khôi phục được, chỉ Admin; "Duyệt CR-128"). **Đã triển khai trên nhánh `feature/cr-128-hide-map-points`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: "Monitor AMR – bản đồ nên có tính năng chọn các điểm và xóa đi, nó đang có các điểm tôi cần xóa"; chọn: cả hai loại điểm, ẩn và khôi phục được, chỉ Admin; "Duyệt CR-128"). **Đã triển khai, merge vào main (373d2ac)** |
 
 ## Thay đổi
 

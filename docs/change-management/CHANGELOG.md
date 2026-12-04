@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-128 Hide points on the Monitor AMR map (2026-12-04) – IMPLEMENTED ON BRANCH feature/cr-128-hide-map-points 2026-12-04 (not merged yet)
+## CR-128 Hide points on the Monitor AMR map (2026-12-04) – IMPLEMENTED 2026-12-04, merged into main (373d2ac)
 
 - Admin selection mode on the map (click or drag a box), "Hide N points" with confirmation, list of hidden points with "Show again" / "Show all again". Both XML road points and Excel-only points; a point linked to a WCS location is refused. Only the WCS drawing changes (no RCS, AMR, simulator, order, PLC or inventory change).
 - New API POST /api/config/rcs-map/hidden and /hidden/show (Admin, audited); GET /api/rcs-map returns `hidden`.
