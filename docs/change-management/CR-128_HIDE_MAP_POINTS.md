@@ -16,6 +16,15 @@
 - API mới (Admin): `POST /api/config/rcs-map/hidden` (audit `RCS_MAP_POINTS_HIDE`), `POST /api/config/rcs-map/hidden/show` (audit `RCS_MAP_POINTS_SHOW`). `GET /api/rcs-map` trả thêm `hidden`. Lỗi `RCS_MAP_HIDE_EMPTY`, `RCS_MAP_HIDE_TOO_MANY` (tối đa 5000 điểm mỗi lần); dùng lại `RCS_MAP_CHANGED`.
 - **Migration** `AddRcsMapHiddenPoints`: thêm một bảng mới `rcs_map_hidden_points` (khóa MapId + Kind + Key). Không đổi hay xóa dữ liệu cũ.
 
+## Sửa sau khi dùng thử (2026-12-04)
+
+- Chủ dự án báo: "trên giao diện chưa xóa được các passing point". Nguyên nhân: các passing point nằm sát nhau, vùng bấm của chúng phủ kín đường đi, nên kéo chuột bắt đầu trên một điểm không vẽ được khung chọn. Ngoài ra, vùng bấm của điểm đường còn che điểm chỉ có trong Excel.
+- Đã sửa:
+  - Trong chế độ chọn, kéo chuột từ bất kỳ chỗ nào (kể cả trên một điểm) đều vẽ khung; bấm mà không kéo là chọn / bỏ chọn điểm dưới con trỏ.
+  - Trong chế độ chọn, điểm chỉ có trong Excel được vẽ trên điểm đường.
+  - Có thêm nút "Chọn tất cả theo loại" (ví dụ Passing Point (N)), gồm cả điểm đường và điểm Excel của loại đó.
+- Không đổi backend, API hay database.
+
 ## Kiểm thử
 
 - Mới: `Cr128HideMapPointsTests`. Bao gồm: ẩn điểm đường và điểm Excel; từ chối điểm có liên kết, điểm không tồn tại và Map Data ID của điểm có đường; ẩn lại một điểm đã ẩn không đổi gì; bản đồ đã đổi thì báo RCS_MAP_CHANGED; nhập lại bản đồ vẫn giữ danh sách, điểm dời chỗ được đánh dấu "không còn"; hiện lại từng điểm và tất cả; Operator bị 403.
