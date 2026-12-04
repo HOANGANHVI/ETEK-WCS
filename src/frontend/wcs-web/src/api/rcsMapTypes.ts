@@ -20,6 +20,11 @@ export interface RcsMapPreview {
   mapId: string; mapName: string; mapQrCode: string | null; pointCount: number; edgeCount: number; unknownNeighbours: number; mapData: MapDataSet | null; pointsWithoutRow: number[]
   currentMapId: string | null; namedPointsKept: number; namedPointsForReview: number
 }
-export interface RcsMapView { info: RcsMapInfo; geometry: { points: MapPoint[]; edges: MapEdge[]; mapData?: MapDataSet | null }; points?: MapPointNote[] }
+/** CR-128: a point an Admin hid on the WCS map. Point = XML point id; Data = Map Data ID of a position without a road. current = false: no longer there on the map shown. */
+export interface MapHiddenPoint { kind: 'Point' | 'Data'; key: string; x: number; y: number; label: string | null; current: boolean; hiddenAt: string; hiddenBy: string | null }
+export interface MapHideRefusal { kind: 'Point' | 'Data'; key: string; reason: 'LINKED' | 'NOT_FOUND' | 'HAS_ROAD'; locationCode: string | null }
+export interface MapHideResult { hidden: number; refused: MapHideRefusal[]; hiddenPoints: MapHiddenPoint[] }
+export interface MapShowResult { shown: number; hiddenPoints: MapHiddenPoint[] }
+export interface RcsMapView { info: RcsMapInfo; geometry: { points: MapPoint[]; edges: MapEdge[]; mapData?: MapDataSet | null }; points?: MapPointNote[]; hidden?: MapHiddenPoint[] | null }
 export interface RcsMapImportResult { info: RcsMapInfo; replaced: boolean; unknownNeighbours: number }
 export interface RcsMapSettings { mmPerUnit: number; yAxisUp: boolean; headingOffsetDeg: number; headingClockwise: boolean; rcsMapCodes: string[]; confirmed: boolean }

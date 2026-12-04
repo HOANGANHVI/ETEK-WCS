@@ -1597,6 +1597,42 @@ namespace WCS.Infrastructure.Persistence.Migrations
                     b.ToTable("rcs_maps", (string)null);
                 });
 
+            modelBuilder.Entity("WCS.Domain.Rcs.RcsMapHiddenPoint", b =>
+                {
+                    b.Property<string>("MapId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("HiddenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HiddenBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<double>("X")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("MapId", "Kind", "Key");
+
+                    b.ToTable("rcs_map_hidden_points", (string)null);
+                });
+
             modelBuilder.Entity("WCS.Domain.Rcs.RcsMapPoint", b =>
                 {
                     b.Property<string>("MapId")

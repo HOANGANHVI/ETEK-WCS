@@ -28,6 +28,13 @@ public static class RcsMapEndpoints
         cfg.MapDelete("points/{pointId:long}", async (HttpContext c, long pointId, RcsMapService s, CancellationToken ct) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, "RCS_MAP_POINT_REMOVE", "RcsMapPoint", pointId.ToString(), null,
                 () => s.RemovePointAsync(pointId, ct), _ => new { pointId })));
+        // CR-128: hide points on the WCS map, and show them again
+        cfg.MapPost("hidden", async (HttpContext c, RcsMapHideInput r, RcsMapService s, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, "RCS_MAP_POINTS_HIDE", "RcsMap", "hidden", null,
+                () => s.HideAsync(r, c.Actor().Username, ct), x => new { hidden = x.Hidden, pointIds = r.PointIds?.Take(200), dataIds = r.DataIds?.Take(200), refused = x.Refused.Take(200) })));
+        cfg.MapPost("hidden/show", async (HttpContext c, RcsMapShowInput r, RcsMapService s, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, "RCS_MAP_POINTS_SHOW", "RcsMap", "hidden", null,
+                () => s.ShowAsync(r, ct), x => new { shown = x.Shown, r.All, items = r.Items?.Take(200) })));
         cfg.MapPut("settings", async (HttpContext c, RcsMapSettings r, RcsMapService s, CancellationToken ct) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, "CONFIG_RCS_MAP_SETTINGS", "RcsMap", "current", null,
                 () => s.SaveSettingsAsync(r, c.Actor().Username, ct), x => new { x.MapId, x.MmPerUnit, x.YAxisUp, x.HeadingOffsetDeg, x.HeadingClockwise, x.RcsMapCodes, confirmed = x.ConfirmedAt != null })));

@@ -15,12 +15,27 @@ public interface IRcsMapRepository
     Task<List<RcsMapPoint>> ListPointsAsync(string mapId, CancellationToken ct = default);
     void Add(RcsMapPoint point);
     void Remove(RcsMapPoint point);
+    // CR-128: points hidden on the WCS map
+    Task<List<RcsMapHiddenPoint>> ListHiddenAsync(string mapId, CancellationToken ct = default);
+    void Add(RcsMapHiddenPoint point);
+    void Remove(RcsMapHiddenPoint point);
 }
 
 public sealed record RcsMapInfo(string MapId, string MapName, string? MapQrCode, string? MapType, string? Row, string? Col, string? Width, string? Height, string FileName, string Sha256,
     int PointCount, int EdgeCount, DateTimeOffset ImportedAt, string? ImportedBy, double MmPerUnit, bool YAxisUp, double HeadingOffsetDeg, bool HeadingClockwise,
     IReadOnlyList<string> RcsMapCodes, DateTimeOffset? ConfirmedAt, string? ConfirmedBy);
-public sealed record RcsMapView(RcsMapInfo Info, MapGeometry Geometry, IReadOnlyList<RcsMapPointView> Points);
+public sealed record RcsMapView(RcsMapInfo Info, MapGeometry Geometry, IReadOnlyList<RcsMapPointView> Points, IReadOnlyList<RcsMapHiddenView>? Hidden = null);
+/// <summary>CR-128: a hidden point. Kind "Point" (Key = XML point id) or "Data" (Key = Map Data ID). Current = false: the map shown no longer has it there.</summary>
+public sealed record RcsMapHiddenView(string Kind, string Key, double X, double Y, string? Label, bool Current, DateTimeOffset HiddenAt, string? HiddenBy);
+/// <summary>CR-128: what to hide: XML point ids and Map Data IDs of positions without a road point. MapSha256 = the file the Admin was looking at.</summary>
+public sealed record RcsMapHideInput(string? MapSha256, IReadOnlyList<long>? PointIds, IReadOnlyList<string>? DataIds);
+public sealed record RcsMapHiddenKey(string Kind, string Key);
+/// <summary>CR-128: All = show every hidden point of the map again; otherwise the listed ones.</summary>
+public sealed record RcsMapShowInput(IReadOnlyList<RcsMapHiddenKey>? Items, bool All);
+/// <param name="Reason">LINKED (the point stands for a WCS location), NOT_FOUND (not on the map shown) or HAS_ROAD (a Map Data ID of a road point: hide the point instead).</param>
+public sealed record RcsMapHideRefusal(string Kind, string Key, string Reason, string? LocationCode);
+public sealed record RcsMapHideResult(int Hidden, IReadOnlyList<RcsMapHideRefusal> Refused, IReadOnlyList<RcsMapHiddenView> HiddenPoints);
+public sealed record RcsMapShowResult(int Shown, IReadOnlyList<RcsMapHiddenView> HiddenPoints);
 /// <param name="Current">True = the point exists in the map shown, at the place it had when it was named. False = kept for review, shown on no point.</param>
 public sealed record RcsMapPointView(long PointId, double X, double Y, string? Name, string? LocationCode, bool LocationRemoved, bool Current, DateTimeOffset UpdatedAt, string? UpdatedBy);
 public sealed record RcsMapPointInput(string? MapSha256, string? Name, string? LocationCode);
@@ -44,8 +59,99 @@ public sealed class RcsMapService(IUnitOfWork uow, IRcsMapRepository repo, ILoca
     {
         if (await repo.GetAsync(t) is not { } map) return null;
         var geometry = JsonSerializer.Deserialize<MapGeometry>(map.GeometryJson, Json)!;
-        return new RcsMapView(Info(map), geometry, await PointViewsAsync(map.MapId, geometry, t));
+        return new RcsMapView(Info(map), geometry, await PointViewsAsync(map.MapId, geometry, t), await HiddenViewsAsync(map.MapId, geometry, t));
     }, ct);
+
+    // ------------------------------------------------------------------ CR-128: hide points on the WCS map
+
+    /// <summary>At most this many points are hidden or shown again by one request.</summary>
+    public const int MaxHideBatch = 5000;
+
+    /// <summary>
+    /// Hides points of the WCS map (Admin). A point linked to a WCS location is refused: unlink it first. Hiding a hidden point again changes nothing.
+    /// Only the WCS drawing changes; nothing is sent to the RCS and the imported files stay as they are.
+    /// </summary>
+    public async Task<RcsMapHideResult> HideAsync(RcsMapHideInput input, string? user, CancellationToken ct = default)
+    {
+        var pointIds = (input.PointIds ?? []).Distinct().ToList();
+        var dataIds = (input.DataIds ?? []).Select(x => x?.Trim() ?? "").Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (pointIds.Count + dataIds.Count == 0) throw AppException.Validation("RCS_MAP_HIDE_EMPTY", "Choose at least one point to hide.");
+        if (pointIds.Count + dataIds.Count > MaxHideBatch) throw AppException.Validation("RCS_MAP_HIDE_TOO_MANY", $"At most {MaxHideBatch} points at a time.");
+        var (count, refused) = await uow.ExecuteAsync(async t =>
+        {
+            var map = await repo.GetAsync(t) ?? throw AppException.NotFound("RCS_MAP_NOT_FOUND", "No map has been imported.");
+            if (!string.Equals(map.Sha256, input.MapSha256, StringComparison.OrdinalIgnoreCase)) throw AppException.Conflict("RCS_MAP_CHANGED", "Another map file was imported meanwhile: reload the page.");
+            var geometry = JsonSerializer.Deserialize<MapGeometry>(map.GeometryJson, Json)!;
+            var hidden = await repo.ListHiddenAsync(map.MapId, t);
+            var notes = await repo.ListPointsAsync(map.MapId, t);
+            var rows = geometry.MapData?.Rows ?? [];
+            var refused = new List<RcsMapHideRefusal>(); var count = 0;
+            foreach (var id in pointIds)
+            {
+                var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (geometry.Points.FirstOrDefault(p => p.Id == id) is not { } point) { refused.Add(new(RcsMapHiddenPoint.PointKind, key, "NOT_FOUND", null)); continue; }
+                if (notes.FirstOrDefault(n => n.PointId == id && n.LocationId is not null && IsCurrent(n, geometry)) is { } linked)
+                {
+                    var location = await locations.GetAsync(linked.LocationId!.Value, t);
+                    refused.Add(new(RcsMapHiddenPoint.PointKind, key, "LINKED", location?.Code)); continue;
+                }
+                var old = hidden.FirstOrDefault(h => h.Kind == RcsMapHiddenPoint.PointKind && h.Key == key);
+                if (old is not null && SamePlace(old.X, old.Y, point.X, point.Y)) continue;   // already hidden
+                if (old is not null) repo.Remove(old);   // hidden at another place by an earlier import: hidden here now
+                var label = rows.FirstOrDefault(r => r.PointId == id)?.CallCode ?? notes.FirstOrDefault(n => n.PointId == id)?.Name;
+                repo.Add(new RcsMapHiddenPoint(map.MapId, RcsMapHiddenPoint.PointKind, key, point.X, point.Y, Cut(label), user, clock.UtcNow)); count++;
+            }
+            foreach (var code in dataIds)
+            {
+                var row = rows.FirstOrDefault(r => string.Equals(r.MapDataId, code, StringComparison.OrdinalIgnoreCase));
+                if (row is null) { refused.Add(new(RcsMapHiddenPoint.DataKind, code, "NOT_FOUND", null)); continue; }
+                if (row.PointId is not null) { refused.Add(new(RcsMapHiddenPoint.DataKind, code, "HAS_ROAD", null)); continue; }
+                if (hidden.Any(h => h.Kind == RcsMapHiddenPoint.DataKind && string.Equals(h.Key, row.MapDataId, StringComparison.OrdinalIgnoreCase))) continue;
+                var (x, y) = DataPosition(row.MapDataId!);
+                repo.Add(new RcsMapHiddenPoint(map.MapId, RcsMapHiddenPoint.DataKind, Cut(row.MapDataId)!, x, y, Cut(row.CallCode), user, clock.UtcNow)); count++;
+            }
+            return (count, refused);
+        }, ct);
+        return new RcsMapHideResult(count, refused, (await GetAsync(ct))?.Hidden ?? []);
+    }
+
+    /// <summary>CR-128: shows hidden points again (Admin): the listed ones, or all of the current map, also those no longer on it.</summary>
+    public async Task<RcsMapShowResult> ShowAsync(RcsMapShowInput input, CancellationToken ct = default)
+    {
+        var items = input.Items ?? [];
+        if (!input.All && items.Count == 0) throw AppException.Validation("RCS_MAP_HIDE_EMPTY", "Choose at least one point to show again.");
+        if (items.Count > MaxHideBatch) throw AppException.Validation("RCS_MAP_HIDE_TOO_MANY", $"At most {MaxHideBatch} points at a time.");
+        var shown = await uow.ExecuteAsync(async t =>
+        {
+            var map = await repo.GetAsync(t) ?? throw AppException.NotFound("RCS_MAP_NOT_FOUND", "No map has been imported.");
+            var hidden = await repo.ListHiddenAsync(map.MapId, t);
+            var chosen = input.All ? hidden : hidden.Where(h => items.Any(i => i.Kind == h.Kind && string.Equals(i.Key, h.Key, StringComparison.OrdinalIgnoreCase))).ToList();
+            foreach (var h in chosen) repo.Remove(h);
+            return chosen.Count;
+        }, ct);
+        return new RcsMapShowResult(shown, (await GetAsync(ct))?.Hidden ?? []);
+    }
+
+    private static bool SamePlace(double x1, double y1, double x2, double y2) => Math.Abs(x1 - x2) <= SamePlaceTolerance && Math.Abs(y1 - y2) <= SamePlaceTolerance;
+
+    private static string? Cut(string? text) => text is { Length: > 200 } ? text[..200] : text;
+
+    /// <summary>The position a Map Data ID names, in millimetres (0 when it is not of the form digits + code + digits).</summary>
+    private static (double X, double Y) DataPosition(string mapDataId)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(mapDataId.Trim(), @"^(\d{1,9})[A-Za-z]+(\d{1,9})$");
+        return m.Success ? (double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture)) : (0, 0);
+    }
+
+    private async Task<IReadOnlyList<RcsMapHiddenView>> HiddenViewsAsync(string mapId, MapGeometry geometry, CancellationToken ct)
+    {
+        var rows = geometry.MapData?.Rows ?? [];
+        return (await repo.ListHiddenAsync(mapId, ct)).OrderBy(h => h.Kind).ThenBy(h => h.Key, StringComparer.Ordinal).Select(h => new RcsMapHiddenView(h.Kind, h.Key, h.X, h.Y, h.Label,
+            h.Kind == RcsMapHiddenPoint.PointKind
+                ? geometry.Points.Any(p => p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == h.Key && SamePlace(p.X, p.Y, h.X, h.Y))
+                : rows.Any(r => r.PointId is null && string.Equals(r.MapDataId, h.Key, StringComparison.OrdinalIgnoreCase)),
+            h.HiddenAt, h.HiddenBy)).ToList();
+    }
 
     // ------------------------------------------------------------------ CR-066: names and location links
 

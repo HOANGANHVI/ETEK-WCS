@@ -1,6 +1,6 @@
 // AMR monitoring: RCS status classification, KPIs, freshness and filters, checked on hand-made data (no backend). Run: npm run fleet:test
 import { approachOffset, bodyAngle, distanceAt, headingAt, nextOffset, passed, pointAt, turnTowards, type Point } from '../src/lib/track.ts'
-import { boundsOf, dataPositions, mapCodesOf, placeAmr } from '../src/lib/rcsMap'
+import { boundsOf, dataPositions, mapCodesOf, placeAmr, visibleBounds, withoutHidden } from '../src/lib/rcsMap'
 import { classifyStatus, DOCUMENTED_STATUS } from '../src/lib/rcsStatus.ts'
 import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, isWaiting, isWorking, NO_FILTER, reportedAmrs } from '../src/lib/fleetModel.ts'
 import type { FleetAmr, FleetView } from '../src/api/fleetTypes.ts'
@@ -108,6 +108,23 @@ check('every status text of the fleet screen is at most 90 characters (VI and EN
     check('CR-075: an AMR between the described points is drawn', near.kind === 'drawn' && !near.beyond)
     check('CR-075: an AMR of this map outside the area is drawn too and said to be outside', far.kind === 'drawn' && far.beyond)
     check('CR-075: another map or no position is still listed, not drawn', amr('ZZ', '129591', '122879').kind === 'otherMap' && amr('CC', '', '1').kind === 'noPosition')
+  }
+  {
+    // CR-128: hidden points leave the drawing; the coordinates of the others stay
+    const row = (n: number, id: string, pointId: number | null) => ({ rowNumber: n, mapDataId: id, callCode: id, dataType: 'Passing Point', pointId })
+    const hid = (kind: 'Point' | 'Data', key: string, current = true) => ({ kind, key, x: 0, y: 0, label: null, current, hiddenAt: '', hiddenBy: null })
+    const m = { info: { mapId: 'AA', mapQrCode: 'CC', rcsMapCodes: [], mmPerUnit: 1000, yAxisUp: true, headingOffsetDeg: 0, headingClockwise: false },
+      geometry: { points: [{ id: 1, x: 0, y: 0 }, { id: 2, x: 10, y: 10 }, { id: 3, x: 100, y: 100 }], edges: [{ from: 1, to: 2, ctrl: [] }, { from: 2, to: 3, ctrl: [] }],
+        mapData: { rows: [row(1, '0CC0', 1), row(2, '100000CC100000', 3), row(3, '50000CC50000', null), row(4, '60000CC60000', null)] } },
+      hidden: [hid('Point', '3'), hid('Data', '50000cc50000'), hid('Point', '1', false)] } as never
+    const v = withoutHidden(m) as { geometry: { points: { id: number }[]; edges: unknown[]; mapData: { rows: { rowNumber: number }[] } } }
+    check('CR-128: a hidden road point goes with its roads and its Excel row', v.geometry.points.map((p) => p.id).join() === '1,2' && v.geometry.edges.length === 1)
+    check('CR-128: a hidden Excel-only position goes, the others stay', v.geometry.mapData.rows.map((r) => r.rowNumber).join() === '1,4', JSON.stringify(v.geometry.mapData.rows))
+    check('CR-128: a hidden point no longer where it was hides nothing', v.geometry.points.some((p) => p.id === 1))
+    const plain = { ...(m as object), hidden: [] } as never
+    check('CR-128: a map without hidden points is drawn as it is', withoutHidden(plain) === plain)
+    const full = boundsOf(m); const vb = visibleBounds(v as never, full)
+    check('CR-128: the fit view covers only what is shown, in drawing coordinates of the whole map', vb.minX === 0 && vb.maxX === 60 && vb.minY === 40 && vb.maxY === 100, JSON.stringify(vb))
   }
   check('CR-071: the clock is corrected a little per frame, never in a jump', approachOffset(1000, 1100, 16) === 1001.6 && approachOffset(1000, 999.5, 16) === 999.5 && approachOffset(1000, 5000, 16) === 5000 && approachOffset(null, 7, 16) === 7)
 }

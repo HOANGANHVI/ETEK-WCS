@@ -44,7 +44,26 @@ internal sealed class RcsMapRepository(WcsDbContext db) : IRcsMapRepository
     public Task<List<RcsMapPoint>> ListPointsAsync(string mapId, CancellationToken ct) => db.Set<RcsMapPoint>().Where(x => x.MapId == mapId).ToListAsync(ct);
     public void Add(RcsMapPoint point) => db.Set<RcsMapPoint>().Add(point);
     public void Remove(RcsMapPoint point) => db.Set<RcsMapPoint>().Remove(point);
+    // CR-128
+    public Task<List<RcsMapHiddenPoint>> ListHiddenAsync(string mapId, CancellationToken ct) => db.Set<RcsMapHiddenPoint>().Where(x => x.MapId == mapId).ToListAsync(ct);
+    public void Add(RcsMapHiddenPoint point) => db.Set<RcsMapHiddenPoint>().Add(point);
+    public void Remove(RcsMapHiddenPoint point) => db.Set<RcsMapHiddenPoint>().Remove(point);
 
     public Task<RcsMap?> GetAsync(CancellationToken ct) => db.Set<RcsMap>().FirstOrDefaultAsync(x => x.Id == RcsMap.CurrentId, ct);
     public void Add(RcsMap map) => db.Set<RcsMap>().Add(map);
+}
+
+/// <summary>CR-128: one new table; nothing existing changes.</summary>
+internal sealed class RcsMapHiddenPointConfiguration : IEntityTypeConfiguration<RcsMapHiddenPoint>
+{
+    public void Configure(EntityTypeBuilder<RcsMapHiddenPoint> b)
+    {
+        b.ToTable("rcs_map_hidden_points");
+        b.HasKey(x => new { x.MapId, x.Kind, x.Key });
+        b.Property(x => x.MapId).HasMaxLength(64);
+        b.Property(x => x.Kind).HasMaxLength(16);
+        b.Property(x => x.Key).HasMaxLength(200);
+        b.Property(x => x.Label).HasMaxLength(200);
+        b.Property(x => x.HiddenBy).HasMaxLength(100);
+    }
 }
