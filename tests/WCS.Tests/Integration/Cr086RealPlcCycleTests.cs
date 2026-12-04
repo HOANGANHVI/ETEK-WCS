@@ -347,8 +347,12 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(1, await Number("555"));                                                          // kept
         Assert.Equal(2, await Number("77"));                                                           // the Admin's entry
         Assert.Equal(3, await Number("888"));
-        Assert.Equal(10, await Number("999"));                                                         // a fourth AMR
-        Assert.Equal(new Dictionary<string, int> { ["77"] = 2, ["555"] = 1, ["888"] = 3 }, (await s.With(sp => sp.GetRequiredService<RcsPlanService>().CommonAsync()))!.Plan.AmrNumbers);
+        Assert.Equal(4, await Number("999"));                                                          // CR-126: a fourth AMR gets 4
+        foreach (var (robot, n) in new[] { ("A5", 5), ("A6", 6), ("A7", 7), ("A8", 8), ("A9", 9) }) Assert.Equal(n, await Number(robot));
+        Assert.Equal(10, await Number("A10"));                                                         // a tenth AMR: 10 = error, no number given
+        Assert.Equal(4, await Number("999"));                                                          // kept
+        var table = (await s.With(sp => sp.GetRequiredService<RcsPlanService>().CommonAsync()))!.Plan.AmrNumbers!;
+        Assert.Equal(9, table.Count); Assert.False(table.ContainsKey("A10"));
     }
 
     // ------------------------------------------------------------------ CR-097: switching a point off, and taking a request again
