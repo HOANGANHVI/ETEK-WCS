@@ -155,3 +155,13 @@ export interface StartableProcess {
   readiness: string; acceptsRequests: boolean; blockedCode: string | null; blockedDetail: string | null
   queued?: boolean; queueScope?: string | null
 }
+
+/** CR-127: one PLC station on the station board of the operations page (what WCS last read / wrote, the step running there, what the one button does) */
+export interface StationBoardRow {
+  station: string; plcId: string; location: string
+  request: number | null; ready: number | null; completed: number | null; agv: number | null; feedback: number | null
+  orderId: string | null; requestKey: string | null; processCode: string | null; legId: string | null; phase: string | null; stage: string | null
+  state: 'Idle' | 'Running' | 'Fault' | 'Failed' | 'RequestLost' | 'ManualTrigger' | 'Error'
+  note: string | null; waitSeconds: number | null; overdue: boolean; safety: boolean
+  action: 'reset' | 'cancel' | 'cancelOrder' | null
+}

@@ -1,7 +1,7 @@
 import type { Timeline, TraceDetail, TraceHit } from './traceTypes'
 import type { MapPointNote, RcsMapFiles, RcsMapPreview, RcsMapImportResult, RcsMapInfo, RcsMapSettings, RcsMapView } from './rcsMapTypes'
 import type { HistoryChange, HistorySettings, LocationRemoval } from './types'
-import type { ProcessRemoval } from './routingTypes'
+import type { ProcessRemoval, StationBoardRow } from './routingTypes'
 import { DEMO_MODE } from '../config'
 import { demoDataApi } from '../demo/demoApi'
 import type { RcsWork } from './workTypes'
@@ -314,6 +314,9 @@ const realApi = {
     request<{ order: Order; created: boolean }>('/api/routing/orders', { method: 'POST', body: JSON.stringify(b) }),
   /** CR-123: an Operator or an Admin creates a failed / cancelled order again from the request its station still holds */
   routingRecreate: (id: string) => request<{ station: string }>(`/api/routing/orders/${id}/recreate`, { method: 'POST', body: '{}' }),
+  /** CR-127: the PLC station board and its one button (Operator, Admin) */
+  stationBoard: () => request<StationBoardRow[]>('/api/operations/stations'),
+  stationClear: (station: string, reason: string) => request<StationBoardRow | null>(`/api/operations/stations/${encodeURIComponent(station)}/clear`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingCancel: (id: string, reason?: string) => request<Order>(`/api/routing/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingReleaseRacks: (id: string, reason: string) => request<Order>(`/api/routing/orders/${id}/release-racks`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingPick: (legId: string) => request<unknown>(`/api/routing/legs/${legId}/pick`, { method: 'POST' }),

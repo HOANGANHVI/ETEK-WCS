@@ -139,7 +139,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
           <>
             {order.state === 'ReconciliationRequired' && <div className="notice notice-warn" role="alert">{t('routing.reconNotice')}</div>}
             {error && <div className="notice notice-error" role="alert">{error}</div>}
-            {isAdmin && orderIsOpen(order.state) && (
+            {canOperate && orderIsOpen(order.state) && (   /* CR-127: an Operator cancels too */
               <div className="btn-row">
                 {/* CR-124: a Real order is cancelled with its RCS task even in motion (then reconciliation); a simulator order keeps the rule of before */}
                 <Button size="sm" variant="danger" disabled={order.executionMode !== 'Real' && orderInMotion(order.legs)} onClick={() => { setError(null); setCancelReason('') }}>{t('linked.btnCancelOrder')}</Button>
