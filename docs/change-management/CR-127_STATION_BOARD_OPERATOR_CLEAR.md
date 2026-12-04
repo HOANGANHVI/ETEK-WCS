@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: "mục tiêu giảm thao tác cho người vận hành, người ta sẽ không thường trực để đọc thông báo đâu, nếu có lỗi cũng phải xử lý nhanh"; "CR-127 duyệt"; "Còn lại không xử lý"). **Đã triển khai trên nhánh `feature/cr-127-station-board`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: "mục tiêu giảm thao tác cho người vận hành, người ta sẽ không thường trực để đọc thông báo đâu, nếu có lỗi cũng phải xử lý nhanh"; "CR-127 duyệt"; "Còn lại không xử lý"). **Đã triển khai, merge vào main (5cd013a)** |
 | **Nguồn tham khảo** | WCS-Test-main: khối trạm và nút "Hủy & Reset (0/0)" |
 
 ## Thay đổi

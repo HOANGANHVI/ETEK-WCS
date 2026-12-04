@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-127 PLC station board and Operator clear (2026-12-04) – IMPLEMENTED ON BRANCH feature/cr-127-station-board 2026-12-04 (not merged yet)
+## CR-127 PLC station board and Operator clear (2026-12-04) – IMPLEMENTED 2026-12-04, merged into main (5cd013a)
 
 - Operations page: one tile per PLC station with its state, step and PLC values; one confirmed button per station (reset / cancel 0/0, or cancel the order with the RCS when the AMR is in). Operators may clear stations and cancel orders. New API GET /api/operations/stations, POST /api/operations/stations/{station}/clear. No migration.
 
