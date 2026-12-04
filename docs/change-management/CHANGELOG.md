@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-128 fix: choosing dense points (2026-12-04)
+
+- Selection mode: a box can start anywhere, also on a point (dense passing points blocked it); a press without moving marks the point under it; Excel-only points are drawn above road points while choosing; "Mark all of a type" buttons (e.g. Passing Point). Frontend only.
+
 ## CR-128 Hide points on the Monitor AMR map (2026-12-04) – IMPLEMENTED 2026-12-04, merged into main (373d2ac)
 
 - Admin selection mode on the map (click or drag a box), "Hide N points" with confirmation, list of hidden points with "Show again" / "Show all again". Both XML road points and Excel-only points; a point linked to a WCS location is refused. Only the WCS drawing changes (no RCS, AMR, simulator, order, PLC or inventory change).

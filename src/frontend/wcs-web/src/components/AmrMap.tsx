@@ -151,14 +151,23 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
   }, [zoom])
 
   const toDrawing = (e: { clientX: number; clientY: number }) => { const m = svg.current?.getScreenCTM(); return m ? new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()) : null }
+  // CR-128: in the selection mode a press anywhere (also on a point: the points of a road lie close together) starts a box; a press without moving marks the point under it
+  const pressed = useRef<string | null>(null)
+  const keyOf = (el: Element): string | null => {
+    const id = el.closest('[data-point]')?.getAttribute('data-point')
+    if (id) return `P:${id}`
+    const code = el.closest('[data-extra]')?.getAttribute('data-extra')
+    return code ? `D:${code}` : null
+  }
   const down = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if ((e.target as Element).closest('.amr-map-robot, .amr-map-hit, .sim-robot')) return
     if (picking) {
-      if ((e.target as Element).closest('.amr-map-extra circle')) return
+      if ((e.target as Element).closest('.amr-map-robot, .sim-robot')) return
+      pressed.current = keyOf(e.target as Element)
       const p = toDrawing(e)
       if (p) { setBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); e.currentTarget.setPointerCapture(e.pointerId) }
       return
     }
+    if ((e.target as Element).closest('.amr-map-robot, .amr-map-hit, .sim-robot')) return
     drag.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId)
   }
   const move = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -173,7 +182,8 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
     if (!box) return
     const [x0, x1] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)]; const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)]
     setBox(null)
-    if (x1 - x0 < 3 * upp && y1 - y0 < 3 * upp) return   // a click, not a box
+    const at = pressed.current; pressed.current = null
+    if (x1 - x0 < 3 * upp && y1 - y0 < 3 * upp) { if (at) toggle(at); return }   // a click, not a box
     const inside = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1
     const keys = [
       ...map.geometry.points.filter((p) => inside(p.x, drawY(map, bounds, p.y))).map((p) => `P:${p.id}`),
@@ -209,7 +219,16 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
   const beyond = drawn.filter((p) => p.beyond)
   const show = (p: { amr: { robotCode: string }; x: number; y: number }) => { pickAmr(p.amr.robotCode); setView((v) => ({ ...v, x: p.x - v.w / 2, y: p.y - v.h / 2 })) }
   const gaps = map.geometry.mapData ? mismatches(map.geometry.mapData, map.geometry.points) : null
-  const pickPoint = (id: number) => { if (picking) { toggle(`P:${id}`); return } setPoint(id); setSelected(null) }
+  const pickPoint = (id: number) => { if (picking) return; setPoint(id); setSelected(null) }   // CR-128: while choosing, the press on the map marks the point
+  // CR-128: every shown point of one data type (road points and Excel-only points), to mark them together
+  const byType = useMemo(() => {
+    const m = new Map<string, string[]>()
+    const add = (type: string, key: string) => m.set(type, [...(m.get(type) ?? []), key])
+    for (const [id, r] of dataRows) if (r.dataType) add(r.dataType, `P:${id}`)
+    for (const p of extra) if (p.row.dataType && p.row.mapDataId) add(p.row.dataType, `D:${p.row.mapDataId}`)
+    return [...m].sort((a, b) => a[0].localeCompare(b[0]))
+  }, [dataRows, extra])
+  const markAll = (keys: string[]) => setPicked((s) => new Set([...s, ...keys]))
   const pickAmr = (code: string) => { setSelected(code); setPoint(null) }
   const [removeError, setRemoveError] = useState<string | null>(null)
   const removeStale = async (id: number) => {
@@ -221,6 +240,18 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
     const key = `agv.amrStatus_${raw}` as MsgKey
     return hasMessage(key) ? `${raw} · ${t(key)}` : t('agv.amrStatusUnknown', { code: raw })
   }
+
+  // CR-128: the Excel-only points; while choosing they lie above the road points so that they can be pressed
+  const extraLayer = (
+    <g className="amr-map-extra">
+      {extra.map((p) => (
+        <circle key={p.row.rowNumber} cx={p.x} cy={drawY(map, bounds, p.y)} r={(picking ? 6 : 3) * upp} data-extra={p.row.mapDataId ?? undefined}
+          className={p.row.mapDataId && picked.has(`D:${p.row.mapDataId}`) ? 'marked' : undefined}>
+          <title>{[p.code, p.row.mapDataId, p.row.callCode !== p.row.mapDataId ? p.row.callCode : null, p.row.dataType].filter(Boolean).join(' · ')}</title>
+        </circle>
+      ))}
+    </g>
+  )
 
   return (
     <div className="amr-map">
@@ -247,21 +278,19 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
           <Button size="sm" variant="danger" disabled={picked.size === 0} onClick={() => setAsking(true)} data-action="hide-points">{t('agv.hideButton', { n: picked.size })}</Button>
           <Button size="sm" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>{t('agv.hideClear')}</Button>
           <Button size="sm" onClick={stopPicking}>{t('agv.hideDone')}</Button>
+          <span className="amr-map-picktypes">
+            <span className="muted small">{t('agv.hidePickType')}</span>
+            {byType.map(([type, keys]) => <Button key={type} size="sm" onClick={() => markAll(keys)} data-pick-type={type}>{type} ({keys.length})</Button>)}
+            {extra.length > 0 && <Button size="sm" onClick={() => markAll(extra.flatMap((p) => (p.row.mapDataId ? [`D:${p.row.mapDataId}`] : [])))} data-pick-type="excel-only">{t('agv.mapExcelOnly', { n: extra.length })}</Button>}
+          </span>
         </div>
       )}
       <div className="amr-map-body">
-        <svg ref={svg} className="amr-map-svg" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="img" aria-label={t('agv.mapTitle', { name: map.info.mapName })}
+        <svg ref={svg} className={`amr-map-svg${picking ? ' picking' : ''}`} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="img" aria-label={t('agv.mapTitle', { name: map.info.mapName })}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-          <g className="amr-map-extra">
-            {extra.map((p) => (
-              <circle key={p.row.rowNumber} cx={p.x} cy={drawY(map, bounds, p.y)} r={(picking ? 6 : 3) * upp} data-extra={p.row.mapDataId ?? undefined}
-                className={p.row.mapDataId && picked.has(`D:${p.row.mapDataId}`) ? 'marked' : undefined}
-                onClick={picking && p.row.mapDataId ? () => toggle(`D:${p.row.mapDataId}`) : undefined}>
-                <title>{[p.code, p.row.mapDataId, p.row.callCode !== p.row.mapDataId ? p.row.callCode : null, p.row.dataType].filter(Boolean).join(' · ')}</title>
-              </circle>
-            ))}
-          </g>
+          {!picking && extraLayer}
           <Roads map={map} bounds={bounds} upp={upp} showNames={showNames} selected={point} onSelect={pickPoint} marked={picked} />
+          {picking && extraLayer}
           {sim && <Routes map={map} bounds={bounds} runs={trail} />}
           <Racks map={map} bounds={bounds} spots={spots} upp={upp} />
           {drawn.map((p) => (

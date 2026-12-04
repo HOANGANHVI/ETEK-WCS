@@ -119,3 +119,5 @@
 .amr-map-hidden summary { cursor: pointer; font-weight: 600; }
 .amr-map-hidden ul { margin: 6px 0; padding-left: 18px; }
 .amr-map-hidden li { margin: 2px 0; }
+.amr-map-svg.picking, .amr-map-svg.picking .amr-map-hit { cursor: crosshair; }
+.amr-map-picktypes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }

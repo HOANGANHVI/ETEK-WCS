@@ -290,7 +290,8 @@ export default defineMessages({
   holdViewOnly: 'Bạn chỉ có quyền xem. Liên hệ Admin để gỡ giữ.',
   // CR-128: hide points on the map
   hideStart: 'Chọn điểm để ẩn',
-  hideHint: 'Bấm vào điểm để chọn / bỏ chọn, hoặc kéo khung để chọn nhiều điểm. Thoát chế độ chọn để kéo bản đồ.',
+  hideHint: 'Bấm vào điểm để chọn / bỏ chọn, kéo khung (từ bất kỳ chỗ nào) để chọn nhiều điểm, hoặc chọn tất cả theo loại. Thoát chế độ chọn để kéo bản đồ.',
+  hidePickType: 'Chọn tất cả theo loại:',
   hidePicked: 'Đã chọn {n} điểm',
   hideButton: 'Ẩn {n} điểm',
   hideClear: 'Bỏ chọn',
@@ -600,7 +601,8 @@ export default defineMessages({
   holdViewOnly: 'You have view-only access. Contact an Admin to release the hold.',
   // CR-128: hide points on the map
   hideStart: 'Choose points to hide',
-  hideHint: 'Click a point to mark / unmark it, or drag a box to mark many. Leave the selection mode to move the map.',
+  hideHint: 'Click a point to mark / unmark it, drag a box (from anywhere) to mark many, or mark all of a type. Leave the selection mode to move the map.',
+  hidePickType: 'Mark all of a type:',
   hidePicked: '{n} point(s) marked',
   hideButton: 'Hide {n} point(s)',
   hideClear: 'Clear marks',
