@@ -17,7 +17,7 @@ import { useTrail } from '../hooks/useTrail'
 import { isOpenRun, type RackSpot } from '../lib/simMap'
 import type { AmrLive } from '../api/simTypes'
 import { callName, kindOf, mismatches, pointMapping, rowsByPoint } from '../lib/mapData'
-import { Button, Pill } from './ui'
+import { Button, Pill, InfoTip } from './ui'
 
 interface Box { x: number; y: number; w: number; h: number }
 const fitBox = (b: Bounds): Box => {
@@ -273,7 +273,7 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
       </div>
       {canEdit && picking && (
         <div className="amr-map-pickbar" role="toolbar" aria-label={t('agv.hideStart')}>
-          <span className="muted small">{t('agv.hideHint')}</span>
+          <InfoTip text={t('agv.hideHint')} />
           <strong>{t('agv.hidePicked', { n: picked.size })}</strong>
           <Button size="sm" variant="danger" disabled={picked.size === 0} onClick={() => setAsking(true)} data-action="hide-points">{t('agv.hideButton', { n: picked.size })}</Button>
           <Button size="sm" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>{t('agv.hideClear')}</Button>

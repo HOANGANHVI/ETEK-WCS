@@ -65,7 +65,7 @@ export function History({ apis, refreshKey }: { apis: RcsApiDef[]; refreshKey: n
         {exportError && <div className="notice notice-bad" role="alert">{exportError}</div>}
       </Panel>
 
-      <Panel title={t('rcsDiag.historyTitle')} subtitle={t('rcsDiag.historySub')} flush>
+      <Panel title={t('rcsDiag.historyTitle')} info={t('rcsDiag.historySub')} flush>
         <Async state={list} empty={{ title: t('rcsDiag.historyEmpty'), hint: t('rcsDiag.historyEmptyHint') }} isEmpty={(p) => p.items.length === 0}>
           {(p) => (
             <>

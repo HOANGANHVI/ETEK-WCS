@@ -62,3 +62,10 @@ fieldset { border-color: var(--line-strong); }
 
 textarea { width: 100%; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--field-bg); padding: 8px 10px; font-size: var(--fs-sm); resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
+
+/* CR-129: supporting text on demand */
+.info-tip { position: relative; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 6px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--text-3); font: 600 11px/1 var(--font, inherit); font-style: italic; vertical-align: middle; cursor: help; user-select: none; }
+.info-tip:hover, .info-tip:focus-visible { color: var(--accent-text, var(--text)); border-color: currentColor; outline: none; }
+.info-tip::after { content: attr(data-tip); position: absolute; z-index: 50; top: calc(100% + 6px); left: -8px; width: max-content; max-width: min(360px, 80vw); padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 6px 18px rgba(15, 23, 42, .16); font: 400 var(--fs-xs, 12px)/1.45 var(--font, inherit); font-style: normal; text-align: left; white-space: normal; visibility: hidden; opacity: 0; transition: opacity .12s; pointer-events: none; }
+.info-tip:hover::after, .info-tip:focus-visible::after { visibility: visible; opacity: 1; }
+h1 .info-tip, h2 .info-tip, h3 .info-tip { font-size: 11px; }

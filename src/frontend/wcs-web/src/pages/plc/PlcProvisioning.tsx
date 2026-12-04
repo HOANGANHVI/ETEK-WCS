@@ -19,7 +19,7 @@ export function PlcProvisioning({ onChanged }: { onChanged: () => void }) {
   const [adding, setAdding] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   return (
-    <Panel title={t('routing.plcPortsTitle')} subtitle={t('routing.plcPortsHint')} actions={<Button variant="primary" onClick={() => setAdding(true)}>{t('routing.plcAddBtn')}</Button>}>
+    <Panel title={t('routing.plcPortsTitle')} info={t('routing.plcPortsHint')} actions={<Button variant="primary" onClick={() => setAdding(true)}>{t('routing.plcAddBtn')}</Button>}>
       {message && <div className="notice notice-ok" role="status">{message}</div>}
       <Async state={ports} isEmpty={(d) => d.length === 0} empty={{ title: t('plc.noPlc'), hint: t('plc.noPlcHint') }}>
         {(rows) => (
@@ -83,7 +83,7 @@ function AddPlcDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   return (
     <Modal title={t('routing.plcAddTitle')} onClose={onClose}
       footer={<><Button onClick={onClose}>{t('routing.closeDialog')}</Button><Button variant="primary" disabled={busy || !plcId.trim() || !name.trim() || !ip.trim()} onClick={submit}>{t('routing.plcAddBtn')}</Button></>}>
-      <p className="muted">{t('routing.plcAddHint')}</p>
+      <p className="muted small">{t('routing.plcAddHint')}</p>
       {error && <div className="notice notice-error" role="alert">{error}</div>}
       <div className="form-grid">
         <Field label={t('routing.plcAddId')}><input value={plcId} maxLength={20} onChange={(e) => setPlcId(e.target.value)} /></Field>

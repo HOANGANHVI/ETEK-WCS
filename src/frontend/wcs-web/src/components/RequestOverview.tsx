@@ -21,7 +21,7 @@ export function RequestOverview({ className = 'mt' }: { className?: string } = {
     return requestRows(tasks.items, orders.items)
   }, []), [...EVENTS])
   return (
-    <Panel title={t('linked.overviewTitle')} subtitle={t('linked.overviewSub')} flush className={className}>
+    <Panel title={t('linked.overviewTitle')} info={t('linked.overviewSub')} flush className={className}>
       <QueueAlerts />
       <Async state={data} isEmpty={(d) => d.length === 0} empty={{ title: t('linked.overviewNone') }}>
         {(rows) => <RequestTable rows={rows} />}

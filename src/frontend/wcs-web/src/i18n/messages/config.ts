@@ -176,7 +176,7 @@ export default defineMessages({
   blk_LOCATION_DELETE_OPEN_WORK: 'Còn {detail} việc chưa kết thúc (giữ chỗ, nhiệm vụ, lệnh, giao dịch trạm hoặc đang chờ đối soát)',
   // CR-114
   historyPanel: 'Lịch sử nhiệm vụ',
-  historySub: 'Tự động đưa nhiệm vụ / lệnh đã kết thúc vào lịch sử để danh sách và trang Tổng quan gọn hơn. Không xóa dữ liệu.',
+  historySub: 'Đưa nhiệm vụ / lệnh đã kết thúc vào lịch sử. Không xóa dữ liệu.',
   historyDays: 'Đưa vào lịch sử sau',
   historyDaysUnit: 'ngày kể từ khi kết thúc (0 = tắt)',
   historyOff: 'Đang tắt: chỉ Admin xóa thủ công trên trang Nhiệm vụ.',
@@ -371,7 +371,7 @@ export default defineMessages({
   blk_LOCATION_DELETE_OPEN_WORK: '{detail} unfinished item(s) (reservations, tasks, orders, station transactions or a pending reconciliation)',
   // CR-114
   historyPanel: 'Task history',
-  historySub: 'Moves finished tasks / orders to the history automatically, so the lists and the Overview stay short. Nothing is deleted.',
+  historySub: 'Moves finished tasks / orders to history. Nothing is deleted.',
   historyDays: 'Move to the history after',
   historyDaysUnit: 'days from the end (0 = off)',
   historyOff: 'Off: only an Admin deletes by hand on the Tasks page.',

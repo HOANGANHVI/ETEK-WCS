@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ProductModelInfo } from '../../api/configTransferTypes'
 import { Modal } from '../../components/Modal'
-import { Button, EmptyState, Pill } from '../../components/ui'
+import { Button, EmptyState, Pill, InfoTip } from '../../components/ui'
 import { useT } from '../../i18n'
 import { describeError } from '../../i18n/vi'
 import { effectOf, MODEL_CODE_MAX, MODEL_NAME_MAX, submitCreate, submitEdit, submitToggle, type ModelApi, type ModelForm, type ModelFormErrors, type Outcome } from '../../lib/modelAdmin'
@@ -59,7 +59,7 @@ export function ModelsManager({ models, api, onChanged, initial }: {
       {saved && <div className="notice notice-ok" role="status">{t('transfer.mmSaved')}</div>}
       <div className="btn-row">
         <Button variant="primary" size="sm" onClick={() => open({ kind: 'create' })}>{t('transfer.mmAdd')}</Button>
-        <span className="muted small">{t('transfer.mmNoDelete')}</span>
+        <InfoTip text={t('transfer.mmNoDelete')} />
       </div>
       {models.length === 0 ? <EmptyState title={t('transfer.modelsEmpty')} /> : (
         <div className="table-wrap">

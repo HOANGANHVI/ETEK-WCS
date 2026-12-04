@@ -54,13 +54,13 @@ export function Params({ params, onSaved }: { params: RcsParameters; onSaved: ()
   return (
     <div className="stack">
       <div className="notice notice-info" role="note">{t('rcsDiag.paramsNote')}</div>
-      <Panel title={t('rcsDiag.paramsConfirmed')} subtitle={t('rcsDiag.paramsConfirmedSub')}>
+      <Panel title={t('rcsDiag.paramsConfirmed')} info={t('rcsDiag.paramsConfirmedSub')}>
         {confirmed.map((p) => <ParamRow key={p.key} p={p} onSaved={onSaved} />)}
       </Panel>
-      <Panel title={t('rcsDiag.paramsUserInput')} subtitle={t('rcsDiag.paramsUserInputSub')}>
+      <Panel title={t('rcsDiag.paramsUserInput')} info={t('rcsDiag.paramsUserInputSub')}>
         {userInput.map((p) => <ParamRow key={p.key} p={p} onSaved={onSaved} />)}
       </Panel>
-      <Panel title={t('rcsDiag.paramsUndetermined')} subtitle={t('rcsDiag.paramsUndeterminedSub')}>
+      <Panel title={t('rcsDiag.paramsUndetermined')} info={t('rcsDiag.paramsUndeterminedSub')}>
         <ul className="rd-undet">
           {params.undetermined.map((u) => <li key={u}><span className="mono">{u}</span></li>)}
         </ul>

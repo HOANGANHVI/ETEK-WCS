@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { RCS_GROUPS, type RcsApiDef, type RcsCatalog, type RcsExecution, type RcsParameters, type RcsPreview } from '../../api/rcsDiagTypes'
-import { Button, EmptyState, Panel, Pill } from '../../components/ui'
+import { Button, EmptyState, Panel, Pill, InfoTip } from '../../components/ui'
 import { hasMessage, useT, type MsgKey } from '../../i18n'
 import { describeError } from '../../i18n/vi'
 import { FieldEditor } from './FieldEditor'
@@ -157,7 +157,7 @@ function Builder({ def, params, onExecuted }: { def: RcsApiDef; params: RcsParam
         )}
       </Panel>
 
-      <Panel title={t('rcsDiag.builderTitle')} subtitle={t('rcsDiag.builderSub')}
+      <Panel title={t('rcsDiag.builderTitle')} info={`${t('rcsDiag.builderSub')} ${t('rcsDiag.commonHint')}`}
         actions={<div className="rd-tabs" role="tablist">
           <button type="button" role="tab" aria-selected={mode === 'form'} className={mode === 'form' ? 'active' : ''} onClick={() => setMode('form')}>{t('rcsDiag.modeForm')}</button>
           <button type="button" role="tab" aria-selected={mode === 'json'} className={mode === 'json' ? 'active' : ''} onClick={() => setMode('json')}>{t('rcsDiag.modeJson')}</button>
@@ -175,7 +175,6 @@ function Builder({ def, params, onExecuted }: { def: RcsApiDef; params: RcsParam
                   <FieldEditor key={f.name} field={f} value={body[f.name]} path={f.name} errors={errors} warnings={warnings} secret={f.name === 'tokenCode'} info={{ api: def.name, params }} onChange={(v) => set(f.name, v)} />
                 ))}
               </div>
-              <p className="muted small">{t('rcsDiag.commonHint')}</p>
             </details>
             <div className="form-grid">
               {ownFields.map((f) => <FieldEditor key={f.name} field={f} value={body[f.name]} path={f.name} errors={errors} warnings={warnings} info={{ api: def.name, params }} onChange={(v) => set(f.name, v)} />)}
@@ -194,7 +193,7 @@ function Builder({ def, params, onExecuted }: { def: RcsApiDef; params: RcsParam
         )}
       </Panel>
 
-      <Panel title={t('rcsDiag.previewTitle')} subtitle={t('rcsDiag.previewSub')}>
+      <Panel title={t('rcsDiag.previewTitle')} info={t('rcsDiag.previewSub')}>
         {previewError && <div className="notice notice-bad" role="alert">{previewError}</div>}
         {preview?.configProblem && <div className="notice notice-warn" role="alert">{t('rcsDiag.configProblem')} {preview.configProblem}</div>}
         {preview ? (
@@ -213,7 +212,7 @@ function Builder({ def, params, onExecuted }: { def: RcsApiDef; params: RcsParam
           <Button variant={def.effect === 'ReadOnly' ? 'primary' : 'danger'} disabled={!canRun} onClick={() => void run()}>
             {running ? t('rcsDiag.running') : t('rcsDiag.execute')}
           </Button>
-          <span className="muted small">{t('rcsDiag.executeHint')}</span>
+          <InfoTip text={t('rcsDiag.executeHint')} />
         </div>
         {runError && <div className="notice notice-bad" role="alert">{runError}</div>}
       </Panel>

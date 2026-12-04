@@ -32,7 +32,7 @@ export function Callbacks() {
               </table>
             </div>
           </Panel>
-          <Panel title={t('rcsDiag.cbReceived')} subtitle={t('rcsDiag.cbReceivedSub')} flush>
+          <Panel title={t('rcsDiag.cbReceived')} info={t('rcsDiag.cbReceivedSub')} flush>
             {d.received.length === 0 ? <p className="muted pad">{t('rcsDiag.cbNone')}</p> : (
               <div className="table-wrap">
                 <table className="grid">

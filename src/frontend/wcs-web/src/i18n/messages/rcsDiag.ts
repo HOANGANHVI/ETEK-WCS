@@ -54,7 +54,7 @@ export default defineMessages({
 
   // ---- overview
   overviewTitle: 'Kết nối RCS',
-  overviewSub: 'Dùng kết nối RCS đã lưu trong Cấu hình; trang này không giữ kết nối riêng. Chưa gọi gì cho tới khi bấm nút kiểm tra.',
+  overviewSub: 'Dùng kết nối RCS đã lưu trong Cấu hình. Chỉ gọi khi bấm kiểm tra.',
   overviewEmpty: 'Không đọc được thông tin kết nối RCS',
   notConfigured: 'Chưa lưu kết nối RCS. Hãy nhập địa chỉ và cổng ở màn hình Cấu hình trước; sẽ không có yêu cầu nào được gửi.',
   ovSource: 'Nguồn dữ liệu',
@@ -152,7 +152,7 @@ export default defineMessages({
   typeOrPick: 'Nhập giá trị hoặc chọn từ gợi ý',
   autoFilled: 'tự tạo khi gửi',
   previewTitle: 'Xem trước và gửi',
-  previewSub: 'Đúng nội dung sẽ gửi tới RCS. Xem trước không gọi RCS.',
+  previewSub: 'Nội dung sẽ gửi tới RCS. Xem trước không gọi RCS.',
   configProblem: 'Không thể gửi vì kết nối RCS chưa sẵn sàng:',
   valid: 'Hợp lệ',
   invalid: 'Không hợp lệ ({n} lỗi)',
@@ -197,7 +197,7 @@ export default defineMessages({
   resHeaders: 'Header phản hồi (chỉ header an toàn)',
   resBody: 'Nội dung phản hồi (đã che bí mật)',
   truncated: 'Phản hồi dài hơn giới hạn nên đã bị cắt.',
-  maskedNote: 'Token, mật khẩu và secret luôn bị che (***) trước khi hiển thị, lưu hoặc xuất.',
+  maskedNote: 'Token, mật khẩu và secret luôn bị che (***).',
 
   // ---- history
   filters: 'Bộ lọc',
@@ -214,7 +214,7 @@ export default defineMessages({
   hRefresh: 'Làm mới',
   hExport: 'Xuất JSON',
   historyTitle: 'Lịch sử gọi API',
-  historySub: 'Mới nhất trước. Bấm một dòng để xem yêu cầu và phản hồi.',
+  historySub: 'Mới nhất trước.',
   historyEmpty: 'Chưa có lần gọi nào',
   historyEmptyHint: 'Mỗi lần gửi từ tab Thử API sẽ xuất hiện ở đây.',
   hcTime: 'Thời gian',
@@ -300,7 +300,7 @@ export default defineMessages({
   hintUndetermined: 'Not determined - to be configured / confirmed.',
 
   overviewTitle: 'RCS connection',
-  overviewSub: 'Uses the RCS connection saved in Configuration; this page keeps no connection of its own. Nothing is called until a check button is pressed.',
+  overviewSub: 'Uses the RCS connection saved in Configuration. Calls only when a check is pressed.',
   overviewEmpty: 'The RCS connection could not be read',
   notConfigured: 'No RCS connection is saved. Enter the address and port in Configuration first; no request will be sent.',
   ovSource: 'Data source',
@@ -396,7 +396,7 @@ export default defineMessages({
   typeOrPick: 'Type a value or pick a suggestion',
   autoFilled: 'generated when sent',
   previewTitle: 'Preview and send',
-  previewSub: 'Exactly what will be sent to the RCS. Preview does not call the RCS.',
+  previewSub: 'Body sent to the RCS. The preview does not call the RCS.',
   configProblem: 'Cannot send because the RCS connection is not ready:',
   valid: 'Valid',
   invalid: 'Invalid ({n} errors)',
@@ -440,7 +440,7 @@ export default defineMessages({
   resHeaders: 'Response headers (safe headers only)',
   resBody: 'Response body (secrets masked)',
   truncated: 'The response is longer than the limit and was cut.',
-  maskedNote: 'Tokens, passwords and secrets are always masked (***) before they are shown, stored or exported.',
+  maskedNote: 'Tokens, passwords and secrets are always masked (***).',
 
   filters: 'Filters',
   hApi: 'API',
@@ -456,7 +456,7 @@ export default defineMessages({
   hRefresh: 'Refresh',
   hExport: 'Export JSON',
   historyTitle: 'API call history',
-  historySub: 'Newest first. Click a row to see the request and the response.',
+  historySub: 'Newest first.',
   historyEmpty: 'No calls yet',
   historyEmptyHint: 'Every send from the API tester tab appears here.',
   hcTime: 'Time',

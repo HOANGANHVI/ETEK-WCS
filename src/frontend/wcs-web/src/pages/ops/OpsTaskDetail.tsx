@@ -1,5 +1,5 @@
 import type { Location, TaskHistory, TaskState, TransportTask } from '../../api/types'
-import { Pill, TaskStatePill } from '../../components/ui'
+import { Pill, TaskStatePill, InfoTip } from '../../components/ui'
 import { useT, type MsgKey } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { describeHistory } from '../../i18n/logCatalog'
@@ -28,8 +28,7 @@ export function OpsTaskDetail({ task, history, locations }: Props) {
     <section className="panel ops-detail" aria-label={t('ops.detTitle', { code: taskCode(task.id) })}>
       <h2>{t('ops.detTitle', { code: taskCode(task.id) })}</h2>
 
-      <h3>{t('ops.secStages')}</h3>
-      <p className="muted small">{t('ops.stagesNote')}</p>
+      <h3>{t('ops.secStages')}<InfoTip text={t('ops.stagesNote')} /></h3>
       <ol className="ops-stages">
         {stages.map((s) => (
           <li key={s.key} data-stage={s.key} data-status={s.status}>

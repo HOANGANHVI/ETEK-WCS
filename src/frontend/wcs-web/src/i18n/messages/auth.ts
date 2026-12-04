@@ -2,7 +2,7 @@ import { defineMessages } from '../core'
 
 export default defineMessages({
   checkingSession: 'Đang kiểm tra phiên đăng nhập…',
-  sessionExpired: 'Phiên đăng nhập đã hết hạn hoặc tài khoản không còn hiệu lực. Vui lòng đăng nhập lại.',
+  sessionExpired: 'Phiên đăng nhập đã hết hạn. Đăng nhập lại.',
   loginTitle: 'Đăng nhập hệ thống',
   loginSub: 'Hệ thống điều khiển AMR (WCS)',
   demoNotice: 'Chú ý không đăng xuất khi hệ thống đang làm việc, có thể gây gián đoạn vận hành',
@@ -26,7 +26,7 @@ export default defineMessages({
   logout: 'Đăng xuất',
 }, {
   checkingSession: 'Checking your session…',
-  sessionExpired: 'Your session has expired or the account is no longer valid. Please sign in again.',
+  sessionExpired: 'Session expired. Sign in again.',
   loginTitle: 'Sign in',
   loginSub: 'AMR Control System (WCS)',
   demoNotice: 'Do not sign out while the system is operating; doing so may interrupt operations.',

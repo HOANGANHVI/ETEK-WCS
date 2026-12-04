@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AmrLiveRun, SimHandshakeStation, SimMonitor, SimSignal, SimSignalEntry, SimStartResult, SimStation } from '../api/simTypes'
-import { Async, Button, Pill } from '../components/ui'
+import { Async, Button, Pill, InfoTip } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -37,8 +37,7 @@ export function PlcSimulationSignals({ active, real, onResult }: { active: boole
 
   return (
     <div className="card pad stack">
-      <strong>{t('linked.simTitle')}</strong>
-      <span className="muted">{t('linked.simIntro')}</span>
+      <strong>{t('linked.simTitle')}<InfoTip text={t('linked.simIntro')} /></strong>
       {real && <div className="notice notice-warn" role="note">{t('linked.simRealBlocked')}</div>}
       <div className="notice notice-info" role="note">{t('linked.hsRules')}</div>
       {message && <div className="notice notice-info" role="status" data-response>{t('linked.simResponse')} {message}</div>}

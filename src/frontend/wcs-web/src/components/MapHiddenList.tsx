@@ -5,7 +5,7 @@ import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
 import { describeError } from '../i18n/vi'
 import { Modal } from './Modal'
-import { Button } from './ui'
+import { Button, InfoTip } from './ui'
 
 /** CR-128: asks to hide the marked points ("P:<id>" road points, "D:<Map Data ID>" Excel-only positions) and reports what the server refused. */
 export function MapHideDialog({ map, picked, onClose, onDone }: { map: RcsMapView; picked: Set<string>; onClose: () => void; onDone: () => void }) {
@@ -66,8 +66,7 @@ export function MapHiddenList({ map, canEdit, onChanged }: { map: RcsMapView; ca
   }
   return (
     <details className="amr-map-hidden" data-hidden-list>
-      <summary>{t('agv.hiddenTitle', { n: hidden.length })}</summary>
-      <p className="muted small">{t('agv.hiddenNote')}</p>
+      <summary>{t('agv.hiddenTitle', { n: hidden.length })}<InfoTip text={t('agv.hiddenNote')} /></summary>
       {error && <div className="notice notice-error" role="alert">{error}</div>}
       <Button size="sm" disabled={busy} onClick={() => void show(null)}>{t('agv.hiddenShowAll')}</Button>
       <ul>

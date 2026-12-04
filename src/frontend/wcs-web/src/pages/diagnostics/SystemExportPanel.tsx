@@ -53,7 +53,7 @@ export function SystemExportPanel({ plcs }: { plcs: PlcConnection[] }) {
   const toggle = (m: string) => setModules((cur) => (cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]))
 
   return (
-    <Panel title={t('diagnostics.sysTitle')} subtitle={t('diagnostics.sysIntro')}>
+    <Panel title={t('diagnostics.sysTitle')} info={`${t('diagnostics.sysIntro')} ${t('diagnostics.sysPlcHint')}`}>
       {error && <div className="notice notice-bad" role="alert">{error}</div>}
       <div className="form-grid">
         <fieldset className="field">
@@ -99,7 +99,6 @@ export function SystemExportPanel({ plcs }: { plcs: PlcConnection[] }) {
           <label className="field"><span>TaskId</span><input value={taskId} onChange={(e) => setTaskId(e.target.value)} placeholder="GUID" /></label>
           <label className="field"><span>CorrelationId</span><input value={correlationId} onChange={(e) => setCorrelationId(e.target.value)} /></label>
         </div>
-        <p className="muted small">{t('diagnostics.sysPlcHint')}</p>
         <div><Button variant="primary" disabled={busy || running || (scopeKind === 'modules' && modules.length === 0)} onClick={() => void start()}>{busy ? t('diagnostics.sysStarting') : t('diagnostics.sysStart')}</Button></div>
       </div>
 

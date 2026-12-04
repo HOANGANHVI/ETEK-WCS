@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import type { RcsMapFiles, RcsMapInfo, RcsMapPreview } from '../../api/rcsMapTypes'
 import { MapDataReport } from '../../components/MapDataReport'
 import { mismatches } from '../../lib/mapData'
-import { Button, Loading, Panel, Pill } from '../../components/ui'
+import { Button, Loading, Panel, Pill, InfoTip } from '../../components/ui'
 import { useApi } from '../../hooks/useApi'
 import { useFleet } from '../../fleet/fleetState'
 import { reportedAmrs } from '../../lib/fleetModel'
@@ -52,13 +52,12 @@ export function MapTab() {
     <>
       {message && <div className="notice notice-ok" role="status">{message}</div>}
       {error && <div className="notice notice-error" role="alert">{error}</div>}
-      <Panel title={t('config.mapImportTitle')} subtitle={t('config.mapImportHint')} className="mb">
+      <Panel title={t('config.mapImportTitle')} info={t('config.mapImportHint')} className="mb">
         <div className="form-grid">
           <Field label={t('config.mapFile')}><input type="file" accept=".xml,text/xml,application/xml" data-file="xml" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setChecked(null) }} /></Field>
           <Field label={t('config.mdFile')}><input type="file" accept=".xls,.xlsx" data-file="excel" onChange={(e) => { setExcel(e.target.files?.[0] ?? null); setChecked(null) }} /></Field>
         </div>
-        <div className="btn-row"><Button variant="primary" disabled={!file || !excel || busy} onClick={() => void preview()}>{t('config.mdCheck')}</Button></div>
-        {info && <p className="muted small">{t('config.mapReplaceHint')}</p>}
+        <div className="btn-row"><Button variant="primary" disabled={!file || !excel || busy} onClick={() => void preview()}>{t('config.mdCheck')}</Button>{info && <InfoTip text={t('config.mapReplaceHint')} />}</div>
         {checked && (
           <div className="map-preview">
             <h3>{t('config.mdPreviewTitle', { name: checked.result.mapName, id: checked.result.mapId, qr: checked.result.mapQrCode ?? '–' })}</h3>
@@ -134,7 +133,7 @@ function Calibration({ info, onSaved, onError }: { info: RcsMapInfo; onSaved: (m
     } catch (e) { onError(describeError(e)) } finally { setBusy(false) }
   }
   return (
-    <Panel title={t('config.mapCalTitle')} subtitle={t('config.mapCalHint')}
+    <Panel title={t('config.mapCalTitle')} info={t('config.mapCalHint')}
       actions={<Pill tone={info.confirmedAt ? 'ok' : 'warn'}>{info.confirmedAt ? t('config.mapConfirmedBy', { by: info.confirmedBy ?? '–', at: formatDateTime(info.confirmedAt) }) : t('config.mapNotConfirmed')}</Pill>}>
       <div className="form-grid">
         <Field label={t('config.mapScale')} hint={t('config.mapScaleHint')}><input type="number" step="any" min="0" value={scale} onChange={(e) => setScale(e.target.value)} /></Field>

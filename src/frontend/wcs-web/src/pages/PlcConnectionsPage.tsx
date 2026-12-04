@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
 import type { PlcConnection, ProbeResultView } from '../api/plcTypes'
-import { Async, Button, PageHeader, Panel, Pill } from '../components/ui'
+import { Async, Button, PageHeader, Panel, Pill, InfoTip } from '../components/ui'
 import { ENGINEERING_TOOLS } from '../config'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
@@ -102,10 +102,10 @@ function ConnectionSummary({ c, onEdit, realMode, simulator }: { c: PlcConnectio
       <div className="btn-row btn-row-tight">
         <Button size="sm" variant="primary" onClick={onEdit}>{t('plc.edit')}</Button>
         <Button size="sm" disabled={busy} onClick={() => void run(async () => setProbe(await api.plcTestConnection(c.plcId)))}>{t('plc.testConn')}</Button>
+        {realMode && <InfoTip text={t('plc.probeNote')} />}
         {simulator && ENGINEERING_TOOLS && <Button size="sm" disabled={busy} onClick={() => void run(async () => { await api.plcSimOnline(c.plcId, false) })}>{t('plc.simDrop')}</Button>}
         {simulator && ENGINEERING_TOOLS && <Button size="sm" disabled={busy} onClick={() => void run(async () => { await api.plcSimOnline(c.plcId, true) })}>{t('plc.simRestore')}</Button>}
       </div>
-      {realMode && <p className="muted small">{t('plc.probeNote')}</p>}
     </>
   )
 }
@@ -166,7 +166,7 @@ function ConnectionForm({ c, onCancel, onSaved, realMode }: { c: PlcConnection; 
         {num(t('plc.pollInterval'), 'poll', 'pollingIntervalMs', t('plc.pollHint'))}
         <div className="field switches">
           <Switch checked={f.enabled} onChange={(v) => setF((p) => ({ ...p, enabled: v }))} label={t('plc.enableLabel')} />
-          {realMode && <span className="field-hint">{t('plc.enableHint')}</span>}
+          {realMode && <InfoTip text={t('plc.enableHint')} />}
           {errors.enabled && <span className="field-error">{errors.enabled}</span>}
         </div>
       </div>

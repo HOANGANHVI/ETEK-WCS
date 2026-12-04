@@ -1,6 +1,6 @@
 import type { FleetView } from '../../api/fleetTypes'
 import type { SystemHealth } from '../../api/types'
-import { Pill } from '../../components/ui'
+import { Pill, InfoTip } from '../../components/ui'
 import { linkText, rcsView } from '../../components/linkStatus'
 import { useT, type MsgKey } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
@@ -23,7 +23,7 @@ export function ConnectionStrip({ health, fleet, loadFailed, gate }: Props) {
   const active = amrs.filter((a) => a.activeTaskId !== null).length
   return (
     <section className="panel ops-conn" aria-label={t('ops.connTitle')}>
-      <h2>{t('ops.connTitle')}</h2>
+      <h2>{t('ops.connTitle')}{fleet && <InfoTip text={t('ops.connFreshRule', { n: fleet.staleAfterSeconds })} />}</h2>
       {loadFailed && !fleet && !health && <div className="notice notice-bad" role="alert">{t('ops.connLoadFailed')}</div>}
       <dl className="kv2">
         <dt>{t('ops.connIntegration')}</dt>
@@ -48,7 +48,6 @@ export function ConnectionStrip({ health, fleet, loadFailed, gate }: Props) {
         <dt>AMR</dt>
         <dd>{fleet ? `${amrs.length} · ${fleet.freshCount} / ${amrs.length} ${t('ops.connFresh')} · ${active} ${t('ops.connActive')}` : t('ops.noValue')}</dd>
       </dl>
-      {fleet && <p className="muted small">{t('ops.connFreshRule', { n: fleet.staleAfterSeconds })}</p>}
       {amrs.length > 0 && (
         <ul className="ops-amrs">
           {amrs.map((a) => (

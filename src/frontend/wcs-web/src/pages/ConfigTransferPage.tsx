@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { api } from '../api/client'
 import type { ApplyResult, Blocker, ExportDependencyReport, ImportPlan, MaintenanceView, ProductModelInfo, TransferGroup, TransferGroupId, UploadResult } from '../api/configTransferTypes'
 import { Modal } from '../components/Modal'
-import { Async, Button, PageHeader, Panel, Pill } from '../components/ui'
+import { Async, Button, PageHeader, Panel, Pill, InfoTip } from '../components/ui'
 import { useApi, type ApiState } from '../hooks/useApi'
 import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -27,7 +27,7 @@ export function ConfigTransferPage() {
           <div className="stack">
             <div className="transfer-top">
               <MaintenancePanel maint={maint.data} onChanged={maint.reload} />
-              <Panel title={t('transfer.backupTitle')} subtitle={t('transfer.backupHint')}>
+              <Panel title={t('transfer.backupTitle')} info={t('transfer.backupHint')}>
                 <Pill tone={s.backupReady ? 'ok' : 'bad'}>{s.backupReady ? t('transfer.backupReady') : t('transfer.backupNotReady')}</Pill>
                 {s.backupFolder && <p className="muted small mt mono">{s.backupFolder}</p>}
                 {s.backupProblem && <p className="muted small mt">{s.backupProblem}</p>}
@@ -59,7 +59,7 @@ function MaintenancePanel({ maint, onChanged }: { maint: MaintenanceView | null;
     finally { setBusy(false) }
   }
   return (
-    <Panel title={t('transfer.maintTitle')} subtitle={t('transfer.maintSubtitle')} className={on ? 'transfer-maint-on' : undefined}>
+    <Panel title={t('transfer.maintTitle')} info={t('transfer.maintSubtitle')} className={on ? 'transfer-maint-on' : undefined}>
       {error && <div className="notice notice-bad" role="alert">{error}</div>}
       {done && !error && <div className="notice notice-ok" role="status">{t('transfer.maintDone')}</div>}
       <div className="btn-row">
@@ -91,7 +91,7 @@ const MODEL_API = { create: api.productModelCreate, update: api.productModelUpda
 function ModelsPanel({ state, onChanged }: { state: ApiState<ProductModelInfo[]>; onChanged: () => void }) {
   const t = useT()
   return (
-    <Panel title={t('transfer.modelsTitle')} subtitle={t('transfer.modelsHint')}>
+    <Panel title={t('transfer.modelsTitle')} info={t('transfer.modelsHint')}>
       <Async state={state} empty={{ title: t('transfer.modelsEmpty') }}>{(m) => <ModelsManager models={m} api={MODEL_API} onChanged={onChanged} />}</Async>
     </Panel>
   )
@@ -121,7 +121,7 @@ function ExportPanel({ groups }: { groups: TransferGroup[] }) {
     await run(sel)
   }
   return (
-    <Panel title={t('transfer.exportTitle')} subtitle={t('transfer.exportIntro')}>
+    <Panel title={t('transfer.exportTitle')} info={t('transfer.exportIntro')}>
       {error && <div className="notice notice-bad" role="alert">{error}</div>}
       {done && <div className="notice notice-ok" role="status">{t('transfer.exportDone')}</div>}
       <div className="btn-row"><Button size="sm" onClick={() => { setSel(groups.map((g) => g.id)); setDeps(null) }}>{t('transfer.exportSelectAll')}</Button></div>
@@ -195,7 +195,7 @@ function ImportPanel({ maint }: { maint: MaintenanceView | null }) {
   }
 
   return (
-    <Panel title={t('transfer.importTitle')} subtitle={t('transfer.importIntro')}>
+    <Panel title={t('transfer.importTitle')} info={t('transfer.importIntro')}>
       {error && <div className="notice notice-bad" role="alert">{error}</div>}
       <div className="btn-row">
         <label className="btn btn-secondary btn-md transfer-file">
@@ -222,7 +222,7 @@ function ImportPanel({ maint }: { maint: MaintenanceView | null }) {
           </fieldset>
           <div className="btn-row">
             <Button variant="primary" disabled={busy || included.length === 0} onClick={() => void preview()}>{plan ? t('transfer.previewAgain') : t('transfer.previewBtn')}</Button>
-            <span className="muted small">{t('transfer.previewHint')}</span>
+            <InfoTip text={t('transfer.previewHint')} />
           </div>
         </div>
       )}

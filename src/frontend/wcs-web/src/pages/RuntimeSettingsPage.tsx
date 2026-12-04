@@ -2,7 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { PlcModeName, ProcessMapping, RealRcsSettings, RuntimeSettingsView, SettingsGroup } from '../api/runtimeSettingsTypes'
-import { Async, Button, Panel, PageTitle } from '../components/ui'
+import { Async, Button, Panel, PageTitle, InfoTip } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -130,9 +130,8 @@ function RcsSection({ view, locationCodes, onSaved }: { view: RuntimeSettingsVie
       <p className="muted small">{t('runtime.legHint')}</p>
       <div className="rs-scroll"><table className="rs-table" data-table="leg"><MappingHead /><tbody><tr><MappingFields value={leg} paths={LEG_PATHS} onChange={setLeg} /></tr></tbody></table></div>
 
-      <h3>{t('runtime.callbackTitle')}</h3>
+      <h3>{t('runtime.callbackTitle')}<InfoTip text={t('runtime.callbackOpen')} /></h3>
       <p className="small">{t('runtime.callbackPath')} <code className="mono">{view.callbackPath}</code></p>
-      <p className="muted small">{t('runtime.callbackOpen')}</p>
       <SaveBar onSave={save} />
     </Panel>
   )
@@ -185,8 +184,7 @@ export function RuntimeSettingsPage() {
   const locations = useApi(useCallback(() => api.locations(), []))
   return (
     <div className="rs-page">
-      <PageTitle>{t('runtime.title')}</PageTitle>
-      <p className="muted">{t('runtime.intro')}</p>
+      <PageTitle>{t('runtime.title')}<InfoTip text={t('runtime.intro')} /></PageTitle>
       <Async state={view} empty={{ title: t('runtime.title') }}>
         {(v: RuntimeSettingsView) => (
           <>

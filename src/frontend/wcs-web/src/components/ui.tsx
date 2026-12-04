@@ -11,13 +11,21 @@ import {
 } from '../i18n/vi'
 
 /* ------------------------------------------------------------------ page structure */
+/**
+ * CR-129: supporting text on demand: an (i) mark next to a title or a control; the text shows on hover and on keyboard focus and is read by screen readers.
+ * Explanations stay available without taking room on the screen.
+ */
+export function InfoTip({ text, className = '' }: { text: string; className?: string }) {
+  return <span className={`info-tip ${className}`} tabIndex={0} role="note" aria-label={text} data-tip={text}>i</span>
+}
+
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   const inHub = useInHub()   // CR-106: inside a hub the page title is the heading of the tab (h2); the hub draws the page title (h1)
+  const tip = description ? <InfoTip text={description} /> : null   // CR-129: the description is on demand, not a paragraph under the title
   return (
     <div className="page-header">
       <div>
-        {inHub ? <h2>{title}</h2> : <h1>{title}</h1>}
-        {description && <p>{description}</p>}
+        {inHub ? <h2>{title}{tip}</h2> : <h1>{title}{tip}</h1>}
       </div>
       {actions && <div className="page-actions">{actions}</div>}
     </div>
@@ -39,15 +47,17 @@ export function SectionHeader({ title, hint, className = '' }: { title: string; 
   )
 }
 
-export function Panel({ title, subtitle, actions, children, flush, className = '' }: {
+export function Panel({ title, subtitle, info, actions, children, flush, className = '' }: {
   title?: string; subtitle?: string; actions?: ReactNode; children: ReactNode; flush?: boolean; className?: string
+  /** CR-129: supporting text shown on demand next to the title */
+  info?: string
 }) {
   return (
     <section className={`panel ${className}`}>
       {(title || actions) && (
         <header className="panel-head">
           <div>
-            {title && <h2>{title}</h2>}
+            {title && <h2>{title}{info && <InfoTip text={info} />}</h2>}
             {subtitle && <span className="panel-sub">{subtitle}</span>}
           </div>
           {actions && <div className="panel-actions">{actions}</div>}

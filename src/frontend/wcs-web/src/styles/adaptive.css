@@ -47,3 +47,9 @@
 @media (max-width: 560px) { .dash-stock .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* the donut keeps its size; a narrow panel puts the legend under it */
 .ag-item .donut-wrap { gap: 10px 18px; }
+
+/* CR-129: compact empty state (one line, small icon) */
+.state-empty { flex-direction: row; gap: 10px; padding: 14px 16px; }
+.state-empty .empty-icon { width: 28px; height: 28px; margin: 0; border-radius: 8px; }
+.state-empty .empty-icon svg { width: 16px; height: 16px; }
+.state-empty > div { display: flex; flex-direction: column; gap: 2px; text-align: left; }

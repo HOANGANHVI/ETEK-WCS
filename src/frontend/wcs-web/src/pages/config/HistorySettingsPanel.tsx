@@ -23,7 +23,7 @@ export function HistorySettingsPanel() {
   }
 
   return (
-    <Panel title={t('config.historyPanel')} subtitle={t('config.historySub')}>
+    <Panel title={t('config.historyPanel')} info={t('config.historySub')}>
       <Async state={state} empty={{ title: t('config.noData') }}>
         {(s) => {
           const current = days ?? String(s.autoArchiveDays)
