@@ -23,6 +23,34 @@ export function dataPositions(map: RcsMapView): DataPosition[] {
   })
 }
 
+/**
+ * CR-128: the map without the points an Admin hid: a hidden road point goes with its roads and its Excel rows, a hidden Excel-only position with its row.
+ * A hidden point that is no longer where it was (current = false) hides nothing.
+ */
+export function withoutHidden(map: RcsMapView): RcsMapView {
+  const hidden = map.hidden ?? []
+  if (hidden.length === 0) return map
+  const points = new Set(hidden.filter((h) => h.kind === 'Point' && h.current).map((h) => Number(h.key)))
+  const data = new Set(hidden.filter((h) => h.kind === 'Data').map((h) => h.key.toUpperCase()))
+  const g = map.geometry
+  return {
+    ...map,
+    geometry: {
+      ...g,
+      points: g.points.filter((p) => !points.has(p.id)),
+      edges: g.edges.filter((e) => !points.has(e.from) && !points.has(e.to)),
+      mapData: g.mapData ? { ...g.mapData, rows: g.mapData.rows.filter((r) => !(r.pointId !== null && points.has(r.pointId)) && !(r.pointId === null && !!r.mapDataId && data.has(r.mapDataId.trim().toUpperCase()))) } : g.mapData,
+    },
+  }
+}
+
+/** CR-128: the drawing area of what is still shown, in the drawing coordinates of the whole map (so that hiding a point never moves the others). */
+export function visibleBounds(shown: RcsMapView, full: Bounds): Bounds {
+  const b = boundsOf(shown)
+  if (!Number.isFinite(b.minX)) return full
+  return shown.info.yAxisUp ? { minX: b.minX, maxX: b.maxX, minY: full.minY + full.maxY - b.maxY, maxY: full.minY + full.maxY - b.minY } : b
+}
+
 export const drawY = (map: RcsMapView, b: Bounds, y: number): number => (map.info.yAxisUp ? b.minY + b.maxY - y : y)
 
 const num = (v: string | null): number | null => { if (v === null || v.trim() === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null }

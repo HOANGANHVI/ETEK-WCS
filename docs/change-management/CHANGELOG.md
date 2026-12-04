@@ -1,5 +1,11 @@
 # Change Log
 
+## CR-128 Hide points on the Monitor AMR map (2026-12-04) – IMPLEMENTED ON BRANCH feature/cr-128-hide-map-points 2026-12-04 (not merged yet)
+
+- Admin selection mode on the map (click or drag a box), "Hide N points" with confirmation, list of hidden points with "Show again" / "Show all again". Both XML road points and Excel-only points; a point linked to a WCS location is refused. Only the WCS drawing changes (no RCS, AMR, simulator, order, PLC or inventory change).
+- New API POST /api/config/rcs-map/hidden and /hidden/show (Admin, audited); GET /api/rcs-map returns `hidden`.
+- Migration AddRcsMapHiddenPoints: new table rcs_map_hidden_points.
+
 ## CR-127 PLC station board and Operator clear (2026-12-04) – IMPLEMENTED 2026-12-04, merged into main (5cd013a)
 
 - Operations page: one tile per PLC station with its state, step and PLC values; one confirmed button per station (reset / cancel 0/0, or cancel the order with the RCS when the AMR is in). Operators may clear stations and cancel orders. New API GET /api/operations/stations, POST /api/operations/stations/{station}/clear. No migration.

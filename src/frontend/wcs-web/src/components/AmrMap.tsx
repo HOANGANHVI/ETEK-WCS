@@ -4,7 +4,8 @@ import type { FleetView } from '../api/fleetTypes'
 import type { RcsMapView } from '../api/rcsMapTypes'
 import { hasMessage, useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
-import { boundsOf, dataPositions, drawY, isLive, mapCodesOf, placeAmr, nearestDistances, pointLabel, type Bounds, type Placement } from '../lib/rcsMap'
+import { boundsOf, dataPositions, drawY, isLive, mapCodesOf, placeAmr, nearestDistances, pointLabel, visibleBounds, withoutHidden, type Bounds, type Placement } from '../lib/rcsMap'
+import { MapHiddenList, MapHideDialog } from './MapHiddenList'
 import { api } from '../api/client'
 import { describeError } from '../i18n/vi'
 import { MapPointPanel } from './MapPointPanel'
@@ -25,7 +26,7 @@ const fitBox = (b: Bounds): Box => {
 }
 
 /** CR-065: the connections and points of the imported map. Drawn once per map and zoom level. */
-function Roads({ map, bounds, upp, showNames, selected, onSelect }: { map: RcsMapView; bounds: Bounds; upp: number; showNames: boolean; selected: number | null; onSelect: (id: number) => void }) {
+function Roads({ map, bounds, upp, showNames, selected, onSelect, marked }: { map: RcsMapView; bounds: Bounds; upp: number; showNames: boolean; selected: number | null; onSelect: (id: number) => void; marked: Set<string> }) {
   const t = useT()
   const notes = useMemo(() => new Map((map.points ?? []).filter((n) => n.current).map((n) => [n.pointId, n])), [map])
   const data = useMemo(() => rowsByPoint(map.geometry.mapData), [map])   // CR-067: identification of the Excel file
@@ -67,7 +68,7 @@ function Roads({ map, bounds, upp, showNames, selected, onSelect }: { map: RcsMa
         const row = data.get(p.id); const kind = kindOf(row?.dataType); const call = callName(row); const big = !!n || !!call
         const text = [call, row?.dataType, n ? pointLabel(n, true) : null, odd.has(p.id) ? t(`agv.mapping_${odd.get(p.id)}` as MsgKey) : null].filter(Boolean).join(' · ')
         return (
-          <g key={p.id} className={`amr-map-hit${n ? ' named' : ''}${odd.has(p.id) ? ` no-data ${odd.get(p.id)?.toLowerCase()}` : ''}${kind ? ` kind-${kind}` : ''}${p.id === selected ? ' selected' : ''}`} data-point={p.id} role="button" tabIndex={0} aria-label={`#${p.id}${text ? ` ${text}` : ''}`}
+          <g key={p.id} className={`amr-map-hit${n ? ' named' : ''}${odd.has(p.id) ? ` no-data ${odd.get(p.id)?.toLowerCase()}` : ''}${kind ? ` kind-${kind}` : ''}${p.id === selected ? ' selected' : ''}${marked.has(`P:${p.id}`) ? ' marked' : ''}`} data-point={p.id} role="button" tabIndex={0} aria-label={`#${p.id}${text ? ` ${text}` : ''}`}
             onClick={() => onSelect(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id) } }}>
             <circle cx={p.x} cy={y} r={Math.min(Math.max(r, 9 * upp), half * 0.95)} className="amr-map-target" />
             {p.id === selected && <circle cx={p.x} cy={y} r={Math.max(r * 1.6, 9 * upp)} className="amr-map-ring" />}
@@ -90,17 +91,28 @@ function Roads({ map, bounds, upp, showNames, selected, onSelect }: { map: RcsMa
 }
 
 /** CR-065: read-only 2D view of the AMRs on the imported map: zoom, pan, fit; one click shows what the RCS reports about an AMR. */
-export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = () => {}, live = null, spots = [], onSimSelect = () => {}, selectedRun = null }: {
+export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChanged = () => {}, live = null, spots = [], onSimSelect = () => {}, selectedRun = null }: {
   map: RcsMapView; fleet: FleetView; loadFailed: boolean; canEdit?: boolean; onChanged?: () => void
   /** CR-069: the AMR simulation, drawn only when it runs on this map. */
   live?: AmrLive | null; spots?: RackSpot[]; onSimSelect?: (requestCode: string) => void; selectedRun?: string | null
 }) {
   const t = useT()
-  const bounds = useMemo(() => boundsOf(map), [map])
-  const [view, setView] = useState<Box>(() => fitBox(bounds))
+  // CR-128: the points an Admin hid are left out; the drawing coordinates stay those of the whole map
+  const map = useMemo(() => withoutHidden(full), [full])
+  const extra = useMemo(() => dataPositions(map).filter((p) => p.row.pointId === null), [map])   // CR-075: described by the Excel file only: no road
+  const bounds = useMemo(() => boundsOf(full), [full])
+  const fit = useMemo(() => fitBox(visibleBounds(map, bounds)), [map, bounds])
+  const [view, setView] = useState<Box>(() => fit)
   const [fitted, setFitted] = useState(map.info.sha256 + map.info.importedAt + map.info.yAxisUp)
   const identity = map.info.sha256 + map.info.importedAt + map.info.yAxisUp
-  if (fitted !== identity) { setFitted(identity); setView(fitBox(bounds)) }   // a new map is shown whole; saving a point keeps the zoom
+  if (fitted !== identity) { setFitted(identity); setView(fit) }
+  // CR-128: selection mode of an Admin: a click marks a point, a dragged box marks every point in it
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const [asking, setAsking] = useState(false)
+  const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const toggle = (key: string) => setPicked((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n })
+  const stopPicking = () => { setPicking(false); setPicked(new Set()); setBox(null) }   // a new map is shown whole; saving a point keeps the zoom
   const [point, setPoint] = useState<number | null>(null)   // CR-066
   const [showNames, setShowNames] = useState(true)
   const [size, setSize] = useState({ w: 1000, h: 480 })
@@ -138,17 +150,37 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
     return () => el.removeEventListener('wheel', onWheel)
   }, [zoom])
 
+  const toDrawing = (e: { clientX: number; clientY: number }) => { const m = svg.current?.getScreenCTM(); return m ? new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()) : null }
   const down = (e: ReactPointerEvent<SVGSVGElement>) => {
     if ((e.target as Element).closest('.amr-map-robot, .amr-map-hit, .sim-robot')) return
+    if (picking) {
+      if ((e.target as Element).closest('.amr-map-extra circle')) return
+      const p = toDrawing(e)
+      if (p) { setBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y }); e.currentTarget.setPointerCapture(e.pointerId) }
+      return
+    }
     drag.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId)
   }
   const move = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (box) { const p = toDrawing(e); if (p) setBox((b) => (b ? { ...b, x1: p.x, y1: p.y } : b)); return }
     const from = drag.current
     if (!from) return
     drag.current = { x: e.clientX, y: e.clientY }
     setView((v) => ({ ...v, x: v.x - (e.clientX - from.x) * upp, y: v.y - (e.clientY - from.y) * upp }))
   }
-  const up = () => { drag.current = null }
+  const up = () => {
+    drag.current = null
+    if (!box) return
+    const [x0, x1] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)]; const [y0, y1] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)]
+    setBox(null)
+    if (x1 - x0 < 3 * upp && y1 - y0 < 3 * upp) return   // a click, not a box
+    const inside = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1
+    const keys = [
+      ...map.geometry.points.filter((p) => inside(p.x, drawY(map, bounds, p.y))).map((p) => `P:${p.id}`),
+      ...extra.filter((p) => p.row.mapDataId && inside(p.x, drawY(map, bounds, p.y))).map((p) => `D:${p.row.mapDataId}`),
+    ]
+    setPicked((s) => new Set([...s, ...keys]))
+  }
 
   // CR-069: the AMRs of a running simulation come from the simulator itself (several times a second); everything else stays the fleet data of the RCS query
   const sim = live?.active && live.mapId === map.info.mapId && fleet.source !== 'Real' ? live : null
@@ -174,11 +206,10 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
     return [...m].map(([type, n]) => ({ type, n, kind: kindOf(type) ?? 'other' })).sort((a, b) => a.type.localeCompare(b.type))
   }, [dataRows])
   const stale = (map.points ?? []).filter((n) => !n.current)
-  const extra = useMemo(() => dataPositions(map).filter((p) => p.row.pointId === null), [map])   // CR-075: described by the Excel file only: no road
   const beyond = drawn.filter((p) => p.beyond)
   const show = (p: { amr: { robotCode: string }; x: number; y: number }) => { pickAmr(p.amr.robotCode); setView((v) => ({ ...v, x: p.x - v.w / 2, y: p.y - v.h / 2 })) }
   const gaps = map.geometry.mapData ? mismatches(map.geometry.mapData, map.geometry.points) : null
-  const pickPoint = (id: number) => { setPoint(id); setSelected(null) }
+  const pickPoint = (id: number) => { if (picking) { toggle(`P:${id}`); return } setPoint(id); setSelected(null) }
   const pickAmr = (code: string) => { setSelected(code); setPoint(null) }
   const [removeError, setRemoveError] = useState<string | null>(null)
   const removeStale = async (id: number) => {
@@ -205,20 +236,32 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
         <span className="amr-map-tools">
           <Button size="sm" onClick={() => zoom(1 / 1.4)} title={t('agv.mapZoomIn')}>+</Button>
           <Button size="sm" onClick={() => zoom(1.4)} title={t('agv.mapZoomOut')}>−</Button>
-          <Button size="sm" onClick={() => setView(fitBox(bounds))}>{t('agv.mapFit')}</Button>
+          <Button size="sm" onClick={() => setView(fit)}>{t('agv.mapFit')}</Button>
+          {canEdit && !picking && <Button size="sm" onClick={() => { setPicking(true); setPoint(null) }} data-action="pick-points">{t('agv.hideStart')}</Button>}
         </span>
       </div>
+      {canEdit && picking && (
+        <div className="amr-map-pickbar" role="toolbar" aria-label={t('agv.hideStart')}>
+          <span className="muted small">{t('agv.hideHint')}</span>
+          <strong>{t('agv.hidePicked', { n: picked.size })}</strong>
+          <Button size="sm" variant="danger" disabled={picked.size === 0} onClick={() => setAsking(true)} data-action="hide-points">{t('agv.hideButton', { n: picked.size })}</Button>
+          <Button size="sm" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>{t('agv.hideClear')}</Button>
+          <Button size="sm" onClick={stopPicking}>{t('agv.hideDone')}</Button>
+        </div>
+      )}
       <div className="amr-map-body">
         <svg ref={svg} className="amr-map-svg" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="img" aria-label={t('agv.mapTitle', { name: map.info.mapName })}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <g className="amr-map-extra">
             {extra.map((p) => (
-              <circle key={p.row.rowNumber} cx={p.x} cy={drawY(map, bounds, p.y)} r={3 * upp} data-extra={p.row.mapDataId ?? undefined}>
+              <circle key={p.row.rowNumber} cx={p.x} cy={drawY(map, bounds, p.y)} r={(picking ? 6 : 3) * upp} data-extra={p.row.mapDataId ?? undefined}
+                className={p.row.mapDataId && picked.has(`D:${p.row.mapDataId}`) ? 'marked' : undefined}
+                onClick={picking && p.row.mapDataId ? () => toggle(`D:${p.row.mapDataId}`) : undefined}>
                 <title>{[p.code, p.row.mapDataId, p.row.callCode !== p.row.mapDataId ? p.row.callCode : null, p.row.dataType].filter(Boolean).join(' · ')}</title>
               </circle>
             ))}
           </g>
-          <Roads map={map} bounds={bounds} upp={upp} showNames={showNames} selected={point} onSelect={pickPoint} />
+          <Roads map={map} bounds={bounds} upp={upp} showNames={showNames} selected={point} onSelect={pickPoint} marked={picked} />
           {sim && <Routes map={map} bounds={bounds} runs={trail} />}
           <Racks map={map} bounds={bounds} spots={spots} upp={upp} />
           {drawn.map((p) => (
@@ -230,6 +273,7 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
               <title>{p.amr.robotCode}</title>
             </g>
           ))}
+          {box && <rect className="amr-map-box" x={Math.min(box.x0, box.x1)} y={Math.min(box.y0, box.y1)} width={Math.abs(box.x1 - box.x0)} height={Math.abs(box.y1 - box.y0)} />}
           {sim?.robots.map((r) => {
             const run = simRuns.find((x) => x.robotCode === r.robotCode) ?? null
             const done = !run && sim.runs.find((x) => x.robotCode === r.robotCode)?.phase === 'Completed'
@@ -297,6 +341,8 @@ export function AmrMap({ map, fleet, loadFailed, canEdit = false, onChanged = ()
       </div>
       {gaps?.any && <div className="notice notice-warn" role="status" data-notice="mapping">{t('agv.mapMismatch', { rows: gaps.rows, points: gaps.points })}</div>}
       <p className="muted small">{t('agv.mapCodesShown', { codes: mapCodesOf(map).join(', ') })}</p>
+      {asking && <MapHideDialog map={full} picked={picked} onClose={() => setAsking(false)} onDone={() => { setAsking(false); setPicked(new Set()); onChanged() }} />}
+      <MapHiddenList map={full} canEdit={canEdit} onChanged={onChanged} />
       {stale.length > 0 && (
         <div className="notice notice-warn" role="status">
           <p>{t('agv.pointStale', { n: stale.length })}</p>

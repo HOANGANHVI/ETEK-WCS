@@ -1,5 +1,5 @@
 import type { Timeline, TraceDetail, TraceHit } from './traceTypes'
-import type { MapPointNote, RcsMapFiles, RcsMapPreview, RcsMapImportResult, RcsMapInfo, RcsMapSettings, RcsMapView } from './rcsMapTypes'
+import type { MapHideResult, MapPointNote, MapShowResult, RcsMapFiles, RcsMapPreview, RcsMapImportResult, RcsMapInfo, RcsMapSettings, RcsMapView } from './rcsMapTypes'
 import type { HistoryChange, HistorySettings, LocationRemoval } from './types'
 import type { ProcessRemoval, StationBoardRow } from './routingTypes'
 import { DEMO_MODE } from '../config'
@@ -211,6 +211,9 @@ const realApi = {
   rcsMapImport: (files: RcsMapFiles) => request<RcsMapImportResult>('/api/config/rcs-map', { method: 'POST', body: JSON.stringify(files) }),
   rcsMapPointSet: (pointId: number, b: { mapSha256: string; name: string | null; locationCode: string | null }) => request<MapPointNote[]>(`/api/config/rcs-map/points/${pointId}`, { method: 'PUT', body: JSON.stringify(b) }),
   rcsMapPointRemove: (pointId: number) => request<MapPointNote[]>(`/api/config/rcs-map/points/${pointId}`, { method: 'DELETE' }),
+  /** CR-128: hide points of the WCS map and show them again (Admin) */
+  rcsMapHide: (b: { mapSha256: string; pointIds: number[]; dataIds: string[] }) => request<MapHideResult>('/api/config/rcs-map/hidden', { method: 'POST', body: JSON.stringify(b) }),
+  rcsMapShow: (b: { items: { kind: string; key: string }[] | null; all: boolean }) => request<MapShowResult>('/api/config/rcs-map/hidden/show', { method: 'POST', body: JSON.stringify(b) }),
   rcsMapSettings: (b: RcsMapSettings) => request<RcsMapInfo>('/api/config/rcs-map/settings', { method: 'PUT', body: JSON.stringify(b) }),
   flows: () => request<FlowOption[]>('/api/flows'),
   locations: () => request<Location[]>('/api/locations'),
