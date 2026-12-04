@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import type { RcsCheckState, RcsExecution } from '../../api/rcsDiagTypes'
-import { Async, Button, Panel, Pill } from '../../components/ui'
+import { Async, Button, Panel, Pill, InfoTip } from '../../components/ui'
 import { useApi } from '../../hooks/useApi'
 import { useT } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
@@ -49,7 +49,7 @@ export function Overview({ onChecked }: { onChecked: () => void }) {
   }
 
   return (
-    <Panel title={t('rcsDiag.overviewTitle')} subtitle={t('rcsDiag.overviewSub')}
+    <Panel title={t('rcsDiag.overviewTitle')} info={`${t('rcsDiag.overviewSub')} ${t('rcsDiag.tcpNotApi')}`}
       actions={<><Button size="sm" disabled={busy !== null} onClick={() => void run('tcp')}>{busy === 'tcp' ? t('rcsDiag.checking') : t('rcsDiag.checkTcp')}</Button>
         <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => void run('api')}>{busy === 'api' ? t('rcsDiag.checking') : t('rcsDiag.checkApi')}</Button></>}>
       <Async state={ov} empty={{ title: t('rcsDiag.overviewEmpty') }}>
@@ -58,7 +58,7 @@ export function Overview({ onChecked }: { onChecked: () => void }) {
             {!o.configured && <div className="notice notice-warn" role="alert">{t('rcsDiag.notConfigured')}</div>}
             {o.configured && o.problem && <div className="notice notice-warn" role="alert">{o.problem}</div>}
             <dl className="kv2 rd-facts">
-              <dt>{t('rcsDiag.ovSource')}</dt><dd><Pill tone="info">{t('rcsDiag.sourceReal')}</Pill> <span className="muted small">{t('rcsDiag.sourceNote', { fleet: o.fleetSource })}</span></dd>
+              <dt>{t('rcsDiag.ovSource')}</dt><dd><Pill tone="info">{t('rcsDiag.sourceReal')}</Pill><InfoTip text={t('rcsDiag.sourceNote', { fleet: o.fleetSource })} /></dd>
               <dt>{t('rcsDiag.ovHost')}</dt><dd className="mono">{o.host ?? '—'}</dd>
               <dt>{t('rcsDiag.ovPort')}</dt><dd className="mono">{o.port ?? '—'}</dd>
               <dt>{t('rcsDiag.ovBase')}</dt><dd className="mono">{o.host && o.port ? `${o.scheme ?? 'http'}://${o.host}:${o.port}` : '—'}</dd>
@@ -69,7 +69,6 @@ export function Overview({ onChecked }: { onChecked: () => void }) {
               <dt>{t('rcsDiag.ovLatency')}</dt><dd className="mono">{o.lastApiCheck ? `${o.lastApiCheck.durationMs} ms` : '—'}</dd>
               <dt>{t('rcsDiag.ovConc')}</dt><dd className="mono">{o.inUse} / {o.maxConcurrent}</dd>
             </dl>
-            <p className="muted small">{t('rcsDiag.tcpNotApi')}</p>
           </>
         )}
       </Async>

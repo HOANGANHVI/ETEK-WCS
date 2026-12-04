@@ -210,7 +210,7 @@ export function DashboardPage() {
     {
       id: 'rate', title: t('dashboard.rateTitle'), span: 4, minSpan: 3, whenEmpty: 'hide', status: shownIf(hasFinished),
       render: () => (
-        <Panel title={t('dashboard.rateTitle')}>
+        <Panel title={t('dashboard.rateTitle')} info={t('dashboard.rateNote')}>
           <div className="ag-center">
             <div className="donut-wrap">
               <Donut ariaLabel={t('dashboard.rateAria')}
@@ -222,18 +222,16 @@ export function DashboardPage() {
               </ul>
             </div>
           </div>
-          <p className="chart-note">{t('dashboard.rateNote')}</p>
         </Panel>
       ),
     },
     {
       id: 'cycle', title: t('dashboard.cycleTitle'), span: 7, minSpan: 4, whenEmpty: 'hide', status: shownIf(stats.cycle !== null),
       render: () => (
-        <Panel title={t('dashboard.cycleTitle')} subtitle={t('dashboard.cycleUnit', { unit: t(cycleUnit.key) })}>
+        <Panel title={t('dashboard.cycleTitle')} info={t('dashboard.cycleNote')} subtitle={t('dashboard.cycleUnit', { unit: t(cycleUnit.key) })}>
           <LineChart labels={labels} ariaLabel={t('dashboard.cycleAria')} formatY={(n) => String(Math.round(n * 10) / 10)}
             values={stats.cycleByBucket.map((v) => (v === null ? null : v / cycleUnit.div))}
             tooltipLabels={stats.buckets.map((b, i) => (stats.cycleByBucket[i] === null ? bucketTitle(b.start) : t('dashboard.cycleTip', { label: bucketTitle(b.start), value: duration(stats.cycleByBucket[i] as number), n: stats.cycleCount[i] })))} />
-          <p className="chart-note">{t('dashboard.cycleNote')}</p>
         </Panel>
       ),
     },

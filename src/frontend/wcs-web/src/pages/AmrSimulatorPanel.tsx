@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { AmrSimulation } from '../api/simTypes'
-import { Async, Button, Pill } from '../components/ui'
+import { Async, Button, Pill, InfoTip } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
 import { describeError } from '../i18n/vi'
@@ -21,8 +21,7 @@ export function AmrSimulatorPanel() {
 
   return (
     <div className="card pad stack">
-      <strong>{t('linked.amrTitle')}</strong>
-      <span className="muted">{t('linked.amrIntro')}</span>
+      <strong>{t('linked.amrTitle')}<InfoTip text={t('linked.amrIntro')} /></strong>
       {message && <div className="notice notice-bad" role="alert">{message}</div>}
       <Async state={state} empty={{ title: t('linked.amrUnavailable') }}>
         {(a: AmrSimulation) => (

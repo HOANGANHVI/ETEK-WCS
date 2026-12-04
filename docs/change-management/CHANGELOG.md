@@ -1,5 +1,10 @@
 # Change Log
 
+## CR-129 UI content and information density (2026-12-04) – IMPLEMENTED ON BRANCH feature/cr-129-ui-density 2026-12-04 (not merged yet)
+
+- New shared InfoTip; PageHeader descriptions and explanatory Panel subtitles move into it (Panel gets `info`); compact one-line EmptyState.
+- Explanatory paragraphs on the operations, dashboard, RCS plan, runtime, RCS diagnostics, diagnostics, transfer, PLC, map and monitor screens moved into InfoTips; 36 VI/EN texts shortened. Safety notes, technical data and audit/history unchanged. Frontend only.
+
 ## CR-128 fix: choosing dense points (2026-12-04)
 
 - Selection mode: a box can start anywhere, also on a point (dense passing points blocked it); a press without moving marks the point under it; Excel-only points are drawn above road points while choosing; "Mark all of a type" buttons (e.g. Passing Point). Frontend only.

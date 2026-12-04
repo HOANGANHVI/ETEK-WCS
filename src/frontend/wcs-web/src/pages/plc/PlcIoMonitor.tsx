@@ -38,7 +38,7 @@ function PlcLevelSignals({ plc }: { plc: string }) {
   const rows = map.data ? sheetRows(map.data).filter((r) => !r.stationId && r.signalName === 'HeartBit' && (!plc || r.plcId === plc)) : []
   if (rows.length === 0) return null
   return (
-    <Panel title={t('plc.plcLevelTitle')} subtitle={t('plc.plcLevelHint')} flush>
+    <Panel title={t('plc.plcLevelTitle')} info={t('plc.plcLevelHint')} flush>
       <div className="table-wrap">
         <table className="grid" aria-label={t('plc.plcLevelTitle')}>
           <thead><tr><th>PLC</th><th>{t('plc.colSignalName')}</th><th>{t('plc.colActualAddress')}</th><th>{t('plc.colDataType')}</th><th>{t('plc.colDescription')}</th></tr></thead>
@@ -124,7 +124,7 @@ export function PlcIoMonitor({ isAdmin, overview }: { isAdmin: boolean; overview
         </div>
       ) : <div className="notice notice-info">{t('plc.monViewOnly')}</div>}
 
-      <Panel title={t('plc.monTitle')} subtitle={t('plc.monHint', { s: list.data?.staleAfterSeconds ?? '—' })}>
+      <Panel title={t('plc.monTitle')} info={t('plc.monHint', { s: list.data?.staleAfterSeconds ?? '—' })}>
         <div className="form-grid">
           <label className="field"><span className="field-label">PLC</span>
             <select value={filter.plc} onChange={(e) => setFilter({ ...filter, plc: e.target.value, station: '' })}>

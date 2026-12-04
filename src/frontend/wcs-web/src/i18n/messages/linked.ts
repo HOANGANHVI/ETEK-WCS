@@ -3,7 +3,7 @@ import { defineMessages } from '../core'
 /** CR-040: the linked request views, the queue, rack records and PLC signal simulation. */
 export default defineMessages({
   overviewTitle: 'Tất cả yêu cầu vận chuyển',
-  overviewSub: 'Task Phase 1 và lệnh vận chuyển theo quy trình, nhận diện bằng mã yêu cầu',
+  overviewSub: 'Task Phase 1 và lệnh vận chuyển, theo mã yêu cầu',
   overviewNone: 'Chưa có yêu cầu nào',
   colKey: 'Mã yêu cầu',
   colKind: 'Loại',
@@ -314,7 +314,7 @@ export default defineMessages({
   secRcsWork: 'Gửi và thực thi qua RCS',
 }, {
   overviewTitle: 'All transport requests',
-  overviewSub: 'Phase 1 tasks and process transport orders, identified by their request key',
+  overviewSub: 'Phase 1 tasks and transport orders, by request key',
   overviewNone: 'No request yet',
   colKey: 'Request key',
   colKind: 'Kind',

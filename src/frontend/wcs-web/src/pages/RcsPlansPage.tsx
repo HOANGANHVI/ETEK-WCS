@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { ApiRequestError } from '../api/errors'
 import type { RcsPlan, RcsPlanDefinition, RcsPlanLocation, RcsPlanPhase, RealPlcMode, PlanAttention } from '../api/rcsPlanTypes'
-import { Button, Panel, Pill, PageTitle } from '../components/ui'
+import { Button, Panel, Pill, PageTitle, InfoTip } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT, type MsgKey } from '../i18n'
 import { formatDateTime } from '../i18n/format'
@@ -73,7 +73,7 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
   return (
     <div data-plan-editor={code}>
       {isCommon && <label className="inline-check"><input type="checkbox" data-field="manualTrigger" checked={!!plan.manualTrigger} onChange={(e) => setPlan({ ...plan, manualTrigger: e.target.checked })} /> {t('rcsPlan.manualTriggerMode')}</label>}
-      {isCommon && plan.manualTrigger && <p className="muted small">{t('rcsPlan.manualTriggerHint')}</p>}
+      {isCommon && plan.manualTrigger && <InfoTip text={t('rcsPlan.manualTriggerHint')} />}
       {!isCommon && <label className="inline-check"><input type="checkbox" data-field="useCommon" checked={!!plan.useCommon} onChange={(e) => setPlan({ ...plan, useCommon: e.target.checked })} /> {t('rcsPlan.useCommon')}</label>}
       <label className="field"><span className="field-label">{t(plan.useCommon ? 'rcsPlan.taskTypOwn' : 'rcsPlan.taskTyp')}</span><input data-field="taskTyp" value={plan.taskTyp} maxLength={16} onChange={(e) => setPlan({ ...plan, taskTyp: e.target.value })} /></label>
       {differing.length > 0 && <div className="notice notice-warn" data-not-default>
@@ -321,17 +321,14 @@ export function RcsPlansPage() {
   const commonPlan = common.data?.plan
   return (
     <div className="rs-page">
-      <PageTitle>{t('rcsPlan.title')}</PageTitle>
-      <p className="muted">{t('rcsPlan.intro')}</p>
+      <PageTitle>{t('rcsPlan.title')}<InfoTip text={t('rcsPlan.intro')} /></PageTitle>
       <Attention />
       <PendingRequests />
-      <Panel title={t('rcsPlan.common')}>
-        <p className="muted small">{t('rcsPlan.commonHint')}</p>
+      <Panel title={t('rcsPlan.common')} info={t('rcsPlan.commonHint')}>
         {!common.loading && <Editor key={common.data?.updatedAt ?? 'new'} code="*" initial={{ enabled: false, plan: commonPlan ? { ...commonPlan, pick: filled('pick', commonPlan.pick), drop: filled('drop', commonPlan.drop) } : emptyPlan() }} onSaved={common.reload} />}
         {!common.loading && !common.data && <div className="notice notice-warn">{t('rcsPlan.commonMissing')}</div>}
       </Panel>
-      <Panel title={t('rcsPlan.process')}>
-        <p className="muted small">{t('rcsPlan.tableHint')}</p>
+      <Panel title={t('rcsPlan.process')} info={t('rcsPlan.tableHint')}>
         <div className="rs-scroll">
           <table className="rs-table" data-table="plan-processes">
             <thead><tr><th>{t('rcsPlan.process')}</th><th>{t('rcsPlan.colEnabled')}</th><th>{t('rcsPlan.colPlc')}</th><th>{t('rcsPlan.colFixed')}</th><th>{t('rcsPlan.agvCode')}</th><th /></tr></thead>

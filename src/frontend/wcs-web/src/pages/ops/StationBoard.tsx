@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { StationBoardRow } from '../../api/routingTypes'
 import { Modal } from '../../components/Modal'
-import { Button, Pill } from '../../components/ui'
+import { Button, Pill, InfoTip } from '../../components/ui'
 import { useApi } from '../../hooks/useApi'
 import { useT, type MsgKey } from '../../i18n'
 import { describeError } from '../../i18n/vi'
@@ -57,10 +57,9 @@ export function StationBoard() {
   return (
     <section className="panel station-board" aria-label={t('ops.sbTitle')}>
       <div className="station-board-head">
-        <h3>{t('ops.sbTitle')}</h3>
+        <h3>{t('ops.sbTitle')}<InfoTip text={t('ops.sbNote')} /></h3>
         {board.data && <Pill tone={attention > 0 ? 'bad' : 'ok'}>{attention > 0 ? t('ops.sbNeed', { n: attention }) : t('ops.sbAllOk')}</Pill>}
       </div>
-      <p className="muted small">{t('ops.sbNote')}</p>
       {board.error && !board.data && <div className="notice notice-bad" role="alert">{board.error}</div>}
       {done && <div className="notice notice-ok" role="status">{t('ops.sbDone', { station: done })}</div>}
       {board.data && rows.length === 0 && <p className="muted">{t('ops.sbNone')}</p>}

@@ -181,7 +181,7 @@ export function ServerResources() {
   const tabs: { key: Scope; label: string }[] = [{ key: 'container', label: t('monitor.scopeContainer') }, { key: 'host', label: hostIsVm ? t('monitor.scopeVm') : t('monitor.scopeHost') }, { key: 'app', label: t('monitor.scopeApp') }]
 
   return (
-    <Panel title={t('monitor.title')} subtitle={t('monitor.subtitle')} className="dc-12 mon-panel" actions={(
+    <Panel title={t('monitor.title')} info={`${t('monitor.subtitle')} ${t('monitor.appNote')}`} className="dc-12 mon-panel" actions={(
       <div className="mon-actions">
         <Pill tone={connTone}>{connLabel}</Pill>
         <div className="range-switch" role="group" aria-label={t('monitor.scopeAria')}>
@@ -213,7 +213,6 @@ export function ServerResources() {
                 hint={appBytes != null && dbBytes != null ? t('monitor.storageHint', { app: bytes(appBytes), db: bytes(dbBytes) }) : undefined} />
               <Card label={t('monitor.kpiAppUptime')} source={source} metric={m('uptimeSeconds')} conn={connection} value={up?.value != null ? uptime(up.value) : null} />
             </div>
-            <p className="muted small mon-app-note">{t('monitor.appNote')}</p>
             <div className="mon-lower mon-lower-app">
               <div className="mon-charts">{chart('cpu', 'monitor.chartAppCpu')}{chart('memory', 'monitor.chartAppRam')}</div>
               <TablesBox storage={s?.storage} bytes={bytes} />

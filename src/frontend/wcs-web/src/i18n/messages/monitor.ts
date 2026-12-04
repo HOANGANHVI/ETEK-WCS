@@ -3,7 +3,7 @@ import { defineMessages } from '../core'
 /** Server Resource Monitoring (Overview, Admin). `reason_*` are the stable reason codes of an unavailable metric (backend MetricReasons). */
 export default defineMessages({
   title: 'Giám sát tài nguyên máy chủ',
-  subtitle: 'Container WCS và máy chủ được đo riêng; số liệu của container không bao giờ được dùng thay cho máy chủ.',
+  subtitle: 'Container WCS và máy chủ được đo riêng.',
   scopeAria: 'Phạm vi đo',
   scopeContainer: 'Container WCS',
   scopeHost: 'Máy chủ',
@@ -113,7 +113,7 @@ export default defineMessages({
   reasonUnknown: 'Không có số đo (lý do: {code}).',
 }, {
   title: 'Server Resource Monitoring',
-  subtitle: 'The WCS container and the host are measured separately; container figures are never used in place of the host.',
+  subtitle: 'The WCS container and the host are measured separately.',
   scopeAria: 'Measurement scope',
   scopeContainer: 'WCS container',
   scopeHost: 'Host',

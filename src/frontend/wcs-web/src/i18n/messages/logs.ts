@@ -23,7 +23,7 @@ export default defineMessages({
   // logs page
   title: 'Nhật ký hệ thống',
   noData: 'Không có dữ liệu',
-  noDataHint: 'Màn hình này đọc nhật ký từ Backend; chưa có kết nối Backend nên không có bản ghi nào để hiển thị.',
+  noDataHint: 'Chưa kết nối được Backend.',
   refresh: 'Làm mới',
   statsLabel: 'Thống kê nhật ký',
   kpiTotal: 'Tổng số log',
@@ -125,7 +125,7 @@ export default defineMessages({
   address: 'Address',
   title: 'System Logs',
   noData: 'No data',
-  noDataHint: 'This screen reads logs from the backend; without a backend connection there are no entries to display.',
+  noDataHint: 'Backend not reachable.',
   refresh: 'Refresh',
   statsLabel: 'Log statistics',
   kpiTotal: 'Total logs',

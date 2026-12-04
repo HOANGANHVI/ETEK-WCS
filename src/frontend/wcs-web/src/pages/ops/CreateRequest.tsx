@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Order, StartableProcess } from '../../api/routingTypes'
 import type { FlowOption, TransportTask } from '../../api/types'
-import { Button } from '../../components/ui'
+import { Button, InfoTip } from '../../components/ui'
 import { Field } from '../config/FormKit'
 import { Modal } from '../../components/Modal'
 import { useT } from '../../i18n'
@@ -63,8 +63,7 @@ export function CreateRequest({ flows, gate, api, onCreated, processes = [], pro
 
   return (
     <section className="panel ops-create" aria-label={t('ops.createTitle')}>
-      <h2>{t('ops.createTitle')}</h2>
-      <p className="muted">{t('ops.createIntro')}</p>
+      <h2>{t('ops.createTitle')}<InfoTip text={t('ops.createIntro')} /></h2>
       <div className="form-grid">
         <Field label={t('ops.createFlow')}>
           <select value={flow} disabled={phase !== 'idle'} onChange={(e) => { setFlow(e.target.value); setStation('') }}>

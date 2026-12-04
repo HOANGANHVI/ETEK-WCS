@@ -2,7 +2,7 @@ import { defineMessages } from '../core'
 
 export default defineMessages({
   title: 'Cấu hình người dùng',
-  subtitle: 'Thông tin cá nhân, bảo mật tài khoản và tùy chọn giao diện của riêng bạn.',
+  subtitle: 'Thông tin cá nhân, bảo mật và tùy chọn giao diện.',
   secProfile: 'Thông tin cá nhân',
   secSecurity: 'Tài khoản và bảo mật',
   secRole: 'Vai trò và tổ chức',
@@ -46,7 +46,7 @@ export default defineMessages({
   sidebarExpandedDesc: 'Hiển thị biểu tượng kèm tên menu.',
   sidebarCollapsed: 'Thu gọn',
   sidebarCollapsedDesc: 'Chỉ hiển thị biểu tượng, nhường chỗ cho nội dung.',
-  prefsOwn: 'Các tùy chọn này chỉ áp dụng cho tài khoản của bạn và được lưu trên máy chủ.',
+  prefsOwn: 'Áp dụng cho tài khoản này.',
   saving: 'Đang lưu…',
   saved: 'Đã lưu tùy chọn.',
   saveFailed: 'Không lưu được tùy chọn; giao diện đã trở về giá trị đã lưu trước đó.',
@@ -54,7 +54,7 @@ export default defineMessages({
   expandSidebar: 'Mở rộng thanh bên',
 }, {
   title: 'User Configuration',
-  subtitle: 'Your personal information, account security and personal interface preferences.',
+  subtitle: 'Profile, security and display preferences.',
   secProfile: 'Personal information',
   secSecurity: 'Account and security',
   secRole: 'Role and organization',
@@ -98,7 +98,7 @@ export default defineMessages({
   sidebarExpandedDesc: 'Icons with menu names.',
   sidebarCollapsed: 'Collapsed',
   sidebarCollapsedDesc: 'Icons only, leaving more room for content.',
-  prefsOwn: 'These options apply to your account only and are stored on the server.',
+  prefsOwn: 'Applies to this account only.',
   saving: 'Saving…',
   saved: 'Preferences saved.',
   saveFailed: 'The preferences could not be saved; the interface returned to the last saved values.',

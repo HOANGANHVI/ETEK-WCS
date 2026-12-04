@@ -215,8 +215,7 @@ function LogExport() {
   const [file, setFile] = useState<string | null>(null)
   const { busy, error, run } = useAction()
   return (
-    <Panel title={t('trip.logTitle')}>
-      <p className="small">{t('trip.logHint')}</p>
+    <Panel title={t('trip.logTitle')} info={t('trip.logHint')}>
       <div className="rs-save">
         <label className="field"><span className="field-label">{t('trip.logHours')}</span>
           <select value={hours} data-field="log-hours" onChange={(e) => setHours(Number(e.target.value))}>{[1, 4, 24, 72, 168].map((h) => <option key={h} value={h}>{h}</option>)}</select>
