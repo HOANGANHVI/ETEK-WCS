@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-129 UI content and information density (2026-12-04) – IMPLEMENTED ON BRANCH feature/cr-129-ui-density 2026-12-04 (not merged yet)
+## CR-129 UI content and information density (2026-12-04) – IMPLEMENTED 2026-12-04, merged into main (16e9f5c)
 
 - New shared InfoTip; PageHeader descriptions and explanatory Panel subtitles move into it (Panel gets `info`); compact one-line EmptyState.
 - Explanatory paragraphs on the operations, dashboard, RCS plan, runtime, RCS diagnostics, diagnostics, transfer, PLC, map and monitor screens moved into InfoTips; 36 VI/EN texts shortened. Safety notes, technical data and audit/history unchanged. Frontend only.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: yêu cầu "TINH CHỈNH UI/UX – LOẠI BỎ NỘI DUNG THỪA VÀ GIẢM MẬT ĐỘ THÔNG TIN", "Hãy thực hiện trực tiếp trên code hiện tại"). **Đã triển khai trên nhánh `feature/cr-129-ui-density`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-04: yêu cầu "TINH CHỈNH UI/UX – LOẠI BỎ NỘI DUNG THỪA VÀ GIẢM MẬT ĐỘ THÔNG TIN", "Hãy thực hiện trực tiếp trên code hiện tại"). **Đã triển khai, merge vào main (16e9f5c)** |
 | **Phạm vi** | Chỉ frontend: câu chữ và cách hiển thị. Không đổi nghiệp vụ, API, phân quyền, validation, database |
 
 ## Thành phần dùng chung
