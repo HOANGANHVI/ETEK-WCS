@@ -224,6 +224,7 @@ export const REASON_VI: Record<string, string> = {
   'the active step is latched': 'bước đang chạy bị khóa',
   'The engine assignment of station {} is invalid or contradicts itself: nothing is processed.': 'Phân công bộ máy của trạm {0} không hợp lệ hoặc mâu thuẫn: không xử lý gì.',
   'The order {} of this station is not finished: no further order is created': 'Lệnh {0} của trạm này chưa xong: không tạo thêm lệnh',
+  'The order {} of this station is not finished: this request of the other kind waits for it': 'Lệnh {0} của trạm này chưa xong: yêu cầu khác loại này chờ lệnh đó',
   'The PLC reports a {} rack at {} but WCS inventory does not; the location is marked for reconciliation and nothing is dispatched.': 'PLC báo có rack {0} tại {1} nhưng tồn kho WCS không có; vị trí được đánh dấu cần đối soát và không điều phối gì.',
   'The PLC reports an error (10). No approved handling exists: nothing is created or changed': 'PLC báo lỗi (10). Chưa có cách xử lý được duyệt: không tạo hay thay đổi gì',
   'The PLC simulation produces PLC to WCS signals only and writes nothing to a PLC. AMRs of the simulated RCS act only while the AMR simulation is switched on (CR-050).': 'Mô phỏng PLC chỉ tạo tín hiệu PLC → WCS và không ghi gì xuống PLC. AMR của RCS mô phỏng chỉ hoạt động khi mô phỏng AMR đang bật (CR-050).',
