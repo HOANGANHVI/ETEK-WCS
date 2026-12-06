@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-136 PLC heartbeat (HeartBit) with an Enable / Disable switch per PLC (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-136-plc-heartbeat (not merged yet)
+## CR-136 PLC heartbeat (HeartBit) with an Enable / Disable switch per PLC (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (b62c63b)
 
 - New switch per PLC (Admin, default off): while on and the link is up, the PLC worker toggles the HeartBit bit every second at the address of the IO map (M9200 on all four PLCs). Takes effect at once, no reconnect. Audit PLC_HEARTBEAT_ENABLE / PLC_HEARTBEAT_DISABLE; log event HEARTBEAT_STATE on a state change.
 - Written only in the real read-write mode with both write keys, only at the IO map address, never at a register a PLC -> WCS point of the same PLC uses. Other modes show the state Blocked or Simulated and write nothing.
