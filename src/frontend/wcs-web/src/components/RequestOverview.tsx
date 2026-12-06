@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import { useApi } from '../hooks/useApi'
 import { useT } from '../i18n'
 import { requestRows } from '../lib/requestRows'
+import { withoutRedirected } from '../lib/work'
 import { RequestTable } from './RequestTable'
 import { QueueAlerts } from './QueueAlerts'
 import { Async, Panel } from './ui'
@@ -18,7 +19,7 @@ export function RequestOverview({ className = 'mt' }: { className?: string } = {
   const t = useT()
   const data = useApi(useCallback(async () => {
     const [tasks, orders] = await Promise.all([api.tasks(undefined, 0, 50), api.routingOrders(undefined, 50)])
-    return requestRows(tasks.items, orders.items)
+    return requestRows(tasks.items, withoutRedirected(orders.items))
   }, []), [...EVENTS])
   return (
     <Panel title={t('linked.overviewTitle')} info={t('linked.overviewSub')} flush className={className}>

@@ -24,7 +24,7 @@ import { RemovalDialog } from '../src/components/RemovalDialog.tsx'
 import { ImportPlanView } from '../src/components/ImportPlanView.tsx'
 import { BlockerList, WarningList } from '../src/pages/config/BlockerList.tsx'
 import { RequestOptions } from '../src/components/RequestOptions.tsx'
-import { filterWork, isWaitingToBeSent, isWithRcs, orderCode, orderRoute, workLink, workOfAgv, workRows } from '../src/lib/work.ts'
+import { filterWork, isWaitingToBeSent, isWithRcs, orderCode, orderRoute, withoutRedirected, workLink, workOfAgv, workRows } from '../src/lib/work.ts'
 import { RcsWorkTable } from '../src/components/RcsWorkTable.tsx'
 import { canRecover } from '../src/lib/amrSim.ts'
 import { blockerAction, blockerLink, orderInMotion, orderIsOpen, type RackBlocker } from '../src/lib/rackBlock.ts'
@@ -270,6 +270,9 @@ check('CR-050: recovery is offered for a stalled run and a failed or waiting leg
   const f = { agvId: '', agvRobotCode: null, search: '', reconOnly: false, taskCodeOf: (id: string) => 'NV-' + id }
   check('CR-051: one list of both engines, newest first, each once', rows.map((r) => r.kind + ':' + r.id).join() === 'order:abcd1234-0000,task:t-1')
   check('CR-051: an order is found by its code, request key or id, and by the AGV of a leg', [orderCode('abcd1234-0000'), 'ops-o', 'abcd1234'].every((s) => filterWork(rows, { ...f, search: s }).length === 1) && filterWork(rows, { ...f, agvId: 'g1' }).map((r) => r.kind).join() === 'order' && filterWork(rows, { ...f, agvId: 'g2' }).map((r) => r.kind).join() === 'task')
+  check('CR-134: lists leave out orders served by another order (Redirected); the state filter still finds them',
+    withoutRedirected([{ state: 'Waiting' }, { state: 'Redirected' }, { state: 'Completed' }]).map((o) => o.state).join() === 'Waiting,Completed'
+    && withoutRedirected([{ state: 'Redirected' }, { state: 'Waiting' }], 'Redirected').length === 2)
   check('CR-051: the route of an order runs from its first source to its last destination', orderRoute(order).source === 'A1' && orderRoute(order).destination === 'B1')
   const w = (o: object) => ({ kind: 'OrderLeg', id: 'l1', orderId: 'abcd1234-0000', legSequence: 1, processCode: 'BP-01', agvId: 'g1', robotCode: '2048', rcsState: 'Executing', workState: 'InProgress', rcsRequestCode: 'LEG-1', rcsTaskCode: 'SIM-LEG-1', source: 'A1', destination: 'B1', updatedAt: NOW, sentAt: NOW, createdAt: NOW, ...o }) as never
   check('CR-051: created is not sent; only what the RCS has counts as working', isWaitingToBeSent(w({ rcsState: 'NotSent' })) && !isWaitingToBeSent(w({ rcsState: 'NotSent', workState: 'Cancelled' })) && !isWithRcs(w({ rcsState: 'NotSent' })) && isWithRcs(w({})) && !isWithRcs(w({ rcsState: 'Completed' })))
