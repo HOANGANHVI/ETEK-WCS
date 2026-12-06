@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-135 Request lifecycle, auto re-create, startup clean (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-135-request-lifecycle (not merged yet)
+## CR-135 Request lifecycle, auto re-create, startup clean (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (690c6cd)
 
 - A request raised again within the bounce time is no longer dropped for good: it waits (REQUEST_BOUNCE_DEFERRED) and is judged after the time; it is cleared when the signal returns to 0.
 - An order made from a PLC request that FAILED (not cancelled) before any rack was picked is created again by WCS when the station still holds the same value: after 30 s, at most 2 times (RouteEngineOptions AutoRecreateMax / AutoRecreateDelaySeconds; 0 = off).
