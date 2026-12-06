@@ -32,6 +32,13 @@ public sealed class RouteEngineOptions
     /// </summary>
     public bool PassOrdersBlockedForResources { get; set; } = true;
 
+    /// <summary>
+    /// CR-138 (project owner 2026-12-06: "handle it like the reference app"): false (default) = no FIFO queue by scope. A request is never held behind an older one and never waits for a declared
+    /// scope (SCOPE_UNDETERMINED is gone); the resources are still protected by the reservations of rack and slot, so two orders never take the same one. The arrival number stays for display.
+    /// true = the strict FIFO of CR-040 / CR-099 inside a Queue Ordering Scope.
+    /// </summary>
+    public bool FifoQueueEnabled { get; set; }
+
     /// <summary>CR-101 (project owner): a station that raises its request again within this time of the last counted one is not counted (a bouncing signal).</summary>
     public int RequestRepeatSeconds { get; set; } = 5;
 

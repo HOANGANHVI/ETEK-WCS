@@ -84,6 +84,22 @@ public class Cr040QueueSimulationRackTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task CR138_with_the_FIFO_queue_off_a_request_without_a_scope_runs_at_once_and_is_never_held_behind_another()
+    {
+        var off = new Dictionary<string, string?>(Queue) { ["RouteEngine:FifoQueueEnabled"] = "false" };
+        await using var kit = await WithoutPlcPermissionAsync(await RoutingKit.CreateAsync(fixture, seedPorts: false, extraConfig: off));
+        await ProcessAsync(kit, "Q-OFF", "A1", null, false, "C1");
+        await kit.H.StockAsync("A1", RackKind.Full, 1);
+        var order = await RequestAsync(kit, "k", "A1", "Q-OFF");
+        await kit.TickAsync(); await kit.TickAsync();
+        var running = await kit.OrderAsync(order.Id);
+        Assert.NotEqual(WaitKind.QueueScopeUndetermined, running.WaitKind);
+        Assert.NotEqual(WaitKind.QueueBehind, running.WaitKind);
+        Assert.NotEmpty(running.Legs);                                   // dispatched without any scope declared
+        Assert.NotNull(running.QueueSequence);                           // the arrival number is still kept
+    }
+
+    [Fact]
     public async Task Without_a_declared_scope_a_request_waits_and_nothing_is_reserved_then_it_runs_once_the_scope_is_declared()
     {
         await using var kit = await KitAsync();

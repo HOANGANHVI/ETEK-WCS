@@ -130,7 +130,7 @@ public sealed class Harness : IAsyncDisposable
             .AddConfiguration(db.Configuration)
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:WcsDatabase"] = db.ConnectionString })
             // CR-040: the tests of earlier changes publish and start at once; a test of the queue sets this key to true (production default)
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["RouteEngine:NewPublicationsRequireReadiness"] = "false", ["RouteEngine:RequireReceiveRequest"] = "false" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["RouteEngine:NewPublicationsRequireReadiness"] = "false", ["RouteEngine:RequireReceiveRequest"] = "false", ["RouteEngine:FifoQueueEnabled"] = "true" })   // CR-138: the FIFO tests keep testing the FIFO
             // CR-115: the Phase 1 flows are retired in production; the tests of earlier changes still use them (a CR-115 test sets the key to false)
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ProcessFlows:LegacyEnabled"] = "true" })
             .AddInMemoryCollection(_extra ?? new Dictionary<string, string?>())   // CR-027: a test may add configuration keys (for example Rcs:Fleet:Source)

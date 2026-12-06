@@ -312,6 +312,7 @@ public sealed partial class RouteEngine(
     /// </summary>
     private async Task<(WaitKind Kind, string Detail)?> QueueBlockAsync(TransportOrder order, CancellationToken ct, Guid? exchangePartner = null)
     {
+        if (!routeOptions.Value.FifoQueueEnabled) return null;   // CR-138
         if (order.QueueSequence is not { } position) return null;
         if (order.QueueScope is null)
         {
@@ -736,7 +737,7 @@ public sealed partial class RouteEngine(
             var order = (await routing.GetOrderAsync(leg.OrderId, t))!;
             if (order.IsTerminal || order.State == OrderState.ReconciliationRequired) return null;
             if (leg.Sequence == 1 && await maintenance.HoldNewWorkAsync(t)) return null;   // CR-026: the first leg is not sent to the AGV during Maintenance; later legs of a running order are
-            if (order.QueueSequence is { } position && order.QueueScope is { } scope && leg.PickConfirmedAt is null)
+            if (routeOptions.Value.FifoQueueEnabled && order.QueueSequence is { } position && order.QueueScope is { } scope && leg.PickConfirmedAt is null)
             {   // CR-040 (D-13): inside a scope the legs also leave for the AGV system in queue order
                 await routing.LockQueueAsync(scope, t);
                 if (await routing.HasOlderUnsentLegInScopeAsync(scope, position, t))

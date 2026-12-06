@@ -184,7 +184,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
                 <dt>{t('linked.workRowId')}</dt><dd className="mono">{orderCode(order.id)} · {order.id}</dd>
                 <dt>{t('routing.colCreated')}</dt><dd>{formatDateTime(order.createdAt)}</dd>
                 <dt>{t('linked.rowRequestedBy')}</dt><dd>{order.requestedBy ?? '—'}</dd>
-                <dt>{t('linked.colQueue')}</dt><dd>{order.queueSequence != null ? t('linked.queueCell', { status: t(`linked.queue_${order.queueStatus}` as MsgKey), position: order.queueSequence, scope: order.queueScope ?? t('linked.scopeNone') }) : '—'}</dd>
+                <dt>{t('linked.colQueue')}</dt><dd>{order.queueSequence != null ? order.queueScope ? t('linked.queueCell', { status: t(`linked.queue_${order.queueStatus}` as MsgKey), position: order.queueSequence, scope: order.queueScope }) : t('linked.queueCellNoScope', { status: t(`linked.queue_${order.queueStatus}` as MsgKey), position: order.queueSequence }) : '—'}</dd>
                 {order.stateReason && <><dt>{t('linked.rowReason')}</dt><dd title={order.stateReason}>{describeReason(order.stateReason)}</dd></>}
               </dl>
             </section>
