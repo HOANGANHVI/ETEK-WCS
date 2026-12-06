@@ -330,6 +330,27 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.EndsWith("-2", (await s.H.Db(db => db.TransportOrders.AsNoTracking().OrderByDescending(o => o.CreatedAt).FirstAsync())).RequestKey);
     }
 
+    /// <summary>
+    /// CR-133 (the order 4bd5f789 of 2026-12-06): a delivery order of a station that still says 2 is NOT withdrawn while it waits (the withdraw rule looked only at "not 1"). It is withdrawn when the station
+    /// really stops asking (0).
+    /// </summary>
+    [Fact]
+    public async Task CR133_a_waiting_delivery_order_is_not_withdrawn_while_its_station_still_asks_and_is_when_it_stops()
+    {
+        await using var s = await SiteAsync();
+        var (_, version) = await s.Kit.CreateProcessAsync("T-DEL", RequestType.DeliveryRequest, RackKind.Full, ["E1"],
+            new("s1", [Move("s1", 1, "Delivery", "Candidates", "Request", "done", [Src(1, "P1")]), Done()]));
+        await s.Kit.PublishAsync(version);
+        await s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-DEL", true, Plan(RealPlcModes.Live)));
+        await Switch(s, "P1", false);                                                                // no source: the delivery order waits
+        await s.Plc("E1", Request, 2); await s.Kit.TickAsync();
+        Assert.Equal(1, await Orders(s));
+        s.H.Clock.Advance(TimeSpan.FromSeconds(30)); await s.Cycle(); await s.Cycle();
+        Assert.False((await s.Order())!.IsTerminal);                                                 // E1 still asks: the order stays
+        await s.Plc("E1", Request, 0); s.H.Clock.Advance(TimeSpan.FromSeconds(30)); await s.Cycle(); await s.Cycle();
+        Assert.Equal(OrderState.Cancelled, (await s.Order())!.State);                                // E1 stopped asking
+    }
+
     [Fact]
     public async Task A_held_request_of_a_cancelled_order_waits_for_an_Admin_who_creates_it_again_or_refuses()
     {

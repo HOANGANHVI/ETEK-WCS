@@ -2,14 +2,14 @@ import type { RcsMessageSummary } from './modeTypes'
 
 // CR-010 DTOs (camelCase JSON, enums as strings). Mirrors WCS.Application.Routing.
 
-export type OrderState = 'Created' | 'Accepted' | 'InProgress' | 'Waiting' | 'Completed' | 'Failed' | 'Cancelled' | 'ReconciliationRequired'
+export type OrderState = 'Created' | 'Accepted' | 'InProgress' | 'Waiting' | 'Completed' | 'Failed' | 'Cancelled' | 'ReconciliationRequired' | 'Redirected'
 export type LegState = 'Pending' | 'Ready' | 'InProgress' | 'Waiting' | 'Completed' | 'Failed' | 'Cancelled'
 export type WaitKind = 'None' | 'DestinationUnavailable_AgvHoldingRack' | 'AtBuffer' | 'SourceUnavailable' | 'AgvBusy' | 'ConditionNotMet' | 'DispatchBlocked' | 'DestinationUnavailable' | 'QueueScopeUndetermined' | 'QueueBehind' | 'QueueHeld' | 'ExchangeNotReady'
 export type TransactionState =
   | 'Created' | 'Requested' | 'Accepted' | 'AgvAssigned' | 'AgvApproaching' | 'AtStation' | 'Handling'
   | 'HandoverCompleted' | 'AgvExited' | 'Completed' | 'Failed' | 'ReconciliationRequired'
 
-export const ORDER_STATES: OrderState[] = ['Created', 'Accepted', 'InProgress', 'Waiting', 'Completed', 'Failed', 'Cancelled', 'ReconciliationRequired']
+export const ORDER_STATES: OrderState[] = ['Created', 'Accepted', 'InProgress', 'Waiting', 'Completed', 'Failed', 'Cancelled', 'ReconciliationRequired', 'Redirected']
 
 export interface Leg {
   id: string

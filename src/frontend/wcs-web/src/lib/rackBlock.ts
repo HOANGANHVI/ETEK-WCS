@@ -6,7 +6,7 @@ export type RackBlockerAction = 'cancelOrder' | 'finishOrder' | 'releaseRacks' |
 export const blockerAction = (b: RackBlocker): RackBlockerAction => (b.kind === 'Task' ? 'openTask' : b.racksHeld ? 'releaseRacks' : b.canCancel ? 'cancelOrder' : 'finishOrder')
 
 /** An order that can still end (a finished one cannot be cancelled). */
-export const orderIsOpen = (state: string): boolean => !['Completed', 'Failed', 'Cancelled'].includes(state)
+export const orderIsOpen = (state: string): boolean => !['Completed', 'Failed', 'Cancelled', 'Redirected'].includes(state)
 
 /** The rule of the cancellation (the server enforces it): not while a leg is running in the AGV system or the rack is on the AMR. */
 export const orderInMotion = (legs: { state: string; rackOnAgv: boolean; agvTaskCode: string | null }[]): boolean => legs.some((l) => l.rackOnAgv || (l.state === 'InProgress' && l.agvTaskCode !== null))

@@ -52,7 +52,7 @@ public sealed partial class RouteEngine
             var why = $"SERVED_BY_OTHER_ORDER: {order.RequestKey} ({order.ProcessCode}) delivered the rack to {code}";
             if (waiting.State == OrderState.Created) waiting.TransitionTo(OrderState.Accepted, "Accepted", WaitKind.None, now);
             if (waiting.State == OrderState.Accepted) waiting.TransitionTo(OrderState.Waiting, why, WaitKind.DestinationUnavailable, now);
-            waiting.TransitionTo(OrderState.Completed, why, WaitKind.None, now);
+            waiting.TransitionTo(OrderState.Redirected, why, WaitKind.None, now);   // CR-133: not "Completed" (nothing was fetched for it) and not "Cancelled"
             Event(waiting, null, null, "RECEIVE_SERVED", why);
             Event(order, leg, null, "RECEIVE_REQUEST_SERVED", $"{code}: {waiting.RequestKey}");
         }

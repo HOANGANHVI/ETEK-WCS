@@ -228,7 +228,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             int value;
             if (step is { Stage: LegTriggerStage.Completed }) value = 0;
             else if (step is { Stage: LegTriggerStage.Failed }) value = step.Note?.StartsWith(RcsPlanHandshake.FaultNote, StringComparison.Ordinal) == true ? 10 : 0;
-            else if (order.State is OrderState.Cancelled or OrderState.Completed) value = 0;
+            else if (order.State is OrderState.Cancelled or OrderState.Completed or OrderState.Redirected) value = 0;
             else if (order.State is OrderState.Failed or OrderState.ReconciliationRequired) value = 10;
             else if (order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault(l => l.RobotCode is not null)?.RobotCode is { } robot)
                 value = await plans.AmrNumberAsync(order.ProcessCode, robot, t);

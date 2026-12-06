@@ -1105,6 +1105,7 @@ public sealed partial class RouteEngine(
         var cancelled = await uow.ExecuteAsync(async t =>
         {
             if (await routing.GetOrderAsync(orderId, t) is not { IsTerminal: false } order || order.State == OrderState.ReconciliationRequired) return false;
+            if (PlcSignalHandshake.KindOf(order.RequestKey) == value) return false;   // CR-133: the station still asks for what this order was made for (a delivery order of a station that still says 2)
             if (await PairRuleAsync(order, t) is null) return false;
             if (order.Legs.Any(l => l.AgvTaskCode is not null || l.State == LegState.InProgress || l.IsTerminal)) return false;   // sent, being sent, or done: not a waiting order
             await CancelPlannedCoreAsync(order, $"REQUEST_WITHDRAWN: PLC_MissionRequest of {station} = {value} while the order waited", "PLC", t);

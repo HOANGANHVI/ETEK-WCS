@@ -81,6 +81,7 @@ export function TasksPage() {
       { key: 'done', label: tr('tasks.sumCompleted'), tone: 'ok', value: n((x) => x === 'Completed', ['Completed']) },
       { key: 'fail', label: tr('tasks.sumFailed'), tone: 'bad', value: n((x) => x === 'Failed', ['Failed', 'ReconciliationRequired']) },
       { key: 'cancel', label: tr('tasks.sumCancelled'), tone: 'muted', value: n((x) => x === 'Cancelled', ['Cancelled']) },
+      { key: 'redirect', label: tr('tasks.sumRedirected'), tone: 'info', value: n(() => false, ['Redirected']) },
     ]
   }, [allTasks.data, allOrders.data, tr])
 

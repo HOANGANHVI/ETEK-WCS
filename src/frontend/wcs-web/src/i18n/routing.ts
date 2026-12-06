@@ -4,9 +4,9 @@ import type { Tone } from './vi'
 /** CR-010 enum labels, issue texts and API error texts. Keys are the stable codes of the API; only the labels are translated. */
 
 export const ORDER_STATE_LABEL = localizedMap(
-  { Created: 'Mới tạo', Accepted: 'Đã tiếp nhận', InProgress: 'Đang thực hiện', Waiting: 'Đang chờ', Completed: 'Hoàn thành', Failed: 'Thất bại', Cancelled: 'Đã hủy', ReconciliationRequired: 'Cần đối soát' },
-  { Created: 'Created', Accepted: 'Accepted', InProgress: 'In progress', Waiting: 'Waiting', Completed: 'Completed', Failed: 'Failed', Cancelled: 'Cancelled', ReconciliationRequired: 'Reconciliation required' })
-export const ORDER_STATE_TONE: Record<string, Tone> = { Created: 'muted', Accepted: 'info', InProgress: 'info', Waiting: 'warn', Completed: 'ok', Failed: 'bad', Cancelled: 'muted', ReconciliationRequired: 'bad' }
+  { Created: 'Mới tạo', Accepted: 'Đã tiếp nhận', InProgress: 'Đang thực hiện', Waiting: 'Đang chờ', Completed: 'Hoàn thành', Failed: 'Thất bại', Cancelled: 'Đã hủy', ReconciliationRequired: 'Cần đối soát', Redirected: 'Đã chuyển tuyến' },
+  { Created: 'Created', Accepted: 'Accepted', InProgress: 'In progress', Waiting: 'Waiting', Completed: 'Completed', Failed: 'Failed', Cancelled: 'Cancelled', ReconciliationRequired: 'Reconciliation required', Redirected: 'Redirected' })
+export const ORDER_STATE_TONE: Record<string, Tone> = { Created: 'muted', Accepted: 'info', InProgress: 'info', Waiting: 'warn', Completed: 'ok', Failed: 'bad', Cancelled: 'muted', ReconciliationRequired: 'bad', Redirected: 'info' }
 
 export const LEG_STATE_LABEL = localizedMap(
   { Pending: 'Chờ', Ready: 'Sẵn sàng gửi AGV', InProgress: 'Đang thực hiện', Waiting: 'Đang chờ', Completed: 'Hoàn thành', Failed: 'Thất bại', Cancelled: 'Đã hủy' },

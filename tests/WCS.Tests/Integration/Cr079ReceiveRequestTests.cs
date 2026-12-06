@@ -58,7 +58,7 @@ public class Cr079ReceiveRequestTests(DatabaseFixture fixture)
         Assert.Equal("B2", push.Legs.Single().DestinationLocationCode);     // B1 comes first in the list but did not ask
         await FinishAsync(kit, push);
         var served = await kit.OrderAsync(ask.Id);
-        Assert.Equal(OrderState.Completed, served.State); Assert.StartsWith("SERVED_BY_OTHER_ORDER", served.StateReason); Assert.Empty(served.Legs);
+        Assert.Equal(OrderState.Redirected, served.State); Assert.StartsWith("SERVED_BY_OTHER_ORDER", served.StateReason); Assert.Empty(served.Legs);
         Assert.NotNull(await kit.RackAtAsync("B2"));
         await kit.H.StockAsync("A2", RackKind.Full, 1); await kit.TickAsync();
         Assert.Empty((await kit.OrderAsync(ask.Id)).Legs);
@@ -83,7 +83,7 @@ public class Cr079ReceiveRequestTests(DatabaseFixture fixture)
         await kit.TickAsync();
         Assert.Equal("B1", (await kit.OrderAsync(push.Id)).Legs.Single().DestinationLocationCode);
         await FinishAsync(kit, push);
-        Assert.Equal(OrderState.Completed, (await kit.OrderAsync(ask.Id)).State);
+        Assert.Equal(OrderState.Redirected, (await kit.OrderAsync(ask.Id)).State);
     }
 
     [Fact]

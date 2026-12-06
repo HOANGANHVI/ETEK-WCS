@@ -24,7 +24,7 @@ internal sealed class RcsTripRepository(WcsDbContext db) : IRcsTripRepository
 
     public async Task<int> CountRealWorkAsync(CancellationToken ct = default) =>
         await db.Tasks.CountAsync(t => t.ExecutionMode == ExecutionMode.Real && t.State != TaskState.Completed && t.State != TaskState.Failed && t.State != TaskState.Cancelled, ct)
-        + await db.TransportOrders.CountAsync(o => o.ExecutionMode == ExecutionMode.Real && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled, ct);
+        + await db.TransportOrders.CountAsync(o => o.ExecutionMode == ExecutionMode.Real && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected, ct);
 
     public Task<bool> OwnsTaskCodeAsync(string taskCode, CancellationToken ct = default) => db.RcsTrips.AnyAsync(x => x.RcsTaskId == taskCode, ct);
 
