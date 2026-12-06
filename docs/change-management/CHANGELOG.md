@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-132 A station asks again without waiting for the order to finish (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-132-new-request (not merged yet)
+## CR-132 A station asks again without waiting for the order to finish (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (44820e7)
 
 - An unfinished order now holds a new request of its station only while the station's own part is not over (pickup: PickConfirmedAt at the station; delivery: DropConfirmedAt at the station). After that a new activation of PLC_MissionRequest (1 or 2) makes its own order at once, although the first order still runs. Before that: same kind dropped (STATION_REQUEST_OPEN), other kind kept (STATION_REQUEST_DEFERRED, CR-131). Repository: ListOpenOrdersByKeyPrefixAsync. No migration.
 
