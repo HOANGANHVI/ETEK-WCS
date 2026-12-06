@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-137 HeartBit needs only the Admin switch (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-137-heartbeat-admin-only (not merged yet)
+## CR-137 HeartBit needs only the Admin switch (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (41d58d4)
 
 - The HeartBit of a PLC is written when the Admin switch of that PLC is on and the real PLC link is up. The deployment / .env write keys (PLC_MODE read-write, PLC_WRITE_ENABLED) are no longer required for this one signal (owner decision: no approval by editing .env). Still: IO map address, never a register of a PLC -> WCS point, simulator writes nothing. Station points keep every write lock. No migration.
 
