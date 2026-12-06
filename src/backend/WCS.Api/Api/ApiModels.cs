@@ -108,6 +108,9 @@ public sealed record UpdatePlcConnectionRequest(string? Name, [property: Require
     int? NetworkNumber, int? PcNumber, int? ModuleIoNumber, int? PlcStationNumber, int? MonitoringTimer, int? TimeoutMs, int? PollingIntervalMs, bool Enabled,
     int? ConnectTimeoutMs = null, int? ReadTimeoutMs = null, int? WriteTimeoutMs = null, int? XyAddressBase = null, int? WAddressBase = null);
 
+/// <summary>CR-136: the HeartBit switch of a PLC.</summary>
+public sealed record SetHeartbeatRequest(bool Enabled);
+
 public sealed record SetPointAddressRequest([property: Required, StringLength(20)] string Address, int? WordLength, [property: StringLength(40)] string? Encoding);
 
 /// <summary>Bulk READ approval: the Admin confirms the number of eligible points shown by the preview (the call is refused if it changed meanwhile).</summary>

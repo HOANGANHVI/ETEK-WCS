@@ -12,6 +12,9 @@ internal sealed class PlcTemplateProvider(PlcCatalog catalog) : IPlcTemplateProv
 
     public IReadOnlyList<TemplateSignal> Signals => _signals.Value;
 
+    public string? PlcSignalAddress(string plcId, string signalName) =>
+        catalog.PlcSignals.FirstOrDefault(s => s.PlcId == plcId && s.SignalName == signalName && !s.Spare && !string.IsNullOrWhiteSpace(s.Address))?.Address is { } a ? DeviceAddress.Normalize(a) : null;
+
     public string? DefaultAddress(string plcId, string stationId, string signalName) =>
         catalog.Stations.FirstOrDefault(s => s.PlcId == plcId && s.StationId == stationId)?.Addresses.GetValueOrDefault(signalName) is { } a ? DeviceAddress.Normalize(a) : null;
 }

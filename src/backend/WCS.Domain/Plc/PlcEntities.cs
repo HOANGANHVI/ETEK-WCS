@@ -58,9 +58,13 @@ public class PlcConnection
     public int? WAddressBase { get; private set; }
     /// <summary>The Admin switch "connect this PLC". Real connections additionally need the deployment guard (see PlcRuntimeOptions).</summary>
     public bool Enabled { get; private set; }
+    /// <summary>CR-136 (project owner 2026-12-06): WCS toggles the HeartBit bit of the IO map (PLC-level, SW -> PLC) every second on this PLC. Off by default: only a PLC whose program expects it is switched on.</summary>
+    public bool HeartbeatEnabled { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public string? UpdatedBy { get; private set; }
     public uint Version { get; private set; }
+
+    public void SetHeartbeat(bool enabled, string? by, DateTimeOffset now) { HeartbeatEnabled = enabled; UpdatedBy = by; UpdatedAt = now; }
 
     /// <summary>Names of the parameters that are still missing for a REAL connection (empty = complete).</summary>
     public IReadOnlyList<string> MissingParameters()

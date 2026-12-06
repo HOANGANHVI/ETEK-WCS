@@ -287,6 +287,7 @@ const realApi = {
   plcIoMap: () => request<IoMapInfo>('/api/plc/io-map'),
   plcConnections: () => request<PlcConnection[]>('/api/plc/connections'),
   plcSaveConnection: (plcId: string, b: SavePlcConnectionBody) => request<PlcConnection>(`/api/plc/connections/${plcId}`, { method: 'PUT', body: JSON.stringify(b) }),
+  plcSetHeartbeat: (plcId: string, enabled: boolean) => request<PlcConnection>(`/api/plc/connections/${plcId}/heartbeat`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   plcTestConnection: (plcId: string) => request<ProbeResultView>(`/api/plc/connections/${plcId}/test`, { method: 'POST' }),
   plcBulkApprovalPreview: (plcId: string) => request<BulkApprovalPreview>(`/api/plc/connections/${plcId}/bulk-approval`),
   plcBulkApprove: (plcId: string, expectedEligible: number) =>

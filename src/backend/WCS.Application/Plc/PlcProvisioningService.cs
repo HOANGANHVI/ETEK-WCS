@@ -18,6 +18,9 @@ public interface IPlcTemplateProvider
 
     /// <summary>CR-048: the address written in the IO map for this PLC, station and signal; null when the map has none.</summary>
     string? DefaultAddress(string plcId, string stationId, string signalName) => null;
+
+    /// <summary>CR-136: the address the IO map gives to a signal of the PLC itself (not of a station), e.g. HeartBit; null when the map has none.</summary>
+    string? PlcSignalAddress(string plcId, string signalName) => null;
 }
 
 public sealed record AddPlcStationCommand(string StationId, string? LocationCode);

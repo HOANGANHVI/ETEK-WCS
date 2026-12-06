@@ -55,6 +55,15 @@ public static partial class PlcEndpoints
             await rt.ReloadPlcAsync(plcId, ct);
             return ApiResults.Ok(c, view);
         }).RequireAuthorization(admin);
+        // CR-136: the HeartBit switch of one PLC (Admin). Audited; it takes effect at once, without reconnecting.
+        plc.MapPut("connections/{plcId}/heartbeat", async (HttpContext c, string plcId, SetHeartbeatRequest r, PlcConfigService s, IPlcRuntime rt, CancellationToken ct) =>
+        {
+            var before = (await s.ListConnectionsAsync(ct)).FirstOrDefault(x => x.PlcId == plcId);
+            var view = await Audited.RunAsync(c, r.Enabled ? "PLC_HEARTBEAT_ENABLE" : "PLC_HEARTBEAT_DISABLE", "PlcConnection", plcId, before,
+                () => s.SetHeartbeatAsync(plcId, r.Enabled, c.Actor().Username, ct), res => res);
+            rt.Worker(plcId)?.SetHeartbeatEnabled(r.Enabled);
+            return ApiResults.Ok(c, view);
+        }).RequireAuthorization(admin);
         plc.MapGet("connections/{plcId}/address-check", async (HttpContext c, string plcId, PlcConfigService s, CancellationToken ct) =>
             ApiResults.Ok(c, await s.CheckPlcAsync(plcId, ct))).RequireAuthorization(admin);
 

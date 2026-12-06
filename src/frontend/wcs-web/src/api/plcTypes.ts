@@ -21,6 +21,14 @@ export interface PlcWorkerStatus {
   lastPollAt: string | null; lastSuccessAt: string | null; cycles: number; reconnects: number; consecutiveFailures: number
   stations: number; totalPoints: number; configuredPoints: number; goodPoints: number
   ipAddress: string | null; lastError: string | null; diagnostics: PlcDiagnostics | null
+  /** CR-136: the HeartBit toggled by WCS (a PLC-level signal of the IO map). */
+  heartbeat?: PlcHeartbeatStatus | null
+}
+
+export type HeartbeatState = 'Off' | 'Waiting' | 'Running' | 'Simulated' | 'Blocked' | 'Failing'
+export interface PlcHeartbeatStatus {
+  enabled: boolean; address: string | null; state: HeartbeatState; reason: string | null; value: boolean
+  lastWriteAt: string | null; writes: number; failures: number; lastError: string | null
 }
 
 export interface PlcRuntimeInfo {
@@ -76,6 +84,8 @@ export interface PlcConnection {
   plcId: string; name: string; ipAddress: string; port: number | null; protocol: string | null; networkNumber: number | null; pcNumber: number | null
   moduleIoNumber: number | null; plcStationNumber: number | null; monitoringTimer: number | null; timeoutMs: number | null; pollingIntervalMs: number | null
   connectTimeoutMs: number | null; readTimeoutMs: number | null; writeTimeoutMs: number | null; xyAddressBase: number | null; wAddressBase: number | null
+  /** CR-136 */
+  heartbeatEnabled?: boolean; heartbeatAddress?: string | null
   enabled: boolean; configStatus: string; missingParameters: string[]; stations: string[]; updatedAt: string; updatedBy: string | null
 }
 
