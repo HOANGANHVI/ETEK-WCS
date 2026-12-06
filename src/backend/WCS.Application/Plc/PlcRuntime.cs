@@ -138,7 +138,8 @@ public sealed class PlcRuntime(IServiceScopeFactory scopes, IOptions<PlcRuntimeO
                     p.Seq, p.Status)))).ToList();
             var cfg = new PlcEndpointConfig(c.Id, c.IpAddress, c.Port, c.Protocol, c.NetworkNumber, c.PcNumber, c.ModuleIoNumber, c.PlcStationNumber, c.MonitoringTimer, c.TimeoutMs, c.PollingIntervalMs,
                 c.ConnectTimeoutMs, c.ReadTimeoutMs, c.WriteTimeoutMs, c.XyAddressBase, c.WAddressBase);
-            result.Add(new PlcWorker(c.Id, c.Name, mode, o, cfg, enabled, why, handlers, factory, events, clock));
+            result.Add(new PlcWorker(c.Id, c.Name, mode, o, cfg, enabled, why, handlers, factory, events, clock,
+                new PlcHeartbeatSetting(c.HeartbeatEnabled, catalog?.PlcSignalAddress(c.Id, "HeartBit"))));   // CR-136
             LogWriteGuardCheck(c.Id, mode, o, handlers);
             LogConfigSnapshot(c, cfg, mode, enabled, why, handlers);
         }

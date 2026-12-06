@@ -1,6 +1,6 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
-import type { PlcConnection, ProbeResultView } from '../api/plcTypes'
+import type { PlcConnection, PlcHeartbeatStatus, ProbeResultView } from '../api/plcTypes'
 import { Async, Button, PageHeader, Panel, Pill, InfoTip } from '../components/ui'
 import { ENGINEERING_TOOLS } from '../config'
 import { useApi } from '../hooks/useApi'
@@ -26,15 +26,18 @@ export function PlcConnectionsPage() {
   const overview = useApi(useCallback(() => api.plcOverview(), []), ['PlcStatusChanged'])
   const mode = overview.data?.runtime.effectiveMode ?? 'Simulator'
   const states = Object.fromEntries((overview.data?.plcs ?? []).map((w) => [w.plcId, w.state]))
+  const heartbeats = Object.fromEntries((overview.data?.plcs ?? []).map((w) => [w.plcId, w.heartbeat ?? null]))
+  const reload = overview.reload
+  useEffect(() => { const id = window.setInterval(() => reload(), 4000); return () => window.clearInterval(id) }, [reload])   // CR-136: the HeartBit state is not pushed
   return (
     <>
       <PageHeader title={t('plc.connTitle')} />
-      <PlcConnectionsBody realMode={mode !== 'Simulator'} simulator={mode === 'Simulator'} states={states} />
+      <PlcConnectionsBody realMode={mode !== 'Simulator'} simulator={mode === 'Simulator'} states={states} heartbeats={heartbeats} onChanged={reload} />
     </>
   )
 }
 
-function PlcConnectionsBody({ realMode, simulator, states }: { realMode: boolean; simulator: boolean; states: Record<string, string> }) {
+function PlcConnectionsBody({ realMode, simulator, states, heartbeats, onChanged }: { realMode: boolean; simulator: boolean; states: Record<string, string>; heartbeats: Record<string, PlcHeartbeatStatus | null>; onChanged: () => void }) {
   const t = useT()
   const list = useApi(useCallback(() => api.plcConnections(), []))
   const [editing, setEditing] = useState<string | null>(null)
@@ -50,7 +53,7 @@ function PlcConnectionsBody({ realMode, simulator, states }: { realMode: boolean
                 actions={<>{realMode && states[c.plcId] ? <StatePill state={states[c.plcId]} /> : <Pill tone="muted">{t('plc.notConnected')}</Pill>}<ConfigPill status={c.configStatus} /></>}>
                 {editing === c.plcId
                   ? <ConnectionForm c={c} realMode={realMode} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); setMessage(t('plc.saved', { id: c.plcId })); list.reload() }} />
-                  : <ConnectionSummary c={c} realMode={realMode} simulator={simulator} onEdit={() => setEditing(c.plcId)} />}
+                  : <ConnectionSummary c={c} realMode={realMode} simulator={simulator} hb={heartbeats[c.plcId] ?? null} onEdit={() => setEditing(c.plcId)} onHeartbeat={() => { list.reload(); onChanged() }} />}
               </Panel>
             ))}
           </div>
@@ -61,7 +64,7 @@ function PlcConnectionsBody({ realMode, simulator, states }: { realMode: boolean
   )
 }
 
-function ConnectionSummary({ c, onEdit, realMode, simulator }: { c: PlcConnection; onEdit: () => void; realMode: boolean; simulator: boolean }) {
+function ConnectionSummary({ c, onEdit, realMode, simulator, hb, onHeartbeat }: { c: PlcConnection; onEdit: () => void; realMode: boolean; simulator: boolean; hb: PlcHeartbeatStatus | null; onHeartbeat: () => void }) {
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [probe, setProbe] = useState<ProbeResultView | null>(null)
@@ -97,6 +100,18 @@ function ConnectionSummary({ c, onEdit, realMode, simulator }: { c: PlcConnectio
           </>)}
         </div>
       </div>
+      <section className="kv-group" data-heartbeat={c.plcId}>
+        <h4 className="kv-group-title">{t('plc.hbTitle')}</h4>
+        <Switch checked={c.heartbeatEnabled ?? false} label={t('plc.hbLabel')}
+          onChange={(v) => void run(async () => { await api.plcSetHeartbeat(c.plcId, v); onHeartbeat() })} />
+        <dl className="kv2 kv2-tight">
+          {row(t('plc.hbAddress'), c.heartbeatAddress ?? null)}
+          {row(t('plc.hbState'), hb ? <Pill tone={hb.state === 'Running' || hb.state === 'Simulated' ? 'ok' : hb.state === 'Off' || hb.state === 'Waiting' ? 'muted' : 'bad'}>{t(`plc.hbState_${hb.state}` as MsgKey)}</Pill> : null)}
+          {hb && hb.state !== 'Off' && row(t('plc.hbCount'), t('plc.hbCountValue', { n: hb.writes, f: hb.failures, last: hb.lastWriteAt ? fmtTime(hb.lastWriteAt) : '–' }))}
+        </dl>
+        {hb?.reason && hb.state !== 'Running' && hb.state !== 'Off' && <p className="muted small">{hb.reason}</p>}
+        <p className="muted small">{t('plc.hbNote')}</p>
+      </section>
       {error && <div className="notice notice-bad notice-compact" role="alert">{error}</div>}
       {probe && <div className={`notice notice-compact ${probe.outcome === 'Failed' ? 'notice-bad' : 'notice-info'}`}>{t('plc.probeResult', { mode: TEST_MODE_VI[probe.mode] ?? probe.mode, message: describeCoded(probe.message), latency: probe.latencyMs !== null ? ` · ${probe.latencyMs} ms` : '' })}</div>}
       <div className="btn-row btn-row-tight">

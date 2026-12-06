@@ -15,9 +15,15 @@ public interface IPlcEvents
 /// <param name="IsAmbiguous">The request may have reached the PLC but no confirmation arrived (CR-003). The write was NOT retried; verify the value before acting.</param>
 public sealed record WriteResult(bool Success, string? Code = null, string? Message = null, bool IsAmbiguous = false);
 
+/// <summary>CR-136: the HeartBit setting of one PLC (Enabled = the Admin switch; Address = the IO map address of the PLC-level signal).</summary>
+public sealed record PlcHeartbeatSetting(bool Enabled, string? Address);
+
+/// <summary>CR-136: State = Off | Waiting (no link) | Running | Simulated | Blocked (a write lock is closed) | Failing (the write fails).</summary>
+public sealed record PlcHeartbeatStatus(bool Enabled, string? Address, string State, string? Reason, bool Value, DateTimeOffset? LastWriteAt, long Writes, long Failures, string? LastError);
+
 public sealed record PlcWorkerStatus(string PlcId, string Name, string State, string Mode, string? Reason, IReadOnlyList<string> MissingParameters, DateTimeOffset? LastPollAt,
     DateTimeOffset? LastSuccessAt, long Cycles, long Reconnects, int ConsecutiveFailures, int Stations, int TotalPoints, int ConfiguredPoints, int GoodPoints,
-    string? IpAddress, string? LastError, PlcDiagnostics? Diagnostics);
+    string? IpAddress, string? LastError, PlcDiagnostics? Diagnostics, PlcHeartbeatStatus? Heartbeat = null);
 
 /// <summary>
 /// One worker per physical PLC. It is the ONLY user of its connection, so reads, writes and reconnects never overlap on the socket.
@@ -57,11 +63,20 @@ public sealed class PlcWorker : IAsyncDisposable
     private int _failures;
     private bool _everConnected;
     private DateTimeOffset? _lostAt;                                  // diagnostics: when the current outage began
+    // CR-136: HeartBit. The worker owns the only connection, so the toggle never overlaps a read or another write.
+    public static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(1);
+    private volatile PlcHeartbeatSetting _hb;
+    private bool _hbValue;
+    private DateTimeOffset? _hbLast, _hbLastWrite;
+    private string _hbState = "Off", _hbLoggedState = "Off";
+    private string? _hbReason, _hbError;
+    private long _hbWrites, _hbFailures;
     private readonly Dictionary<string, int> _notApprovedLogged = [];   // diagnostics: last logged count of unpolled points per station (log on change only)
 
     public PlcWorker(string plcId, string name, PlcRuntimeMode mode, PlcRuntimeOptions options, PlcEndpointConfig config, bool enabled, string? disabledReason,
-        IReadOnlyList<StationIoHandler> stations, IPlcEndpointFactory factory, IPlcEvents events, IClock clock)
+        IReadOnlyList<StationIoHandler> stations, IPlcEndpointFactory factory, IPlcEvents events, IClock clock, PlcHeartbeatSetting? heartbeat = null)
     {
+        _hb = heartbeat ?? new PlcHeartbeatSetting(false, null);
         _plcId = plcId; _name = name; _mode = mode; _options = options; _config = config; _enabled = enabled; _disabledReason = disabledReason;
         _stations = stations; _factory = factory; _events = events; _clock = clock;
         if (stations.Any(s => s.PlcId != plcId)) throw new ArgumentException("a PLC worker only serves the stations of its own PLC");
@@ -101,7 +116,8 @@ public sealed class PlcWorker : IAsyncDisposable
             var snaps = _stations.Select(s => s.Snapshot(false)).ToList();
             var diag = admin ? _endpoint?.Diagnostics : null;
             return new PlcWorkerStatus(_plcId, _name, _state.ToString(), _mode.ToString(), _reason, _missing, _lastPoll, _lastSuccess, _cycles, _reconnects, _failures,
-                _stations.Count, snaps.Sum(s => s.Total), snaps.Sum(s => s.Configured), snaps.Sum(s => s.Good), admin ? _config.IpAddress : null, admin ? _lastError : null, diag);
+                _stations.Count, snaps.Sum(s => s.Total), snaps.Sum(s => s.Configured), snaps.Sum(s => s.Good), admin ? _config.IpAddress : null, admin ? _lastError : null, diag,
+                new PlcHeartbeatStatus(_hb.Enabled, _hb.Address, _hbState, _hbReason, _hbValue, _hbLastWrite, _hbWrites, _hbFailures, admin ? _hbError : null));
         }
     }
 
@@ -187,8 +203,53 @@ public sealed class PlcWorker : IAsyncDisposable
                 ("direction", point.Direction.ToString())));
     }
 
+    /// <summary>CR-136: the Admin switch takes effect at once, without reconnecting the PLC.</summary>
+    public void SetHeartbeatEnabled(bool enabled) { _hb = _hb with { Enabled = enabled }; _wake.Release(); }
+
+    private void SetHeartbeat(string state, string? reason, string? error = null)
+    {
+        bool changed;
+        lock (_gate) { changed = _hbLoggedState != state; _hbState = state; _hbReason = reason; if (error is not null) _hbError = error; _hbLoggedState = state; }
+        if (changed)
+            _events.Log(state is "Failing" or "Blocked" ? PlcLogLevel.Warning : PlcLogLevel.Info, _plcId, null, "HEARTBEAT_STATE", $"{_plcId} HeartBit: {state}{(reason is null ? "" : " - " + reason)}",
+                WCS.Application.Logging.LogArgs.Of(("plc", _plcId), ("state", state), ("reason", reason), ("address", _hb.Address)));
+    }
+
+    /// <summary>
+    /// CR-136 (project owner 2026-12-06, IO map of 22/11/2026: HeartBit, SW -> PLC, on/off every 1 s, the PLC times out after 10 s): toggles the bit once a second while the link is up and the Admin switch is on.
+    /// It is a PLC-level signal, so it has no station point: it is written only here, only in the real read-write mode (both write keys), only at the address of the IO map, and never at a register
+    /// a PLC -> WCS point of this PLC uses. A failed write is counted and shown; it is not queued or repeated faster than the cycle.
+    /// </summary>
+    private async Task HeartbeatAsync(CancellationToken ct)
+    {
+        if (!_hb.Enabled) { SetHeartbeat("Off", null); return; }
+        if (_endpoint is not { State: EndpointState.Connected }) { SetHeartbeat("Waiting", "The PLC link is down."); return; }
+        var now = _clock.UtcNow;
+        if (_hbLast is { } last && now - last < HeartbeatInterval) return;
+        _hbLast = now;
+        var next = !_hbValue;
+        if (_mode == PlcRuntimeMode.Simulator) { lock (_gate) { _hbValue = next; _hbLastWrite = now; } SetHeartbeat("Simulated", "Simulator: no register is written."); return; }
+        if (WritePolicy.EffectiveMode(_options) != PlcRuntimeMode.RealReadWrite) { SetHeartbeat("Blocked", "READ_ONLY: the write keys are not both on."); return; }
+        if (string.IsNullOrWhiteSpace(_hb.Address)) { SetHeartbeat("Blocked", "NO_ADDRESS: the IO map has no HeartBit address for this PLC."); return; }
+        var point = new IoPointRef(Guid.Empty, _plcId, "PLC", "HeartBit", PlcSignalDirection.SoftwareToPlc, PlcDataType.Bool, _hb.Address, null, null, true, "Heartbeat");
+        if (PlcWriteGuard.Check(point, _stations.SelectMany(s => s.Points)) is { } guard) { SetHeartbeat("Blocked", $"{guard.Code}: {guard.Reason}"); return; }
+        try
+        {
+            await _endpoint.WritePointAsync(point, PointValue.OfBool(next), ct);
+            lock (_gate) { _hbValue = next; _hbLastWrite = now; _hbWrites++; }
+            SetHeartbeat("Running", null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {   // an ambiguous write closes the link (the main loop reconnects); the toggle is not repeated within the second
+            lock (_gate) _hbFailures++;
+            SetHeartbeat("Failing", ex.Message, ex.Message);
+        }
+    }
+
     private async Task DrainWritesAsync(CancellationToken ct)
     {
+        await HeartbeatAsync(ct);
         while (_writes.Reader.TryRead(out var w))
         {
             if (_endpoint is null || _endpoint.State != EndpointState.Connected) { w.Done.TrySetResult(new WriteResult(false, "NOT_CONNECTED", "PLC chưa kết nối; lệnh ghi không được xếp hàng chờ.")); continue; }

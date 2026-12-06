@@ -26,7 +26,8 @@ public interface IPlcConfigRepository
 public sealed record PlcConnectionView(string PlcId, string Name, string IpAddress, int? Port, string? Protocol, int? NetworkNumber, int? PcNumber,
     int? ModuleIoNumber, int? PlcStationNumber, int? MonitoringTimer, int? TimeoutMs, int? PollingIntervalMs, bool Enabled, string ConfigStatus,
     IReadOnlyList<string> MissingParameters, IReadOnlyList<string> Stations, DateTimeOffset UpdatedAt, string? UpdatedBy,
-    int? ConnectTimeoutMs = null, int? ReadTimeoutMs = null, int? WriteTimeoutMs = null, int? XyAddressBase = null, int? WAddressBase = null);
+    int? ConnectTimeoutMs = null, int? ReadTimeoutMs = null, int? WriteTimeoutMs = null, int? XyAddressBase = null, int? WAddressBase = null,
+    bool HeartbeatEnabled = false, string? HeartbeatAddress = null);
 
 public sealed record UpdatePlcConnectionCommand(string? Name, string IpAddress, int? Port, string? Protocol, int? NetworkNumber, int? PcNumber,
     int? ModuleIoNumber, int? PlcStationNumber, int? MonitoringTimer, int? TimeoutMs, int? PollingIntervalMs, bool Enabled,
@@ -66,15 +67,28 @@ public sealed class PlcConfigService(IPlcConfigRepository repo, IUnitOfWork uow,
     public async Task<IReadOnlyList<PlcConnectionView>> ListConnectionsAsync(CancellationToken ct = default)
     {
         var stations = await repo.ListStationsAsync(ct);
-        return (await repo.ListConnectionsAsync(ct)).Select(c => ToView(c, stations.Where(s => s.PlcId == c.Id).OrderBy(s => s.Order).Select(s => s.Id).ToList())).ToList();
+        return (await repo.ListConnectionsAsync(ct)).Select(c => ToView(c, stations.Where(s => s.PlcId == c.Id).OrderBy(s => s.Order).Select(s => s.Id).ToList())
+            with { HeartbeatAddress = template?.PlcSignalAddress(c.Id, HeartbeatSignal) }).ToList();
     }
+
+    /// <summary>CR-136: the PLC-level signal of the IO map that WCS toggles every second while the Admin switch is on.</summary>
+    public const string HeartbeatSignal = "HeartBit";
+
+    /// <summary>CR-136: the Admin switch of the HeartBit of one PLC. It only stores the switch; the worker of the PLC does the writing under every write lock.</summary>
+    public Task<PlcConnectionView> SetHeartbeatAsync(string plcId, bool enabled, string? by, CancellationToken ct = default) => uow.ExecuteAsync(async t =>
+    {
+        var c = await repo.GetConnectionAsync(plcId, t) ?? throw AppException.NotFound("PLC_NOT_FOUND", $"Không tìm thấy {plcId}.");
+        c.SetHeartbeat(enabled, by, clock.UtcNow);
+        var stations = (await repo.ListStationsAsync(t)).Where(s => s.PlcId == c.Id).OrderBy(s => s.Order).Select(s => s.Id).ToList();
+        return ToView(c, stations) with { HeartbeatAddress = template?.PlcSignalAddress(c.Id, HeartbeatSignal) };
+    }, ct);
 
     public static PlcConnectionView ToView(PlcConnection c, IReadOnlyList<string> stations)
     {
         var missing = c.MissingParameters();
         return new(c.Id, c.Name, c.IpAddress, c.Port, c.Protocol, c.NetworkNumber, c.PcNumber, c.ModuleIoNumber, c.PlcStationNumber, c.MonitoringTimer,
             c.TimeoutMs, c.PollingIntervalMs, c.Enabled, missing.Count == 0 ? "CONFIGURED" : "NEEDS_CONFIGURATION", missing, stations, c.UpdatedAt, c.UpdatedBy,
-            c.ConnectTimeoutMs, c.ReadTimeoutMs, c.WriteTimeoutMs, c.XyAddressBase, c.WAddressBase);
+            c.ConnectTimeoutMs, c.ReadTimeoutMs, c.WriteTimeoutMs, c.XyAddressBase, c.WAddressBase, c.HeartbeatEnabled);
     }
 
     public async Task<PlcConnectionView> UpdateConnectionAsync(string plcId, UpdatePlcConnectionCommand cmd, PlcRuntimeOptions options, string? by, CancellationToken ct = default)
@@ -352,7 +366,7 @@ public sealed class PlcConfigService(IPlcConfigRepository repo, IUnitOfWork uow,
 
 /// <summary>
 /// CR-046: the signals of the IO map of 22/11/2026 that may not be approved for writing or written to a real PLC, whatever address, approval or declaration they have. A name leaves this list only
-/// through an approved change. CR-086 (project owner 2026-11-30): AGV_RequestTranfer, AGV_TranferCompleted and Mission_Feedback left it; the PLC -> WCS signals are never written, HeartBit is not approved.
+/// through an approved change. CR-136 (2026-12-06): HeartBit is a PLC-level signal, never a station point; it is written by the PLC worker alone (switch per PLC, real read-write mode, IO map address). CR-086 (project owner 2026-11-30): AGV_RequestTranfer, AGV_TranferCompleted and Mission_Feedback left it; the PLC -> WCS signals are never written, HeartBit is not approved.
 /// Writing still needs every other lock: real read-write mode, write approval of the point, the deployment allow list and no reserved register.
 /// </summary>
 public static class UnconfirmedSignals

@@ -969,6 +969,9 @@ namespace WCS.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("HeartbeatEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("IpAddress")
                         .IsRequired()
                         .HasMaxLength(64)
