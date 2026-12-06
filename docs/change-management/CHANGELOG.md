@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-138 FIFO queue by scope switched off (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-138-fifo-queue-off (not merged yet)
+## CR-138 FIFO queue by scope switched off (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (f54bfe7)
 
 - New option RouteEngine:FifoQueueEnabled, default false: no request waits behind an older one of its scope, no request waits for a declared scope (SCOPE_UNDETERMINED), legs are not held back (LEG_QUEUED). Rack and slot reservations still prevent double allocation. The arrival number stays; the scope is shown only when present. No migration. Set true to restore CR-040 / CR-099.
 
