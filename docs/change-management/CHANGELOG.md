@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-134 Redirected orders hidden from the lists (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-134-hide-redirected (not merged yet)
+
+- Orders in the state Redirected ("Đã chuyển tuyến") no longer appear in the Tasks list, the Transport orders list, the status summary and the request overview: they were already served by another order. They stay reachable by choosing the state "Đã chuyển tuyến" in a state filter and by their link. Frontend only; no API or migration change.
+
 ## CR-133 Order state "Redirected" (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (f73a670)
 
 - New final order state `Redirected` ("Đã chuyển tuyến"): the delivery order of a station whose request was served by ANOTHER order that brought the rack (SERVED_BY_OTHER_ORDER) used to end as Completed; it now ends as Redirected, never as Cancelled or Completed. Counted as final in every "open order" query; shown in the order filter, the order pills and the task summary.

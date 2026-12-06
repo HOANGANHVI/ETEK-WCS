@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CreateTaskDialog } from './TaskDialogs'
 import { RcsWorkTable } from '../components/RcsWorkTable'
-import { orderCode } from '../lib/work'
+import { orderCode, withoutRedirected } from '../lib/work'
 import { RequestOverview } from '../components/RequestOverview'
 import { api } from '../api/client'
 import { ApiRequestError } from '../api/errors'
@@ -83,8 +83,8 @@ function OrdersTab() {
             {ORDER_STATES.map((s) => <option key={s} value={s}>{ORDER_STATE_LABEL[s]}</option>)}
           </select>
         </label>}>
-        <Async state={list} isEmpty={(d) => d.items.length === 0} empty={{ title: t('routing.none'), hint: t('routing.noneHint') }}>
-          {(page) => (
+        <Async state={list} isEmpty={(d) => withoutRedirected(d.items, state).length === 0} empty={{ title: t('routing.none'), hint: t('routing.noneHint') }}>
+          {(page0) => { const page = { ...page0, items: withoutRedirected(page0.items, state) }; return (
             <div className="table-wrap">
               <table className="grid clickable">
                 <thead><tr><th>{t('routing.colProcess')}</th><th>{t('routing.colRack')}</th><th>{t('routing.colRequest')}</th><th>{t('routing.colState')}</th><th>{t('routing.colWait')}</th><th>{t('routing.colLegs')}</th><th>{t('routing.colCreated')}</th></tr></thead>
@@ -103,7 +103,7 @@ function OrdersTab() {
                 </tbody>
               </table>
             </div>
-          )}
+          ) }}
         </Async>
       </Panel>
       {selected && <OrderDetailPanel key={selected} id={selected} />}

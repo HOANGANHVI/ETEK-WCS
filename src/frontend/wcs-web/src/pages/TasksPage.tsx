@@ -12,7 +12,7 @@ import { USER_EDITABLE } from './taskRules'
 import { OrderDetailPanel, OrderStatePill } from './RoutingPage'
 import { ORDER_STATES, type OrderState } from '../api/routingTypes'
 import { ORDER_STATE_LABEL } from '../i18n/routing'
-import { filterWork, orderCode, orderRobots, orderRoute, workRows } from '../lib/work'
+import { filterWork, orderCode, orderRobots, orderRoute, withoutRedirected, workRows } from '../lib/work'
 import { Async, Button, FlowStepper, PageHeader, Panel, Pill, TaskStatePill } from '../components/ui'
 import { StackedSummary, type SummaryItem } from '../components/charts'
 import { DEMO_MODE, ENGINEERING_TOOLS } from '../config'
@@ -67,13 +67,13 @@ export function TasksPage() {
   const locations = useApi(useCallback(() => api.locations(), []))
   const codes = useCodeMaps(locations.data, agvs.data)
   const allTasks = useApi(useCallback(() => api.tasks(undefined, 0, 200), []), [...EVENTS])   // unfiltered, for the status summary only
-  const listed = useMemo(() => workRows(showTasks ? tasks.data?.items ?? [] : [], showOrders ? orders.data?.items ?? [] : []), [tasks.data, orders.data, showTasks, showOrders])
+  const listed = useMemo(() => workRows(showTasks ? tasks.data?.items ?? [] : [], showOrders ? withoutRedirected(orders.data?.items ?? [], orderState) : []), [tasks.data, orders.data, showTasks, showOrders, orderState])
   const rows = useMemo(() => filterWork(listed, { agvId: agvFilter, agvRobotCode: agvs.data?.find((a) => a.id === agvFilter)?.rcsRobotCode ?? null, search, reconOnly, taskCodeOf: taskCode }),
     [listed, agvs.data, agvFilter, search, reconOnly])
 
   const summary = useMemo<SummaryItem[]>(() => {
     const items = allTasks.data?.items ?? []
-    const placed = allOrders.data?.items ?? []
+    const placed = withoutRedirected(allOrders.data?.items ?? [])
     const n = (f: (s: TaskState) => boolean, o: OrderState[]) => items.filter((x) => f(x.state)).length + placed.filter((x) => o.includes(x.state)).length
     return [
       { key: 'run', label: tr('tasks.sumInProgress'), tone: 'info', value: n((x) => OCCUPYING_STATES.includes(x), ['Accepted', 'InProgress']) },
@@ -81,7 +81,6 @@ export function TasksPage() {
       { key: 'done', label: tr('tasks.sumCompleted'), tone: 'ok', value: n((x) => x === 'Completed', ['Completed']) },
       { key: 'fail', label: tr('tasks.sumFailed'), tone: 'bad', value: n((x) => x === 'Failed', ['Failed', 'ReconciliationRequired']) },
       { key: 'cancel', label: tr('tasks.sumCancelled'), tone: 'muted', value: n((x) => x === 'Cancelled', ['Cancelled']) },
-      { key: 'redirect', label: tr('tasks.sumRedirected'), tone: 'info', value: n(() => false, ['Redirected']) },
     ]
   }, [allTasks.data, allOrders.data, tr])
 

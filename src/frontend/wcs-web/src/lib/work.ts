@@ -7,6 +7,12 @@ export type WorkRow =
   | { kind: 'task'; id: string; createdAt: string; task: TransportTask }
   | { kind: 'order'; id: string; createdAt: string; order: Order }
 
+/**
+ * CR-134: an order served by ANOTHER order (state Redirected) is already served: lists leave it out so they show only what still needs attention. It stays reachable by choosing the state
+ * "Đã chuyển tuyến" in a state filter, and by its link.
+ */
+export const withoutRedirected = <T extends { state: string }>(orders: T[], chosen?: string): T[] => (chosen === 'Redirected' ? orders : orders.filter((o) => o.state !== 'Redirected'))
+
 export const orderCode = (id: string) => `LVC-${id.replaceAll('-', '').slice(0, 8).toUpperCase()}`
 
 export function workRows(tasks: TransportTask[], orders: Order[]): WorkRow[] {
