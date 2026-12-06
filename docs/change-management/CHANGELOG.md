@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-138 FIFO queue by scope switched off (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-138-fifo-queue-off (not merged yet)
+
+- New option RouteEngine:FifoQueueEnabled, default false: no request waits behind an older one of its scope, no request waits for a declared scope (SCOPE_UNDETERMINED), legs are not held back (LEG_QUEUED). Rack and slot reservations still prevent double allocation. The arrival number stays; the scope is shown only when present. No migration. Set true to restore CR-040 / CR-099.
+
 ## CR-137 HeartBit needs only the Admin switch (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (41d58d4)
 
 - The HeartBit of a PLC is written when the Admin switch of that PLC is on and the real PLC link is up. The deployment / .env write keys (PLC_MODE read-write, PLC_WRITE_ENABLED) are no longer required for this one signal (owner decision: no approval by editing .env). Still: IO map address, never a register of a PLC -> WCS point, simulator writes nothing. Station points keep every write lock. No migration.

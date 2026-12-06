@@ -21,7 +21,7 @@ export function RequestTable({ rows }: { rows: ReturnType<typeof requestRows> })
               <td>{t(r.kind === 'task' ? 'linked.kindTask' : 'linked.kindOrder')}{r.kind === 'task' ? ` ${taskCode(r.id)}` : ''}</td>
               <td>{r.kind === 'task' ? flowInfo(r.process).code : r.process}</td>
               <td>{state(r)}</td>
-              <td>{r.queue ? t('linked.queueCell', { status: t(`linked.queue_${r.queue.status}` as never), position: r.queue.position, scope: r.queue.scope ?? t('linked.scopeNone') }) : '—'}</td>
+              <td>{r.queue ? r.queue.scope ? t('linked.queueCell', { status: t(`linked.queue_${r.queue.status}` as never), position: r.queue.position, scope: r.queue.scope }) : t('linked.queueCellNoScope', { status: t(`linked.queue_${r.queue.status}` as never), position: r.queue.position }) : '—'}</td>
               <td className="num">{r.legs ?? '—'}</td>
               <td className="mono">{r.robots || '—'}</td>
               <td className="nowrap">{formatDateTime(r.createdAt)}</td>
