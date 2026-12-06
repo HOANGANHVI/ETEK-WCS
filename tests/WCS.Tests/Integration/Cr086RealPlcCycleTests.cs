@@ -752,6 +752,25 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task CR130_a_forced_cancel_cancels_the_order_in_WCS_although_the_RCS_refuses()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        Assert.Equal(1, await s.Register("E1", Ask));
+        s.Rcs.ForceNextCode = "1";                                                                   // the RCS refuses the cancel
+        var dto = await s.With(sp => sp.GetRequiredService<RcsPlanHandshake>().CancelOrderAsync(order.Id, "checked on the RCS", "root", default, force: true));
+        Assert.Equal("Cancelled", dto.State);
+        Assert.Equal(1, s.Rcs.Count("cancelTask"));                                                  // the RCS was asked first
+        Assert.True(await HasEvent(s, "ORDER_CANCEL_FORCED"));
+        Assert.False(await HasEvent(s, "ORDER_CANCEL_REFUSED"));
+        await s.Cycle(); await s.Cycle();
+        Assert.Equal((0, 0), (await s.Register("E1", Ask), await s.Register("E1", Feedback)));     // the station is told 0 / 0
+        Assert.Equal(0, await s.H.Db(db => db.Reservations.CountAsync(r => r.Status == ReservationStatus.Active)));
+        Assert.NotNull(await s.Kit.RackAtAsync("E1"));                                                // no inventory change
+    }
+
+    [Fact]
     public async Task CR124_cancel_after_the_AMR_was_let_in_sends_cancelTask_and_the_order_needs_reconciliation()
     {
         await using var s = await SiteAsync();

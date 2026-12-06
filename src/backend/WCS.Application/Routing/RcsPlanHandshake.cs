@@ -532,8 +532,10 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
     /// CR-124: the one "Cancel order" button. No RCS task (or a simulator order): cancelled in WCS as before. An RCS task (each direction of an exchange): cancelTask is sent first.
     /// The AMR was not let into a station and holds no rack: cancelled in WCS only when the RCS accepted every cancelTask (reservations released, stations told 0 / 0);
     /// refused or unknown: nothing changes in WCS and the caller gets the error. The AMR was let in or holds the rack: after cancelTask the order goes to reconciliation.
+    /// CR-130 (project owner 2026-12-06): force = the person confirmed on the RCS or at the site that the AMR does not run the task. Then a refused or unknown cancelTask
+    /// still cancels the order in WCS (reservations released, stations told 0 / 0), with the event ORDER_CANCEL_FORCED and a warning. Without force nothing changes.
     /// </summary>
-    public async Task<OrderDto> CancelOrderAsync(Guid orderId, string reason, string user, CancellationToken ct = default)
+    public async Task<OrderDto> CancelOrderAsync(Guid orderId, string reason, string user, CancellationToken ct = default, bool force = false)
     {
         var why = string.IsNullOrWhiteSpace(reason) ? "Cancelled by operator" : reason.Trim();
         var by = "Admin " + user;
@@ -562,7 +564,8 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
             results.Add((x, guard.Check().Allowed ? await rcsClient.CancelTaskAsync(x.RequestCode, x.TaskId, ct) : new RcsCallResult(RcsCallOutcome.Unknown, null, guard.Check().Code)));
         string Summary() => string.Join("; ", results.Select(r => $"{r.Task.RequestCode}: cancelTask {r.Result.Outcome}{(r.Result.Message is { Length: > 0 } m ? " - " + m : "")}"));
         var accepted = results.Count(r => r.Result.Outcome == RcsCallOutcome.Accepted);
-        if (!f.InStation && accepted == 0)
+        var forced = !f.InStation && accepted == 0 && force;
+        if (!f.InStation && accepted == 0 && !force)
         {   // the RCS did not cancel anything: WCS keeps the order as it is
             await uow.ExecuteAsync(async t =>
             {
@@ -573,8 +576,17 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
             throw AppException.Rejected("RCS_CANCEL_NOT_ACCEPTED", $"The RCS did not accept the cancellation ({Summary()}). The order is not cancelled in WCS.");
         }
         // every task cancelled and no AMR in a station: cancelled; otherwise (AMR in a station, rack on the AMR, or only part of an exchange cancelled) a person checks
-        var cancel = !f.InStation && accepted == results.Count;
-        var note = $"{(cancel ? "CANCELLED" : "CANCEL_RECONCILE")} by {user}: {why}";
+        var cancel = forced || (!f.InStation && accepted == results.Count);
+        var note = $"{(forced ? "CANCELLED_FORCED" : cancel ? "CANCELLED" : "CANCEL_RECONCILE")} by {user}: {why}";
+        if (forced)
+        {   // CR-130: the RCS did not confirm; the person confirmed that the AMR does not run the task
+            await uow.ExecuteAsync(async t =>
+            {
+                foreach (var id in f.Orders) routing.Add(new RoutingEvent(id, null, null, "ORDER_CANCEL_FORCED", Cut($"{why} by {user}: {Summary()}; cancelled in WCS without the RCS confirmation, the AMR was checked not to run the task", 1000), by, clock.UtcNow));
+                return 0;
+            }, ct);
+            logger.LogWarning("Order {OrderId} cancelled by {User} although the RCS did not confirm: {Detail}. {EventCode}", orderId, user, Summary(), "RCS_CANCEL_FORCED");
+        }
         await uow.ExecuteAsync(async t =>
         {
             foreach (var x in f.Tasks)
