@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-131 Deferred station request (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-131-defer-request (not merged yet)
+## CR-131 Deferred station request (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (fc63f40)
 
 - A request of a PLC station of the other kind (1 = a rack leaves, 2 = it wants one) raised while the station's own order is not finished is no longer dropped (STATION_REQUEST_OPEN): it is kept as STATION_REQUEST_DEFERRED, tried again each cycle and served when the order ends. A request of the same kind is dropped as before. Case of 2026-12-06: A2 asked to receive (2) 4 s before its pickup order ended, was dropped, and the orders waiting for an Empty rack at A1/A2 stayed blocked. No migration.
 
