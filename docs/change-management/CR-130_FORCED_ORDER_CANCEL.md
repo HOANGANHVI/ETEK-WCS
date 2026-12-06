@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-06: "nếu rcs báo lỗi khi cancel task thì lệnh này không đc hủy. Như vậy k ổn tốt nhất vẫn nên cho hủy nếu RCS báo lỗi khi hủy lệnh"; chọn "Hủy bắt buộc có xác nhận"). **Đã triển khai trên nhánh `feature/cr-130-force-cancel`, chưa merge** |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-06: "nếu rcs báo lỗi khi cancel task thì lệnh này không đc hủy. Như vậy k ổn tốt nhất vẫn nên cho hủy nếu RCS báo lỗi khi hủy lệnh"; chọn "Hủy bắt buộc có xác nhận"). **Đã triển khai, merge vào main (964dfdf)** |
 | **Thay đổi một phần** | CR-124 (RCS từ chối hoặc không rõ → lệnh giữ nguyên) |
 
 ## Thay đổi
