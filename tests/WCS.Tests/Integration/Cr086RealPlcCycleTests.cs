@@ -237,7 +237,7 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
         Assert.Equal(1, await Orders(s));
         await Raise(s, 3);
-        Assert.StartsWith("REQUEST_BOUNCE", await Note(s));
+        Assert.StartsWith("REQUEST_BOUNCE_DEFERRED", await Note(s));   // CR-135: not dropped, it waits
         await Raise(s, 10);
         Assert.StartsWith("STATION_REQUEST_OPEN", await Note(s));
         Assert.Equal(1, await Orders(s));
@@ -249,6 +249,94 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(1, await Orders(s));
         await Raise(s, 10);                                                                          // a new activation after a cancelled order creates one
         Assert.Equal(2, await Orders(s));
+    }
+
+    // ------------------------------------------------------------------ CR-135 (project owner: proposals 1, 2 and 3)
+    private static Task FailAsync(Site s, Guid id) => s.With<int>(async sp =>
+    {
+        await sp.GetRequiredService<IUnitOfWork>().ExecuteAsync(async t =>
+        {
+            (await sp.GetRequiredService<IRoutingRepository>().GetOrderAsync(id, t))!.TransitionTo(OrderState.Failed, "test failure", WaitKind.None, sp.GetRequiredService<IClock>().UtcNow);
+            return 0;
+        });
+        return 0;
+    });
+
+    [Fact]
+    public async Task CR135_a_bounced_request_waits_for_the_bounce_time_and_is_then_looked_at_or_cleared_when_the_signal_drops()
+    {
+        await using var s = await SiteAsync();
+        await Switch(s, "E2", false); await Switch(s, "P1", false);
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        await Raise(s, 3);
+        Assert.StartsWith("REQUEST_BOUNCE_DEFERRED", await Note(s));
+        await s.Cycle(); Assert.StartsWith("REQUEST_BOUNCE_DEFERRED", await Note(s));                 // the bounce time has not passed
+        s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.StartsWith("STATION_REQUEST_OPEN", await Note(s));                                    // after the time it is judged like any request
+        await Raise(s, 3);
+        Assert.StartsWith("REQUEST_BOUNCE_DEFERRED", await Note(s));
+        await s.Plc("E1", Request, 0);
+        Assert.Equal("", await Note(s));                                                             // the signal dropped: the waiting request is gone
+        Assert.Equal(1, await Orders(s));
+    }
+
+    [Fact]
+    public async Task CR135_a_failed_order_whose_station_still_asks_is_created_again_after_a_wait_and_only_a_few_times_never_a_cancelled_one()
+    {
+        await using var s = await SiteAsync();
+        await Switch(s, "E2", false); await Switch(s, "P1", false);
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        await FailAsync(s, (await s.Order())!.Id);
+        s.H.Clock.Advance(TimeSpan.FromSeconds(5)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(1, await Orders(s));                                                            // not yet: WCS waits after a failure
+        s.H.Clock.Advance(TimeSpan.FromSeconds(40)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(2, await Orders(s));                                                            // the station still asks: created again
+        await FailAsync(s, (await s.Order())!.Id);
+        s.H.Clock.Advance(TimeSpan.FromSeconds(40)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(3, await Orders(s));
+        await FailAsync(s, (await s.Order())!.Id);
+        s.H.Clock.Advance(TimeSpan.FromSeconds(40)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(3, await Orders(s));                                                            // the allowance (2) is used: a person decides
+        Assert.Equal("E1", Assert.Single(await Pending(s)).Station);
+        var events = await s.H.Db(db => db.RoutingEvents.AsNoTracking().Where(e => e.Kind == "ORDER_AUTO_RECREATED").CountAsync());
+        Assert.Equal(2, events);
+    }
+
+    [Fact]
+    public async Task CR135_a_cancelled_order_is_never_created_again_by_WCS()
+    {
+        await using var s = await SiteAsync();
+        await Switch(s, "E2", false); await Switch(s, "P1", false);
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        await s.With(async sp => { await sp.GetRequiredService<IRouteEngine>().CancelAsync((await s.Order())!.Id, "test", "root"); return 0; });
+        s.H.Clock.Advance(TimeSpan.FromSeconds(120)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(1, await Orders(s));
+        Assert.Single(await Pending(s));
+    }
+
+    [Fact]
+    public async Task CR135_a_clean_station_with_a_stale_output_is_cleared_once_and_a_station_in_the_middle_of_an_order_is_left_alone()
+    {
+        await using (var s = await SiteAsync())
+        {
+            var sim = s.H.Services.GetRequiredService<ISimulatorControl>();
+            sim.SetValue("PLC-T6", "E1", Ask, PointValue.OfInt(4)); sim.SetValue("PLC-T6", "E1", Feedback, PointValue.OfInt(2));
+            s.H.Services.GetRequiredService<PlcActivationState>().Lost("E1");                         // as after a restart or a lost link
+            await s.Plc("E1", Request, 0);                                                           // WCS reads the station: nothing runs, so the old values are cleared
+            var dbg = string.Join(";", (await s.Writes()).Select(w => $"{w.Signal}={w.Value}/{w.State}/{w.Detail}"));
+            Assert.True(await s.Register("E1", Ask) == 0, "writes: " + dbg); Assert.Equal(0, await s.Register("E1", Feedback));
+            Assert.Equal(2, (await s.Writes()).Count(w => w.OrderId == Guid.Empty && w.Value == 0));
+            await s.Cycle(); await s.Cycle();
+            Assert.Equal(2, (await s.Writes()).Count(w => w.OrderId == Guid.Empty));                 // once per start / reconnect, not every cycle
+        }
+        await using (var s = await SiteAsync())
+        {
+            await Switch(s, "E2", false); await Switch(s, "P1", false);
+            s.H.Services.GetRequiredService<ISimulatorControl>().SetValue("PLC-T6", "E1", Ask, PointValue.OfInt(4));
+            await s.Plc("E1", Request, 1); await s.Kit.TickAsync();                                  // an order stands at E1
+            Assert.Equal(4, await s.Register("E1", Ask));
+            Assert.DoesNotContain(await s.Writes(), w => w.OrderId == Guid.Empty);
+        }
     }
 
     private async Task<(Site Site, string Task)> PickedAsync()

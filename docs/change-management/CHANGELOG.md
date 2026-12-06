@@ -1,5 +1,12 @@
 # Change Log
 
+## CR-135 Request lifecycle, auto re-create, startup clean (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-135-request-lifecycle (not merged yet)
+
+- A request raised again within the bounce time is no longer dropped for good: it waits (REQUEST_BOUNCE_DEFERRED) and is judged after the time; it is cleared when the signal returns to 0.
+- An order made from a PLC request that FAILED (not cancelled) before any rack was picked is created again by WCS when the station still holds the same value: after 30 s, at most 2 times (RouteEngineOptions AutoRecreateMax / AutoRecreateDelaySeconds; 0 = off).
+- At WCS start and when a station is read again after a lost link, a clean station whose AGV_ / Mission_Feedback register holds a value gets 0 written through the guarded write queue (ClearStaleOutputs); a busy station is left to a person.
+- No migration, no API change. Tests: Cr086RealPlcCycleTests (CR135 x4).
+
 ## CR-134 Redirected orders hidden from the lists (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (5e24add)
 
 - Orders in the state Redirected ("Đã chuyển tuyến") no longer appear in the Tasks list, the Transport orders list, the status summary and the request overview: they were already served by another order. They stay reachable by choosing the state "Đã chuyển tuyến" in a state filter and by their link. Frontend only; no API or migration change.

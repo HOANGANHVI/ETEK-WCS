@@ -209,6 +209,32 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         return station;
     }
 
+    /// <summary>
+    /// CR-135 (project owner, proposal 2): the station still holds the request whose order FAILED (never a cancelled order: a person did that) before any rack was picked, and it has waited
+    /// <paramref name="delay"/>: WCS takes the request as a new one, at most <paramref name="max"/> times per standing request. Returns the stations and the request keys it did this for.
+    /// </summary>
+    public Task<IReadOnlyList<(string Station, string RequestKey)>> AutoRecreateAsync(PlcActivationState state, IReadOnlySet<string> stations, int max, TimeSpan delay, CancellationToken ct = default) =>
+        uow.ExecuteAsync<IReadOnlyList<(string, string)>>(async t =>
+        {
+            var done = new List<(string, string)>();
+            foreach (var row in await repo.ListSignalsAsync(t))
+            {
+                if (row.Signal != PlcSignalNames.MissionRequest || !stations.Contains(row.Station)) continue;
+                if (row.Value == 0) { state.ResetRecreated(row.Station); continue; }
+                if (max <= 0) continue;
+                if (state.HasRecreated(row.Station) && row.OrderId is { } known && await routing.GetOrderAsync(known, t) is { State: OrderState.Completed }) { state.ResetRecreated(row.Station); continue; }
+                if (await PendingOfAsync(row, t) is not { State: "Failed", OrderId: var id } pending || id == Guid.Empty) continue;
+                if (await routing.GetOrderAsync(id, t) is not { RacksHeld: false } order || clock.UtcNow - order.UpdatedAt < delay) continue;
+                if (!state.CanRecreate(row.Station, max)) continue;
+                if (await repo.GetSignalAsync(row.Station, PlcSignalNames.MissionRequest, t) is not { } tracked) continue;
+                tracked.Offer(clock.UtcNow);
+                routing.Add(new RoutingEvent(id, null, null, "ORDER_AUTO_RECREATED", $"PLC_MissionRequest = {row.Value} of {row.Station} taken again by WCS", "WCS", clock.UtcNow));
+                state.NoteRecreated(row.Station);
+                done.Add((row.Station, pending.RequestKey));
+            }
+            return done;
+        }, ct);
+
     /// <summary>CR-101: the Admin does not want the failed or cancelled order again.</summary>
     public async Task DismissRequestAsync(ActorInfo actor, string station, CancellationToken ct = default)
     {

@@ -34,6 +34,8 @@ public class PlcSignalMemory
     public void Offer(DateTimeOffset now) { Handled = false; Note = OperatorOffer; OrderId = null; ChangedAt = Stored(now); }
     /// <summary>CR-107: notes of the manual trigger mode: a request waiting for an operator, and one an operator released.</summary>
     public const string ManualCreateNote = "MANUAL_CREATE", OperatorOffer = "OPERATOR_OFFER";
+    /// <summary>CR-135: a request raised again within the bounce time is not dropped: it waits (unhandled) until the time has passed, and is cleared when the signal returns to 0.</summary>
+    public const string BounceDeferredNote = "REQUEST_BOUNCE_DEFERRED";
     /// <summary>CR-101: the value is looked at and will never create anything (a bouncing signal, or the station already has an order).</summary>
     public void Ignore(string note) { Handled = true; Note = note.Length > 500 ? note[..500] : note; }
     /// <summary>CR-101: an Admin refuses to create the order again. The order id is forgotten, so the value is not offered for confirmation any more.</summary>
