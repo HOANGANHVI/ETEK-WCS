@@ -90,6 +90,8 @@ public interface IRoutingRepository
     Task<TransportOrder?> GetOrderByRequestKeyAsync(string requestKey, CancellationToken ct = default);
     /// <summary>CR-101: an order that has not ended whose request key starts with this text (the requests of one physical PLC station).</summary>
     Task<TransportOrder?> FindOpenOrderByKeyPrefixAsync(string prefix, CancellationToken ct = default);
+    /// <summary>CR-132: every order that has not ended whose request key starts with this text, oldest first, with its legs.</summary>
+    Task<IReadOnlyList<TransportOrder>> ListOpenOrdersByKeyPrefixAsync(string prefix, CancellationToken ct = default);
     void Add(TransportOrder order);
     void Add(TransportLeg leg);
     Task<TransportLeg?> GetLegAsync(Guid id, CancellationToken ct = default);

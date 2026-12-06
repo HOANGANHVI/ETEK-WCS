@@ -197,6 +197,16 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
     /// <summary>CR-131: the station asks for the OTHER kind of move while its own order is not finished (1 = a rack leaves, 2 = it wants one). The request is kept and tried again each cycle until that order ends.</summary>
     public const string StationRequestDeferred = "STATION_REQUEST_DEFERRED";
 
+    /// <summary>
+    /// CR-132: the part of an order that belongs to the station is over: the rack of a pickup request (1) was taken from it, the rack of a delivery request (2) was put down at it. From then on the station
+    /// may ask again; the order itself may still run (the rack is on its way to the far station). An order that has not reached the station yet is not over for it.
+    /// </summary>
+    private static bool StationPartOver(TransportOrder order, string location, int kind) => order.Legs.Any(l => kind == 1
+        ? string.Equals(l.SourceLocationCode, location, StringComparison.OrdinalIgnoreCase) && l.PickConfirmedAt is not null
+        : string.Equals(l.DestinationLocationCode, location, StringComparison.OrdinalIgnoreCase) && l.DropConfirmedAt is not null);
+
+    private static int KindOf(string requestKey) => requestKey.LastIndexOf('-') is var i and >= 0 && int.TryParse(requestKey[(i + 1)..], out var kind) && kind is 1 or 2 ? kind : 0;
+
     /// <summary>CR-131: a request key of a physical PLC ends with "-value" (see requestId). Not readable = treated as the same kind, so the request is dropped as before.</summary>
     private static bool SameKind(string requestKey, int value) => !(requestKey.LastIndexOf('-') is var i and >= 0 && int.TryParse(requestKey[(i + 1)..], out var kind) && kind is 1 or 2 && kind != value);
 
@@ -234,7 +244,8 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
             if (!physical && state.Request(station) is { } open && await routing.GetOrderAsync(open, t) is { IsTerminal: false } running)
                 return ("STATION_REQUEST_OPEN", $"The request {running.RequestKey} of this station is not finished", null);
             // CR-101: one unfinished order per physical station. It is asked first, so a station busy with its OWN order is not retried later as "port busy"
-            var own = physical ? await routing.FindOpenOrderByKeyPrefixAsync($"{RealRequestKeyPrefix}{plcId}:{station}:", t) : null;
+            // CR-132 (project owner): a station does not wait for WCS to finish the order before it asks again. Only an order whose part at the station is not over holds the new request
+            var own = physical ? (await routing.ListOpenOrdersByKeyPrefixAsync($"{RealRequestKeyPrefix}{plcId}:{station}:", t)).FirstOrDefault(o => KindOf(o.RequestKey) is var k && (k == 0 || !StationPartOver(o, location, k))) : null;
             if (own is null && (!physical && state.At(station) is not null || await routing.GetActiveTransactionForPortAsync(station, t) is not null)) return ("PORT_BUSY", $"Station {station} is serving another task", null);
             var found = (await routing.FindPublishedAsync(type, null, location, t)).Where(x => !x.Process.ReviewBlocked).ToList();
             if (physical || real)
