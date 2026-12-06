@@ -35,6 +35,14 @@ public sealed class RouteEngineOptions
     /// <summary>CR-101 (project owner): a station that raises its request again within this time of the last counted one is not counted (a bouncing signal).</summary>
     public int RequestRepeatSeconds { get; set; } = 5;
 
+    /// <summary>CR-135 (project owner, proposal 3): at WCS start and when a PLC link comes back, a clean station (no open step, no open order, no write waiting) whose AGV_ or Mission_Feedback register still holds a value is cleared to 0 through the guarded write path. false = never.</summary>
+    public bool ClearStaleOutputs { get; set; } = true;
+
+    /// <summary>CR-135: how many times WCS creates again, by itself, the order of a station that still holds the same request after the order FAILED for a system cause before any rack was picked. 0 = never (an Admin or Operator decides).</summary>
+    public int AutoRecreateMax { get; set; } = 2;
+    /// <summary>CR-135: WCS waits this long after the order failed before it creates it again.</summary>
+    public int AutoRecreateDelaySeconds { get; set; } = 30;
+
     /// <summary>CR-100 (project owner): a Mission_Feedback of an order that has ended is not written any more once it has waited this long.</summary>
     public int StaleWriteSeconds { get; set; } = 30;
 

@@ -74,6 +74,9 @@ export const REASON_VI: Record<string, string> = {
   // ---- routing: sources, destinations, queue, AGV (RouteEngine, RouteConditionEvaluator)
   '{} - no destination is configured': '{0} - chưa cấu hình đích nào',
   'no destination is configured': 'chưa cấu hình đích nào',
+  'the station still holds its request; WCS creates the order again': 'trạm vẫn giữ yêu cầu; WCS tạo lệnh lại',
+  'The station is in the middle of a step or an order: its outputs are left to a person': 'Trạm đang ở giữa một bước hoặc một lệnh: giá trị ra của trạm để người kiểm tra',
+  '{} held {} with nothing running: WCS writes 0': '{0} còn giữ {1} khi không có việc đang chạy: WCS ghi 0',
   '{} ({}) delivered the rack to {}': '{0} ({1}) đã giao rack tới {2}',
   '{} {} by {}: {}': '{0} {1} bởi {2}: {3}',
   '{} brings a {} rack to {}': '{0} đang mang rack {1} tới {2}',
