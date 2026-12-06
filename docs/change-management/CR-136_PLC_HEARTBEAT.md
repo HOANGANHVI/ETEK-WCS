@@ -13,7 +13,7 @@
 - Trạng thái hiển thị: `Off` · `Waiting` (mất liên kết) · `Running` · `Simulated` (Simulator: không ghi thanh ghi) · `Blocked` (một khóa ghi đang đóng, kèm lý do) · `Failing` (ghi lỗi). Kèm số lần ghi, số lần lỗi, lần ghi cuối.
 
 ## Khóa an toàn (giữ nguyên tinh thần CR-044 / CR-125)
-- Chỉ ghi ở chế độ **đọc-ghi thật** với đủ hai khóa ghi (`PLC_ALLOW_LIVE_CONNECTION`, `PLC_WRITE_ENABLED`). Chế độ chỉ đọc / Shadow: `Blocked`, không ghi gì.
+- ~~Chỉ ghi ở chế độ đọc-ghi thật với hai khóa ghi~~ – **bỏ bởi CR-137** (chủ dự án 2026-12-06: cấm yêu cầu duyệt kiểu sửa `.env`; chỉ cần quyền Admin). Chỉ cần công tắc Admin và liên kết PLC thật đang nối.
 - Phải có địa chỉ trong IO map; không bao giờ ghi thanh ghi mà một điểm PLC→WCS của cùng PLC dùng (`WRITE_INPUT_REGISTER`).
 - Công tắc Admin của PLC thay cho "Admin duyệt ghi từng điểm" vì HeartBit là tín hiệu cấp PLC, không phải điểm của trạm. Đây là **giả định đề xuất** từ yêu cầu của chủ dự án; nếu cần duyệt riêng, đổi bằng CR.
 - Chưa xác nhận (kỹ sư PLC, câu hỏi 11): cách PLC tính chu kỳ và hành vi khi quá 10 s. WCS chỉ đảo bit mỗi 1 s và báo trạng thái; WCS **không** tự dừng quy trình khi heartbeat lỗi.
