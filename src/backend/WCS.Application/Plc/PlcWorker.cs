@@ -217,7 +217,7 @@ public sealed class PlcWorker : IAsyncDisposable
 
     /// <summary>
     /// CR-136 (project owner 2026-12-06, IO map of 22/11/2026: HeartBit, SW -> PLC, on/off every 1 s, the PLC times out after 10 s): toggles the bit once a second while the link is up and the Admin switch is on.
-    /// It is a PLC-level signal, so it has no station point: it is written only here, only in the real read-write mode (both write keys), only at the address of the IO map, and never at a register
+    /// It is a PLC-level signal, so it has no station point: it is written only here, only with the Admin switch of the PLC (CR-137: no deployment / .env key is needed), only at the address of the IO map, and never at a register
     /// a PLC -> WCS point of this PLC uses. A failed write is counted and shown; it is not queued or repeated faster than the cycle.
     /// </summary>
     private async Task HeartbeatAsync(CancellationToken ct)
@@ -229,7 +229,6 @@ public sealed class PlcWorker : IAsyncDisposable
         _hbLast = now;
         var next = !_hbValue;
         if (_mode == PlcRuntimeMode.Simulator) { lock (_gate) { _hbValue = next; _hbLastWrite = now; } SetHeartbeat("Simulated", "Simulator: no register is written."); return; }
-        if (WritePolicy.EffectiveMode(_options) != PlcRuntimeMode.RealReadWrite) { SetHeartbeat("Blocked", "READ_ONLY: the write keys are not both on."); return; }
         if (string.IsNullOrWhiteSpace(_hb.Address)) { SetHeartbeat("Blocked", "NO_ADDRESS: the IO map has no HeartBit address for this PLC."); return; }
         var point = new IoPointRef(Guid.Empty, _plcId, "PLC", "HeartBit", PlcSignalDirection.SoftwareToPlc, PlcDataType.Bool, _hb.Address, null, null, true, "Heartbeat");
         if (PlcWriteGuard.Check(point, _stations.SelectMany(s => s.Points)) is { } guard) { SetHeartbeat("Blocked", $"{guard.Code}: {guard.Reason}"); return; }

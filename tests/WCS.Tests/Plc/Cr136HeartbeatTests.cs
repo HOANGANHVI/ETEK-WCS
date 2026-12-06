@@ -57,15 +57,14 @@ public class Cr136HeartbeatTests
     }
 
     [Fact]
-    public async Task Without_both_write_keys_the_HeartBit_is_blocked_and_nothing_is_written()
+    public async Task CR137_the_Admin_switch_alone_is_enough_even_in_the_read_only_mode()
     {
         await using var plc = new MelsecMcMockServer { ExpectedRoute = Route }; plc.Start();
         await using var w = Worker(plc, PlcRuntimeMode.RealReadOnly, new PlcHeartbeatSetting(true, "M9200"));
         w.Start();
-        Assert.True(await WaitFor(() => w.Status(true).Heartbeat!.State == "Blocked"));
-        await Task.Delay(1500);
-        Assert.Equal(0, w.Status(true).Heartbeat!.Writes);
-        Assert.False(plc.GetBit(9200));
+        Assert.True(await WaitFor(() => w.Status(true).Heartbeat!.Writes >= 2, 8000));
+        Assert.Equal("Running", w.Status(true).Heartbeat!.State);
+        Assert.Equal(PlcRuntimeMode.RealReadOnly.ToString(), w.Status(true).Mode);   // the station points are still never written in this mode
     }
 
     [Fact]
