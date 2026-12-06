@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-134 Redirected orders hidden from the lists (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-134-hide-redirected (not merged yet)
+## CR-134 Redirected orders hidden from the lists (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (5e24add)
 
 - Orders in the state Redirected ("Đã chuyển tuyến") no longer appear in the Tasks list, the Transport orders list, the status summary and the request overview: they were already served by another order. They stay reachable by choosing the state "Đã chuyển tuyến" in a state filter and by their link. Frontend only; no API or migration change.
 
