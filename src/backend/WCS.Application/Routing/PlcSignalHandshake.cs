@@ -194,6 +194,11 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
     public const string RealRequestKeyPrefix = "PLCREAL:";
     /// <summary>CR-101: the station already has an unfinished order; the request is dropped, never retried.</summary>
     public const string StationRequestOpen = "STATION_REQUEST_OPEN";
+    /// <summary>CR-131: the station asks for the OTHER kind of move while its own order is not finished (1 = a rack leaves, 2 = it wants one). The request is kept and tried again each cycle until that order ends.</summary>
+    public const string StationRequestDeferred = "STATION_REQUEST_DEFERRED";
+
+    /// <summary>CR-131: a request key of a physical PLC ends with "-value" (see requestId). Not readable = treated as the same kind, so the request is dropped as before.</summary>
+    private static bool SameKind(string requestKey, int value) => !(requestKey.LastIndexOf('-') is var i and >= 0 && int.TryParse(requestKey[(i + 1)..], out var kind) && kind is 1 or 2 && kind != value);
 
     private async Task<bool> IsDestinationOfSomeProcessAsync(string location, CancellationToken ct)
     {
@@ -257,7 +262,10 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
                 return (null, "", found[0].Process);
             }
             if (!physical && !amr.Enabled) return ("AMR_SIMULATION_OFF", "Start the AMR simulation first: without it no AMR drives to the station", null);   // a recorded receive request (above) needs none
-            if (own is not null) return (StationRequestOpen, $"The order {own.RequestKey} of this station is not finished: no further order is created", null);
+            if (own is not null)
+                return SameKind(own.RequestKey, value)
+                    ? (StationRequestOpen, $"The order {own.RequestKey} of this station is not finished: no further order is created", null)
+                    : (StationRequestDeferred, $"The order {own.RequestKey} of this station is not finished: this request of the other kind waits for it", null);   // CR-131
             var process = found[0].Process;
             var at = await locations.GetByCodeAsync(location, t);
             if (at is null) return ("LOCATION_NOT_FOUND", $"Location {location} not found", null);
