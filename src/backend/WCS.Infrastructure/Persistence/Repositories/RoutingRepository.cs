@@ -63,6 +63,8 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
     public Task<TransportOrder?> GetOrderByRequestKeyAsync(string requestKey, CancellationToken ct) => db.TransportOrders.Include(o => o.Legs).FirstOrDefaultAsync(o => o.RequestKey == requestKey, ct);
     public Task<TransportOrder?> FindOpenOrderByKeyPrefixAsync(string prefix, CancellationToken ct) => db.TransportOrders.AsNoTracking()
         .Where(o => o.RequestKey.StartsWith(prefix) && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled).OrderBy(o => o.CreatedAt).FirstOrDefaultAsync(ct);
+    public async Task<IReadOnlyList<TransportOrder>> ListOpenOrdersByKeyPrefixAsync(string prefix, CancellationToken ct) => await db.TransportOrders.AsNoTracking().Include(o => o.Legs)
+        .Where(o => o.RequestKey.StartsWith(prefix) && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled).OrderBy(o => o.CreatedAt).ToListAsync(ct);
     public void Add(TransportOrder order) => db.TransportOrders.Add(order);
     public void Add(TransportLeg leg) { if (db.Entry(leg).State == EntityState.Detached) db.TransportLegs.Add(leg); }
     public Task<TransportLeg?> GetLegAsync(Guid id, CancellationToken ct) => db.TransportLegs.FirstOrDefaultAsync(l => l.Id == id, ct);

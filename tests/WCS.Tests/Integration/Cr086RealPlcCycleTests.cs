@@ -251,12 +251,65 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(2, await Orders(s));
     }
 
+    private async Task<(Site Site, string Task)> PickedAsync()
+    {
+        var s = await SiteAsync();
+        await s.H.StockAsync("P1", RackKind.Full, 1);
+        var (_, version) = await s.Kit.CreateProcessAsync("T-DEL", RequestType.DeliveryRequest, RackKind.Full, ["E1"],
+            new("s1", [Move("s1", 1, "Delivery", "Candidates", "Request", "done", [Src(1, "P1")]), Done()]));
+        await s.Kit.PublishAsync(version);
+        await s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-DEL", true, Plan(RealPlcModes.Live)));
+        var (_, task) = await RequestedAsync(s);                                                    // E1 -> E2, running on the RCS
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle(); await s.Plc("E1", Ready, 1);
+        await s.Callback(task, "release", "E1_1"); await s.Cycle(); await s.Plc("E1", Done, 2);   // the rack is picked at E1; the order is not finished (the drop at E2 is still to come)
+        Assert.NotEqual(OrderState.Completed, (await s.Order())!.State);
+        return (s, task);
+    }
+
     /// <summary>
-    /// CR-131 (the A2 case of 2026-12-06): the station asks to receive a rack (2) while its own pickup order (1) is still running. The request is not lost: it is kept (deferred) and becomes an order
-    /// when the first one ends, although the signal never changes. A request of the SAME kind stays dropped (see the test above).
+    /// CR-132 (project owner, 2026-12-06): a station does not wait for WCS to finish the order. Once the rack was taken from E1, a new request of E1 is a real new request: asking to receive a rack (2)
+    /// makes its own order at once (the case of A2 of 2026-12-06), and a new rack to take away (1) too.
     /// </summary>
     [Fact]
-    public async Task CR131_a_request_of_the_other_kind_is_kept_while_the_own_order_runs_and_served_when_it_ends()
+    public async Task CR132_a_new_request_of_a_station_is_taken_once_its_part_of_the_unfinished_order_is_over()
+    {
+        var (s, _) = await PickedAsync();
+        await using var _s = s;
+        await s.Plc("E1", Request, 0); s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.Plc("E1", Request, 2); await s.Kit.TickAsync();   // E1 asks to receive a rack
+        Assert.Equal(2, await Orders(s));
+        var second = await s.H.Db(db => db.TransportOrders.AsNoTracking().OrderByDescending(o => o.CreatedAt).FirstAsync());
+        Assert.EndsWith("-2", second.RequestKey); Assert.Equal("T-DEL", second.ProcessCode);
+    }
+
+    [Fact]
+    public async Task CR132_a_new_rack_to_take_away_is_taken_once_the_rack_of_the_unfinished_order_was_picked()
+    {
+        var (s, _) = await PickedAsync();
+        await using var _s = s;
+        await s.Plc("E1", Request, 0); s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.H.StockAsync("E1", RackKind.Full, 1); await s.Plc("E1", Request, 1); await s.Kit.TickAsync();   // a new rack at E1
+        var orders = await s.H.Db(db => db.TransportOrders.AsNoTracking().OrderBy(o => o.CreatedAt).Select(o => o.RequestKey).ToListAsync());
+        Assert.Equal(2, orders.Count);
+        Assert.EndsWith("-1", orders[1]);
+    }
+
+    /// <summary>CR-132: a request of the same kind while the rack of the station is not taken yet is still the same request: dropped as before.</summary>
+    [Fact]
+    public async Task CR132_a_request_before_the_station_part_is_over_is_not_taken()
+    {
+        await using var s = await SiteAsync();
+        await Switch(s, "E2", false); await Switch(s, "P1", false);                                   // the order waits, nothing is on the way
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        await Raise(s, 10);
+        Assert.StartsWith("STATION_REQUEST_OPEN", await Note(s));
+        Assert.Equal(1, await Orders(s));
+    }
+
+    /// <summary>
+    /// CR-131: a request of the OTHER kind while the station's order has not reached it yet is kept and served as soon as that order ends (here: the waiting order is withdrawn because the station
+    /// now asks for something else).
+    /// </summary>
+    [Fact]
+    public async Task CR131_a_request_of_the_other_kind_is_kept_while_the_order_of_the_station_is_open()
     {
         await using var s = await SiteAsync();
         await s.H.StockAsync("P1", RackKind.Full, 1);
@@ -264,28 +317,17 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
             new("s1", [Move("s1", 1, "Delivery", "Candidates", "Request", "done", [Src(1, "P1")]), Done()]));
         await s.Kit.PublishAsync(version);
         await s.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-DEL", true, Plan(RealPlcModes.Live)));
-        var (_, task) = await RequestedAsync(s);                                                    // E1 -> E2, running on the RCS
+        await Switch(s, "E2", false); await Switch(s, "P1", false);
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
         Assert.Equal(1, await Orders(s));
-
-        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle(); await s.Plc("E1", Ready, 1);
-        await s.Callback(task, "release", "E1_1"); await s.Cycle(); await s.Plc("E1", Done, 2);
-        await s.Plc("E1", Request, 0); s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.Plc("E1", Request, 2);   // the rack is picked, the order is not finished: E1 now asks to receive a rack
-        await s.Cycle(); await s.Cycle();
+        await Switch(s, "P1", true);
+        await s.Plc("E1", Request, 2);                                                                // the station asks for the other kind; its first order has not reached it
+        await s.Cycle();
         Assert.StartsWith("STATION_REQUEST_DEFERRED", await Note(s));
         Assert.Equal(1, await Orders(s));
-        var held = await s.H.Db(db => db.PlcSignalMemory.AsNoTracking().SingleAsync(x => x.Station == "E1" && x.Signal == Request));
-        Assert.False(held.Handled);                                                                  // kept, not dropped
-
-        await s.Callback(task, "ApplyFromAgv", "E2_1"); await s.Cycle(); await s.Plc("E2", Ready, 2);
-        await s.Callback(task, "release", "E2_1"); await s.Cycle(); await s.Plc("E2", Done, 2);
-        Assert.Equal(OrderState.Completed, (await s.H.Db(db => db.TransportOrders.AsNoTracking().OrderBy(o => o.CreatedAt).FirstAsync())).State);
-
-        s.H.Clock.Advance(TimeSpan.FromSeconds(5)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
-        Assert.Equal(2, await Orders(s));                                                            // the kept request became its own order
-        var second = await s.H.Db(db => db.TransportOrders.AsNoTracking().OrderByDescending(o => o.CreatedAt).FirstAsync());
-        Assert.EndsWith("-2", second.RequestKey);
-        Assert.Equal("T-DEL", second.ProcessCode);
-        Assert.True((await s.H.Db(db => db.PlcSignalMemory.AsNoTracking().SingleAsync(x => x.Station == "E1" && x.Signal == Request))).Handled);
+        s.H.Clock.Advance(TimeSpan.FromSeconds(30)); await s.Cycle(); await s.Cycle(); await s.Kit.TickAsync();
+        Assert.Equal(2, await Orders(s));                                                              // the first order ended, the kept request became its own order
+        Assert.EndsWith("-2", (await s.H.Db(db => db.TransportOrders.AsNoTracking().OrderByDescending(o => o.CreatedAt).FirstAsync())).RequestKey);
     }
 
     [Fact]
