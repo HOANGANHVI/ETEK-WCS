@@ -5,6 +5,7 @@ import { RcsWorkTable } from '../components/RcsWorkTable'
 import { orderCode } from '../lib/work'
 import { RequestOverview } from '../components/RequestOverview'
 import { api } from '../api/client'
+import { ApiRequestError } from '../api/errors'
 import type { Leg, OrderState, StationTransaction, WaitKind } from '../api/routingTypes'
 import { ORDER_STATES } from '../api/routingTypes'
 import { hasRole, useAuth } from '../auth/AuthContext'
@@ -124,6 +125,17 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
   const [busy, setBusy] = useState(false)
   const [releaseReason, setReleaseReason] = useState<string | null>(null)   // CR-042: null = dialog closed
   const [cancelReason, setCancelReason] = useState<string | null>(null)   // CR-047: null = dialog closed
+  // CR-130: after the RCS refused or did not answer cancelTask, the person may cancel in WCS anyway, once checked
+  const [forceOffered, setForceOffered] = useState(false)
+  const [forceChecked, setForceChecked] = useState(false)
+  const closeCancel = () => { setCancelReason(null); setForceOffered(false); setForceChecked(false) }
+  const cancelOrder = async (force: boolean) => {
+    if (cancelReason === null) return
+    setBusy(true); setError(null)
+    try { await api.routingCancel(id, cancelReason.trim(), force); closeCancel(); detail.reload() }
+    catch (e) { setError(describeError(e)); if (e instanceof ApiRequestError && e.code === 'RCS_CANCEL_NOT_ACCEPTED') setForceOffered(true) }
+    finally { setBusy(false) }
+  }
   const [recreateAt, setRecreateAt] = useState<string | null>(null)   // CR-123: the station of the open dialog
   const [recreated, setRecreated] = useState<string | null>(null)
 
@@ -142,7 +154,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
             {canOperate && orderIsOpen(order.state) && (   /* CR-127: an Operator cancels too */
               <div className="btn-row">
                 {/* CR-124: a Real order is cancelled with its RCS task even in motion (then reconciliation); a simulator order keeps the rule of before */}
-                <Button size="sm" variant="danger" disabled={order.executionMode !== 'Real' && orderInMotion(order.legs)} onClick={() => { setError(null); setCancelReason('') }}>{t('linked.btnCancelOrder')}</Button>
+                <Button size="sm" variant="danger" disabled={order.executionMode !== 'Real' && orderInMotion(order.legs)} onClick={() => { setError(null); setForceOffered(false); setForceChecked(false); setCancelReason('') }}>{t('linked.btnCancelOrder')}</Button>
                 {order.executionMode !== 'Real' && orderInMotion(order.legs) && <span className="muted small">{t('linked.cancelOrderInMotion')}</span>}
               </div>
             )}
@@ -260,11 +272,19 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
         )}
       </Async>
       {cancelReason !== null && (
-        <Modal title={t('linked.cancelOrderTitle')} onClose={() => setCancelReason(null)}
-          footer={<><Button onClick={() => setCancelReason(null)}>{t('routing.closeDialog')}</Button>
-            <Button variant="danger" disabled={busy || !cancelReason.trim()} onClick={() => run(() => api.routingCancel(id, cancelReason.trim()))}>{t('routing.confirm')}</Button></>}>
+        <Modal title={t('linked.cancelOrderTitle')} onClose={closeCancel}
+          footer={<><Button onClick={closeCancel}>{t('routing.closeDialog')}</Button>
+            {forceOffered
+              ? <Button variant="danger" disabled={busy || !cancelReason.trim() || !forceChecked} onClick={() => void cancelOrder(true)} data-action="force-cancel">{t('linked.cancelForceBtn')}</Button>
+              : <Button variant="danger" disabled={busy || !cancelReason.trim()} onClick={() => void cancelOrder(false)}>{t('routing.confirm')}</Button>}</>}>
           <p>{t('linked.cancelOrderBody')}</p>
           {error && <div className="notice notice-error" role="alert">{error}</div>}
+          {forceOffered && (
+            <div className="notice notice-warn" role="status">
+              <p>{t('linked.cancelForceNote')}</p>
+              <label className="inline-check"><input type="checkbox" checked={forceChecked} onChange={(e) => setForceChecked(e.target.checked)} data-field="force-confirm" /> {t('linked.cancelForceCheck')}</label>
+            </div>
+          )}
           <label>{t('linked.releaseRacksReason')}<input type="text" value={cancelReason} maxLength={500} onChange={(e) => setCancelReason(e.target.value)} /></label>
         </Modal>
       )}

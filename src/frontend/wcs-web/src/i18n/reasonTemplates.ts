@@ -81,6 +81,7 @@ export const REASON_VI: Record<string, string> = {
   // CR-124
   'Cancelled by operator': 'Người vận hành hủy lệnh',
   '{} by {}: {}; the order is NOT cancelled': '{0} bởi {1}: {2}; lệnh KHÔNG bị hủy',
+  '{} by {}: {}; cancelled in WCS without the RCS confirmation, the AMR was checked not to run the task': '{0} bởi {1}: {2}; hủy trong WCS khi RCS chưa xác nhận, đã kiểm tra AMR không thực hiện task',
   '{} by {} (with {}, same exchange)': '{0} bởi {1} (cùng {2}, cùng lần đổi rack)',
   '{} does not accept {} racks': '{0} không nhận rack {1}',
   '{} has no free slot ({} rack(s), {} reservation(s), capacity {})': '{0} hết chỗ ({1} rack, {2} giữ chỗ, sức chứa {3})',

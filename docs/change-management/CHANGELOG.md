@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-130 Forced order cancel after an RCS refusal (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-130-force-cancel 2026-12-06 (not merged yet)
+
+- After RCS_CANCEL_NOT_ACCEPTED the cancel dialog offers "Cancel in WCS anyway" with a mandatory confirmation; force = true cancels the order in WCS (reservations released, stations 0/0), event ORDER_CANCEL_FORCED, warning RCS_CANCEL_FORCED, audit with force. API: optional `force` on POST /api/routing/orders/{id}/cancel. No migration.
+
 ## CR-129 UI content and information density (2026-12-04) – IMPLEMENTED 2026-12-04, merged into main (16e9f5c)
 
 - New shared InfoTip; PageHeader descriptions and explanatory Panel subtitles move into it (Panel gets `info`); compact one-line EmptyState.

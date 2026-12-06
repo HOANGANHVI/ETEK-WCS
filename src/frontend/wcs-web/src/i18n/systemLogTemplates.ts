@@ -151,6 +151,7 @@ export const SYSTEM_LOG_TEMPLATES: Record<string, Bilingual> = {
   'RCS plan callback {Method} at {Position} for leg {LegId}: {Message}. {EventCode}': { vi: 'Callback {Method} tại {Position} của chặng {LegId}: {Message}', en: 'RCS plan callback {Method} at {Position} for leg {LegId}: {Message}' },
   'The PLC cycle of station {Station} failed. {EventCode}': { vi: 'Vòng xử lý PLC của trạm {Station} bị lỗi', en: 'The PLC cycle of station {Station} failed' },
   'PLC fault at {Station}: {Note}. {EventCode}': { vi: 'PLC báo lỗi tại {Station}: {Note}', en: 'PLC fault at {Station}: {Note}' },
+  'Order {OrderId} cancelled by {User} although the RCS did not confirm: {Detail}. {EventCode}': { vi: 'Lệnh {OrderId} bị {User} hủy bắt buộc khi RCS chưa xác nhận: {Detail}', en: 'Order {OrderId} force-cancelled by {User} without the RCS confirmation: {Detail}' },
   'Cancel of order {OrderId} by {User} refused: {Detail}. {EventCode}': { vi: 'RCS không chấp nhận hủy lệnh {OrderId} ({User}): {Detail}', en: 'Cancel of order {OrderId} by {User} refused: {Detail}' },
   'Order {OrderId} cancelled by {User} with the RCS: {Detail}; {Result}. {EventCode}': { vi: 'Lệnh {OrderId} được {User} hủy cùng RCS: {Detail}; kết quả {Result}', en: 'Order {OrderId} cancelled by {User} with the RCS: {Detail}; {Result}' },
   'Station {Station} cleared by {User} ({Action}): {Reason}. {EventCode}': { vi: 'Trạm {Station} được {User} xử lý ({Action}): {Reason}', en: 'Station {Station} cleared by {User} ({Action}): {Reason}' },

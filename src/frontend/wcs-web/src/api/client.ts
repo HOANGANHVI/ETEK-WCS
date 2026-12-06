@@ -320,7 +320,7 @@ const realApi = {
   /** CR-127: the PLC station board and its one button (Operator, Admin) */
   stationBoard: () => request<StationBoardRow[]>('/api/operations/stations'),
   stationClear: (station: string, reason: string) => request<StationBoardRow | null>(`/api/operations/stations/${encodeURIComponent(station)}/clear`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  routingCancel: (id: string, reason?: string) => request<Order>(`/api/routing/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  routingCancel: (id: string, reason?: string, force = false) => request<Order>(`/api/routing/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason, force }) }),   // CR-130: force after an RCS refusal
   routingReleaseRacks: (id: string, reason: string) => request<Order>(`/api/routing/orders/${id}/release-racks`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingPick: (legId: string) => request<unknown>(`/api/routing/legs/${legId}/pick`, { method: 'POST' }),
   routingDrop: (legId: string) => request<unknown>(`/api/routing/legs/${legId}/drop`, { method: 'POST', body: JSON.stringify({}) }),

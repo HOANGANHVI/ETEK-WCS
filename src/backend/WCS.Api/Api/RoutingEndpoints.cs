@@ -11,7 +11,8 @@ namespace WCS.Api.Api;
 // ---- request models (DataAnnotations are validated by ValidationFilter)
 public sealed record StartOrderRequest([property: Required, StringLength(200)] string RequestKey, [property: Required, StringLength(50)] string LocationCode,
     [property: Required] string RequestType, string? RackKind, string? ProcessCode);
-public sealed record CancelOrderRequest([property: StringLength(500)] string? Reason);
+/// <param name="Force">CR-130: cancel in WCS although the RCS refused or did not answer cancelTask (the person checked that the AMR does not run the task).</param>
+public sealed record CancelOrderRequest([property: StringLength(500)] string? Reason, bool Force = false);
 public sealed record ConfirmDropRequest(string? ExternalRackId);
 public sealed record TransactionAdvanceRequest([property: Required] string State);
 public sealed record TransactionObserveRequest([property: Range(1, 9)] int Step);
@@ -79,7 +80,7 @@ public static class RoutingEndpoints
         });
         orders.MapPost("orders/{id:guid}/cancel", async (HttpContext c, Guid id, CancelOrderRequest r, RcsPlanHandshake handshake, CancellationToken ct) =>   // CR-124: the RCS task is cancelled first
             ApiResults.Ok(c, await Audited.RunAsync(c, "ROUTING_ORDER_CANCEL", "TransportOrder", id.ToString(), null,
-                () => handshake.CancelOrderAsync(id, r.Reason ?? "Cancelled by operator", c.Actor().Username, ct), x => new { x.State }))).RequireAuthorization(AuthSetup.OperationsPolicy);   // CR-127: an Operator cancels too
+                () => handshake.CancelOrderAsync(id, r.Reason ?? "Cancelled by operator", c.Actor().Username, ct, r.Force), x => new { x.State, force = r.Force }))).RequireAuthorization(AuthSetup.OperationsPolicy);   // CR-127: an Operator cancels too
 
         // CR-123: an Operator or an Admin creates a failed / cancelled order again while its station still holds the same request (never automatic)
         orders.MapPost("orders/{id:guid}/recreate", async (HttpContext c, Guid id, RcsPlanService plans, CancellationToken ct) =>
