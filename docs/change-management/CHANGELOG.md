@@ -1,5 +1,10 @@
 # Change Log
 
+## CR-133 Order state "Redirected" (2026-12-06) – IMPLEMENTED ON BRANCH feature/cr-133-redirected (not merged yet)
+
+- New final order state `Redirected` ("Đã chuyển tuyến"): the delivery order of a station whose request was served by ANOTHER order that brought the rack (SERVED_BY_OTHER_ORDER) used to end as Completed; it now ends as Redirected, never as Cancelled or Completed. Counted as final in every "open order" query; shown in the order filter, the order pills and the task summary.
+- Fix: the withdraw rule of CR-108 (`value != 1`) cancelled a waiting delivery order whose station still said 2 (order 4bd5f789 of 2026-12-06, cancelled after 5 s as REQUEST_WITHDRAWN). A waiting order is withdrawn only when the station's value differs from the kind the order was made for. No migration (state is stored as text).
+
 ## CR-132 A station asks again without waiting for the order to finish (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (44820e7)
 
 - An unfinished order now holds a new request of its station only while the station's own part is not over (pickup: PickConfirmedAt at the station; delivery: DropConfirmedAt at the station). After that a new activation of PLC_MissionRequest (1 or 2) makes its own order at once, although the first order still runs. Before that: same kind dropped (STATION_REQUEST_OPEN), other kind kept (STATION_REQUEST_DEFERRED, CR-131). Repository: ListOpenOrdersByKeyPrefixAsync. No migration.

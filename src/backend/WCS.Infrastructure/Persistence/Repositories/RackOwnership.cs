@@ -12,7 +12,7 @@ namespace WCS.Infrastructure.Persistence.Repositories;
 internal static class RackOwnership
 {
     public static Expression<Func<TransportOrder, bool>> Owns(Guid rackId) => o =>
-        (o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled
+        (o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected
          && o.Legs.Any(l => l.RackId == rackId && (l.PickConfirmedAt != null || (l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled))))
         || (o.RacksHeld && o.Legs.Any(l => l.RackId == rackId && l.PickConfirmedAt != null));
 
@@ -21,7 +21,7 @@ internal static class RackOwnership
     {
         var except = orderId ?? Guid.Empty;
         return r => !db.TransportOrders.Any(o => o.Id != except &&
-            ((o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled
+            ((o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected
               && o.Legs.Any(l => l.RackId == r.Id && (l.PickConfirmedAt != null || (l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled))))
              || (o.RacksHeld && o.Legs.Any(l => l.RackId == r.Id && l.PickConfirmedAt != null))));
     }

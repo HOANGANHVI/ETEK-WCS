@@ -205,7 +205,7 @@ public sealed class PlcSignalHandshake(PlcHandshakeState state, IUnitOfWork uow,
         ? string.Equals(l.SourceLocationCode, location, StringComparison.OrdinalIgnoreCase) && l.PickConfirmedAt is not null
         : string.Equals(l.DestinationLocationCode, location, StringComparison.OrdinalIgnoreCase) && l.DropConfirmedAt is not null);
 
-    private static int KindOf(string requestKey) => requestKey.LastIndexOf('-') is var i and >= 0 && int.TryParse(requestKey[(i + 1)..], out var kind) && kind is 1 or 2 ? kind : 0;
+    internal static int KindOf(string requestKey) => requestKey.LastIndexOf('-') is var i and >= 0 && int.TryParse(requestKey[(i + 1)..], out var kind) && kind is 1 or 2 ? kind : 0;
 
     /// <summary>CR-131: a request key of a physical PLC ends with "-value" (see requestId). Not readable = treated as the same kind, so the request is dropped as before.</summary>
     private static bool SameKind(string requestKey, int value) => !(requestKey.LastIndexOf('-') is var i and >= 0 && int.TryParse(requestKey[(i + 1)..], out var kind) && kind is 1 or 2 && kind != value);

@@ -36,9 +36,9 @@ public class TransportOrder
         [OrderState.Created] = [OrderState.Accepted, OrderState.InProgress, OrderState.Waiting, OrderState.Failed, OrderState.Cancelled],
         [OrderState.Accepted] = [OrderState.InProgress, OrderState.Waiting, OrderState.Failed, OrderState.Cancelled, OrderState.ReconciliationRequired],
         [OrderState.InProgress] = [OrderState.Waiting, OrderState.Completed, OrderState.Failed, OrderState.Cancelled, OrderState.ReconciliationRequired],
-        [OrderState.Waiting] = [OrderState.InProgress, OrderState.Completed, OrderState.Failed, OrderState.Cancelled, OrderState.ReconciliationRequired],
+        [OrderState.Waiting] = [OrderState.InProgress, OrderState.Completed, OrderState.Failed, OrderState.Cancelled, OrderState.ReconciliationRequired, OrderState.Redirected],
         [OrderState.ReconciliationRequired] = [OrderState.InProgress, OrderState.Waiting, OrderState.Failed, OrderState.Cancelled],
-        [OrderState.Completed] = [], [OrderState.Failed] = [], [OrderState.Cancelled] = [],
+        [OrderState.Completed] = [], [OrderState.Failed] = [], [OrderState.Cancelled] = [], [OrderState.Redirected] = [],
     };
 
     public Guid Id { get; private set; }
@@ -114,7 +114,7 @@ public class TransportOrder
 
     public ICollection<TransportLeg> Legs { get; private set; } = new List<TransportLeg>();
 
-    public bool IsTerminal => State is OrderState.Completed or OrderState.Failed or OrderState.Cancelled;
+    public bool IsTerminal => State is OrderState.Completed or OrderState.Failed or OrderState.Cancelled or OrderState.Redirected;
 
     /// <summary>CR-114: when an Admin (or the automatic clean-up) moved the finished order to the history. NULL = shown in the lists. Nothing is deleted.</summary>
     public DateTimeOffset? ArchivedAt { get; private set; }

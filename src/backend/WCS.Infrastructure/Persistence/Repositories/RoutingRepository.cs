@@ -49,7 +49,7 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
 
     public void Add(BusinessProcessVersion version) => db.BusinessProcessVersions.Add(version);
     public Task<int> CountOrdersOfProcessAsync(Guid processId, bool openOnly, CancellationToken ct) => db.TransportOrders.CountAsync(o => o.ProcessId == processId
-        && (!openOnly || (o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled)), ct);
+        && (!openOnly || (o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected)), ct);
     public async Task<IReadOnlyList<string>> ListPortsHeldByProcessAsync(Guid processId, CancellationToken ct) =>
         await (from t in db.StationTransactions join o in db.TransportOrders on t.OrderId equals o.Id
                where o.ProcessId == processId && t.State != StationTransactionState.Completed && t.State != StationTransactionState.Failed
@@ -62,9 +62,9 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
     public Task<TransportOrder?> GetOrderAsync(Guid id, CancellationToken ct) => db.TransportOrders.Include(o => o.Legs).FirstOrDefaultAsync(o => o.Id == id, ct);
     public Task<TransportOrder?> GetOrderByRequestKeyAsync(string requestKey, CancellationToken ct) => db.TransportOrders.Include(o => o.Legs).FirstOrDefaultAsync(o => o.RequestKey == requestKey, ct);
     public Task<TransportOrder?> FindOpenOrderByKeyPrefixAsync(string prefix, CancellationToken ct) => db.TransportOrders.AsNoTracking()
-        .Where(o => o.RequestKey.StartsWith(prefix) && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled).OrderBy(o => o.CreatedAt).FirstOrDefaultAsync(ct);
+        .Where(o => o.RequestKey.StartsWith(prefix) && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected).OrderBy(o => o.CreatedAt).FirstOrDefaultAsync(ct);
     public async Task<IReadOnlyList<TransportOrder>> ListOpenOrdersByKeyPrefixAsync(string prefix, CancellationToken ct) => await db.TransportOrders.AsNoTracking().Include(o => o.Legs)
-        .Where(o => o.RequestKey.StartsWith(prefix) && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled).OrderBy(o => o.CreatedAt).ToListAsync(ct);
+        .Where(o => o.RequestKey.StartsWith(prefix) && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected).OrderBy(o => o.CreatedAt).ToListAsync(ct);
     public void Add(TransportOrder order) => db.TransportOrders.Add(order);
     public void Add(TransportLeg leg) { if (db.Entry(leg).State == EntityState.Detached) db.TransportLegs.Add(leg); }
     public Task<TransportLeg?> GetLegAsync(Guid id, CancellationToken ct) => db.TransportLegs.FirstOrDefaultAsync(l => l.Id == id, ct);
@@ -111,7 +111,7 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
     /// <summary>Open orders of a scope that are older than the sequence. An order not yet pinned counts by the scope its process declares now.</summary>
     private IQueryable<TransportOrder> OlderInScope(string scope, long sequence) =>
         db.TransportOrders.Where(o => o.QueueSequence != null && o.QueueSequence < sequence
-            && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.ReconciliationRequired
+            && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected && o.State != OrderState.ReconciliationRequired
             && (o.QueueScope == scope || (o.QueueScope == null && db.BusinessProcesses.Any(p => p.Id == o.ProcessId && p.QueueScope == scope))));
 
     public async Task<TransportOrder?> FindWaitingDeliveryOrderAsync(string locationCode, RackKind kind, CancellationToken ct)
@@ -145,7 +145,7 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
     }
 
     public Task<bool> HasOpenExchangeAsync(CancellationToken ct) => db.TransportOrders.AnyAsync(o => o.ExchangeId != null
-        && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled, ct);
+        && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected, ct);
 
     /// <summary>CR-099: nothing has been sent or reserved (no leg), and the only thing missing is a source rack or a destination.</summary>
     private static readonly System.Linq.Expressions.Expression<Func<TransportOrder, bool>> BlockedForResources = o => o.State == OrderState.Waiting && o.LegCount == 0
@@ -182,7 +182,7 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
 
     public async Task<IReadOnlyList<TransportOrder>> ListOrderArchiveCandidatesAsync(DateTimeOffset finishedBefore, int take, CancellationToken ct) =>
         await db.TransportOrders.Include(o => o.Legs)
-            .Where(o => o.ArchivedAt == null && (o.State == OrderState.Completed || o.State == OrderState.Failed || o.State == OrderState.Cancelled) && !o.RacksHeld
+            .Where(o => o.ArchivedAt == null && (o.State == OrderState.Completed || o.State == OrderState.Failed || o.State == OrderState.Cancelled || o.State == OrderState.Redirected) && !o.RacksHeld
                         && o.FinishedAt != null && o.FinishedAt < finishedBefore)
             .OrderBy(o => o.FinishedAt).Take(take).ToListAsync(ct);   // CR-114: the domain re-checks (legs) before archiving
 

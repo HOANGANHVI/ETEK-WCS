@@ -31,7 +31,7 @@ public sealed class ActiveWorkGate(IUnitOfWork uow, ITransportTaskRepository tas
             list.Add(new Blocker("ACTIVE_TASKS", "Transport Tasks that are not finished", activeTasks.Count, activeTasks.Take(5).Select(x => $"{x.Id.ToString("N")[..8]} {x.State}").ToList()));
 
         var orders = new List<string>(); var orderCount = 0;
-        foreach (var s in Enum.GetValues<OrderState>().Where(x => x is not (OrderState.Completed or OrderState.Failed or OrderState.Cancelled)))
+        foreach (var s in Enum.GetValues<OrderState>().Where(x => x is not (OrderState.Completed or OrderState.Failed or OrderState.Cancelled or OrderState.Redirected)))
         {
             var (items, total) = await routing.QueryOrdersAsync(s, 0, 5, t);
             orderCount += total; orders.AddRange(items.Select(o => $"{o.Id.ToString("N")[..8]} {o.State}"));

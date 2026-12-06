@@ -30,7 +30,7 @@ internal sealed class RcsPlanRepository(WcsDbContext db) : IRcsPlanRepository
                join l in db.TransportLegs on s.LegId equals l.Id
                join o in db.TransportOrders on s.OrderId equals o.Id
                where s.Stage != LegTriggerStage.Completed && o.ExecutionMode == ExecutionMode.Real
-                     && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled
+                     && o.State != OrderState.Completed && o.State != OrderState.Failed && o.State != OrderState.Cancelled && o.State != OrderState.Redirected
                      && l.State != LegState.Completed && l.State != LegState.Failed && l.State != LegState.Cancelled
                orderby s.UpdatedAt, s.Phase
                select s).ToListAsync(ct);

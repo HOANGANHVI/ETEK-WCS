@@ -25,7 +25,7 @@ internal sealed class ExecutionModeService(WcsDbContext db, IExecutionModeProvid
 {
     private const long TransitionLockKey = 7370032;
     private static readonly TaskState[] FinalTask = [TaskState.Completed, TaskState.Failed, TaskState.Cancelled];
-    private static readonly OrderState[] FinalOrder = [OrderState.Completed, OrderState.Failed, OrderState.Cancelled];
+    private static readonly OrderState[] FinalOrder = [OrderState.Completed, OrderState.Failed, OrderState.Cancelled, OrderState.Redirected];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private RealDispatchOptions Real => realOptions.Value;

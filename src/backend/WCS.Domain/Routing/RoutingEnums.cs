@@ -56,7 +56,9 @@ public enum ConditionType
     RackBinding = 9,
 }
 
-public enum OrderState { Created = 0, Accepted = 1, InProgress = 2, Waiting = 3, Completed = 4, Failed = 5, Cancelled = 6, ReconciliationRequired = 7 }
+public enum OrderState { Created = 0, Accepted = 1, InProgress = 2, Waiting = 3, Completed = 4, Failed = 5, Cancelled = 6, ReconciliationRequired = 7,
+    /// <summary>CR-133: the request of the station was served by ANOTHER order that brought the rack (a direct move between stations). Final; not a cancellation and not a failure.</summary>
+    Redirected = 8 }
 
 public enum LegState { Pending = 0, Ready = 1, InProgress = 2, Waiting = 3, Completed = 4, Failed = 5, Cancelled = 6 }
 
