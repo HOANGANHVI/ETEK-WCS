@@ -57,3 +57,6 @@ Các kiểm tra ban đầu (đều dựa trên nguồn đã có):
 3. Danh mục đề xuất: **tĩnh trong ứng dụng, soạn từ chương 4** / Admin chỉnh sửa được trên giao diện (sau này).
 4. Liên kết tài liệu: **mở nội dung ngay trong ứng dụng** / mở file PDF hướng dẫn (cần merge nhánh `feature/user-guide` và phục vụ file tĩnh).
 5. Nhánh `feature/user-guide`: **giữ chưa merge** đến khi tính năng xong rồi merge cùng / merge trước.
+
+## 6. Bổ sung (2026-12-07, theo yêu cầu của chủ dự án sau khi dùng thử)
+Mỗi đề xuất kèm ảnh chụp màn hình thật (đã che thông tin nhạy cảm) của màn hình cần xem, có chú thích giải thích các số (1)(2)(3). 17 ảnh lấy từ bộ hướng dẫn, đặt tại `public/support-images/`; chỉ giao diện, không đổi API, dữ liệu hay hành vi.

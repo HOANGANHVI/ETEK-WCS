@@ -3,6 +3,7 @@
 ## CR-139 Operator support page (2026-12-07) – IMPLEMENTED 2026-12-07, merged into main (5eaa4ee)
 
 - New read-only page "Hỗ trợ vận hành" (Admin and Operator): the automatic diagnosis reads the state the workers and the database already hold (database, scheduler, RCS dispatch and fleet, each PLC and its HeartBit, AMR battery, stuck / failed tasks, reconciliation, recent errors) and reports findings with evidence; the operator can also pick a symptom. Both lead to a suggested fix (causes, checks, fixes, what not to do, when to call the technician) written from chapter 4 of the user guide and shown inside the app (Vietnamese only). New API POST /api/support/diagnose (optional ?area=). Option Support:Enabled (default true; false removes the endpoint). One audit row SUPPORT_DIAGNOSE per run. No migration, no command to RCS / PLC / AMR, no change of any protected rule.
+- Addendum 2026-12-07: each advice shows real (masked) screenshots of the screens to look at, with a caption that explains the numbers in the picture (17 pictures in public/support-images). UI only.
 
 ## CR-138 FIFO queue by scope switched off (2026-12-06) – IMPLEMENTED 2026-12-06, merged into main (f54bfe7)
 
