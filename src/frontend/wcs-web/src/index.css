@@ -13,6 +13,7 @@
 @import './styles/fleet.css';
 @import './styles/hub.css';
 @import './styles/saas.css';
+@import './styles/support.css';
 @import './styles/adaptive.css';
 
 /* CR-047: the IO map sheet - the workbook columns keep their wording and merged cells; the system columns are set apart */

@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.Configure<SchedulerOptions>(configuration.GetSection(SchedulerOptions.SectionName));
         services.Configure<Diagnostics.DiagnosticExportOptions>(configuration.GetSection(Diagnostics.DiagnosticExportOptions.SectionName));
         services.Configure<Routing.RouteEngineOptions>(configuration.GetSection(Routing.RouteEngineOptions.SectionName));
+        services.Configure<Support.SupportOptions>(configuration.GetSection(Support.SupportOptions.SectionName));   // CR-139
 
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<ISchedulerStatus, SchedulerStatus>();

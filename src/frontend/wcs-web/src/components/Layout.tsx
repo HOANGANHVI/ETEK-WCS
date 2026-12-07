@@ -16,7 +16,7 @@ import { useFleet } from '../fleet/fleetState'
 import { plcView, rcsView, type LinkView } from './linkStatus'
 import { useRealtime } from '../realtime/RealtimeProvider'
 import { usePreferences } from '../preferences/PreferencesContext'
-import { IconAgv, IconPanelLeftClose, IconPanelLeftOpen, IconUser, IconLog, IconOverview, IconPlc, IconSettings, IconTasks, IconUsers, IconWarehouse } from './icons'
+import { IconAgv, IconPanelLeftClose, IconPanelLeftOpen, IconUser, IconLog, IconOverview, IconPlc, IconSettings, IconSupport, IconTasks, IconUsers, IconWarehouse } from './icons'
 
 const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim()
 
@@ -27,6 +27,7 @@ const NAV: NavItem[] = [
   { to: '/tasks', label: 'nav.hubOrders', match: ['/tasks', '/routing', '/operations'], icon: <IconTasks /> },
   { to: '/inventory', label: 'nav.inventory', icon: <IconWarehouse /> },
   { to: '/plc', label: 'nav.plcMonitor', end: true, icon: <IconPlc /> },
+  { to: '/support', label: 'nav.support', icon: <IconSupport /> },   // CR-139: operations support (Admin and Operator)
 ]
 
 // Configuration. Admin only; the API enforces the same rule.

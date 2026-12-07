@@ -11,6 +11,7 @@ import { AuditPage } from './pages/AuditPage'
 import { LogsPage } from './pages/LogsPage'
 import { ChangePasswordPage } from './pages/ChangePasswordPage'
 import { AccountPage } from './pages/AccountPage'
+import { SupportPage } from './pages/SupportPage'
 import { ConfigPage } from './pages/ConfigPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { InventoryPage } from './pages/InventoryPage'
@@ -95,6 +96,7 @@ function App() {
           <Route path="plc/io-mapping" element={<RequireRole roles={['Admin']}><PlcIoMappingPage /></RequireRole>} />
           <Route path="plc-simulation" element={<RequireRole roles={['Admin']}><PlcSimulationPage /></RequireRole>} />
         </Route>
+        <Route path="support" element={<SupportPage />} />   {/* CR-139 */}
         <Route path="account" element={<AccountPage />} />
         <Route path="account/password" element={<Navigate to="/account" replace />} />
         <Route element={<PageTabs menu="nav.config" tabs={SYSTEM_TABS} />}>
