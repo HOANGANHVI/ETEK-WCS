@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `PENDING_APPROVAL` (chưa duyệt, chưa code) |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-07: "Duyệt nhé") – đã làm, nhánh feature/cr-141-startup-reset |
 | **Yêu cầu gốc** | Chủ dự án 2026-12-07: khi mở app hỏi có giữ các tác vụ đang chạy/đang giữ không; nếu không thì huỷ hết lệnh dở và xoá sạch tồn kho |
 | **Quyết định đã có** | Mức tồn kho: **c (xoá sạch)**; thời điểm: **mỗi lần khởi động có dữ liệu cũ**; phạm vi: **cả thật và mô phỏng, xác nhận 2 lớp** |
 | **Quy tắc được bảo vệ chạm tới** | "WCS sở hữu tồn kho và trạng thái vị trí" – chủ dự án chấp nhận ngoại lệ có kiểm soát cho thao tác Làm mới; PER_AGV, BP-04, CR-073/121 không đổi |
@@ -43,3 +43,11 @@
 
 ## 5. Điều cần chủ dự án duyệt
 Duyệt CR-141 theo phạm vi trên. Sau khi duyệt mới code.
+
+## 6. Kết quả thực hiện (2026-12-07)
+- Backend: `StartupResetService` (Application/Startup), `StartupResetStore` (Infrastructure/Startup), endpoint `GET /api/system/startup` và `POST /api/system/startup/reset` (chỉ Admin; audit `STARTUP_RESET`). Chữ xác nhận lớp hai là `RESET`.
+- Quy trình: huỷ từng lệnh mở bằng đường huỷ có sẵn (CR-124, force; báo RCS cho nhiệm vụ đã gửi; lỗi từng lệnh được ghi chú, không chặn lệnh khác) → đóng phần còn lại trong WCS (lệnh/chặng, giao dịch trạm, nhiệm vụ cũ, giữ chỗ) → xoá mọi rack, bỏ cờ đối soát của vị trí. Lịch sử, audit, cấu hình giữ nguyên.
+- Frontend: `StartupResetDialog` (chỉ Admin, hỏi một lần mỗi phiên trình duyệt khi có dữ liệu cũ; "Giữ lại" không gọi gì).
+- Không migration. Không ghi PLC trực tiếp (việc huỷ lệnh có thể khiến chu trình PLC có sẵn ghi 0/0 cho trạm như mọi lần huỷ).
+- "Dữ liệu cũ" = còn lệnh/giao dịch/giữ chỗ/nhiệm vụ cũ chưa kết thúc; chỉ có tồn kho thì không hỏi.
+- Hạn chế: chưa thử với RCS thật (test dùng bộ mô phỏng); lệnh có AMR đang ở trạm vẫn được đóng trong WCS nhưng Admin phải kiểm tra tay trên RCS (ghi trong ghi chú kết quả).

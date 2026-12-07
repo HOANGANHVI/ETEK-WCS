@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../api/client'
+import { StartupResetDialog } from './StartupResetDialog'
 import { hasRole, useAuth } from '../auth/AuthContext'
 import { DEMO_MODE } from '../config'
 import { DemoDock } from '../demo/DemoDock'
@@ -195,6 +196,7 @@ export function Layout() {
       <SideBar />
       <main className="main">
         <MaintenanceBanner />
+        {!DEMO_MODE && hasRole(user, 'Admin') && <StartupResetDialog />}
         {!DEMO_MODE && hasRole(user, 'Admin') && <SimulatedRealBanner />}
         {denied && <div className="notice notice-warn" role="alert">{denied}</div>}
         <Outlet />
