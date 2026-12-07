@@ -43,6 +43,23 @@ public class Cr139SupportTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public void CR140_a_held_station_and_a_waiting_order_nobody_asks_for_are_reported_with_evidence()
+    {
+        var s = Healthy() with
+        {
+            HeldStations = [new SupportItem("D2", "AgvAssigned", 905, "0829b576")],
+            OrphanOrders = [new SupportItem("A4", "Waiting", 11, "e961d7ab")],
+        };
+        var r = SupportEvaluator.Evaluate(s);
+        var held = Assert.Single(r.Findings, f => f.Code == SupportCodes.StationHeld);
+        Assert.Equal("D2", held.Subject); Assert.Equal("AgvAssigned", held.Evidence["state"]); Assert.Equal("905", held.Evidence["minutes"]); Assert.Equal("0829b576", held.Evidence["order"]);
+        var orphan = Assert.Single(r.Findings, f => f.Code == SupportCodes.OrderOrphan);
+        Assert.Equal("A4", orphan.Subject);
+        Assert.Equal(SupportSeverity.Warning, r.Overall);
+        Assert.Equal(SupportSeverity.Ok, SupportEvaluator.Evaluate(Healthy()).Overall);   // nothing held, nothing orphan
+    }
+
+    [Fact]
     public async Task Operator_can_diagnose_anonymous_cannot_and_nothing_but_an_audit_row_is_written()
     {
         await using var h = await Harness.CreateAsync(fixture);

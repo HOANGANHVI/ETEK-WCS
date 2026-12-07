@@ -34,8 +34,13 @@ public static class SupportCodes
     public const string TaskStuck = "SUP_TASK_STUCK";
     public const string TaskFailed = "SUP_TASK_FAILED";
     public const string Reconcile = "SUP_RECONCILE";
+    public const string StationHeld = "SUP_STATION_HELD";   // CR-140
+    public const string OrderOrphan = "SUP_ORDER_ORPHAN";   // CR-140
     public const string RecentErrors = "SUP_RECENT_ERRORS";
 }
+
+/// <summary>CR-140: one station held by a transaction (State, age) or one waiting order whose station no longer asks (State = the order state). OrderRef = the first 8 characters of the order id.</summary>
+public sealed record SupportItem(string Station, string State, int AgeMinutes, string OrderRef);
 
 public sealed record SupportPlc(string PlcId, string State, string? LastErrorCode, string? HeartbeatState, int MissingParameters);
 
@@ -45,7 +50,8 @@ public sealed record SupportSnapshot(
     bool RcsDispatchAllowed, string? RcsDispatchCode,
     string FleetConnection, bool FleetSimulated, int FleetCount, int FleetFresh, string? FleetErrorCode,
     IReadOnlyList<SupportPlc> Plcs, IReadOnlyList<(string RobotCode, int Battery)> LowBatteryAmrs,
-    int StuckTasks, int FailedTasks24h, int ReconcileTasks, int RecentErrors, string? TopErrorCode, int StuckMinutes, int RecentErrorMinutes);
+    int StuckTasks, int FailedTasks24h, int ReconcileTasks, int RecentErrors, string? TopErrorCode, int StuckMinutes, int RecentErrorMinutes,
+    IReadOnlyList<SupportItem>? HeldStations = null, IReadOnlyList<SupportItem>? OrphanOrders = null);   // CR-140
 
 /// <param name="Code">The problem code (SUP_*).</param>
 /// <param name="Subject">What it is about (a PLC, an AMR, "RCS", "Hệ thống"...); stable text, no secrets.</param>
@@ -119,6 +125,11 @@ public static class SupportEvaluator
         {
             if (s.StuckTasks > 0) f.Add(new(SupportCodes.TaskStuck, SupportSeverity.Warning, "Task", "Nhiệm vụ", Ev(("count", s.StuckTasks.ToString()), ("minutes", s.StuckMinutes.ToString()))));
             if (s.FailedTasks24h > 0) f.Add(new(SupportCodes.TaskFailed, SupportSeverity.Warning, "Task", "Nhiệm vụ", Ev(("count24h", s.FailedTasks24h.ToString()))));
+            // CR-140: a station kept by an unfinished transaction for too long, and a waiting order whose station has stopped asking. Both are only reported: nothing is cancelled or released here.
+            foreach (var h in (s.HeldStations ?? []).Take(8))
+                f.Add(new(SupportCodes.StationHeld, SupportSeverity.Warning, "Task", h.Station, Ev(("state", h.State), ("minutes", h.AgeMinutes.ToString()), ("order", h.OrderRef))));
+            foreach (var o in (s.OrphanOrders ?? []).Take(8))
+                f.Add(new(SupportCodes.OrderOrphan, SupportSeverity.Warning, "Task", o.Station, Ev(("state", o.State), ("minutes", o.AgeMinutes.ToString()), ("order", o.OrderRef))));
         });
 
         Check("Inventory", "Tồn kho cần đối soát", () =>

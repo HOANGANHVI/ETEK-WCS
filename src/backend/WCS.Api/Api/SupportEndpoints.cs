@@ -35,6 +35,7 @@ public static class SupportEndpoints
                 if (int.TryParse(a.Battery?.Trim().TrimEnd('%'), out var b) && b >= 0 && b <= 100 && b < o.LowBatteryPercent) low.Add((a.RobotCode, b));
 
             int stuck = 0, failed = 0, reconcile = 0, errors = 0; string? top = null;
+            IReadOnlyList<SupportItem> heldStations = [], orphanOrders = [];
             if (dbOk)
             {
                 var stuckBefore = now.AddMinutes(-Math.Max(1, o.StuckMinutes));
@@ -42,6 +43,24 @@ public static class SupportEndpoints
                 stuck = await db.Tasks.AsNoTracking().CountAsync(t => t.ArchivedAt == null && !terminal.Contains(t.State) && t.StateEnteredAt < stuckBefore, ct);
                 failed = await db.Tasks.AsNoTracking().CountAsync(t => t.ArchivedAt == null && t.State == TaskState.Failed && t.UpdatedAt > now.AddHours(-24), ct);
                 reconcile = await db.Tasks.AsNoTracking().CountAsync(t => t.ArchivedAt == null && t.RequiresReconciliation && !t.ReconciliationCompleted, ct);
+                // CR-140: stations held by an unfinished transaction for too long, and waiting orders whose station has stopped asking (read only)
+                var finalTx = new[] { WCS.Domain.Routing.StationTransactionState.Completed, WCS.Domain.Routing.StationTransactionState.Failed };
+                var txBefore = now.AddMinutes(-Math.Max(1, o.StuckMinutes));
+                var held = await db.StationTransactions.AsNoTracking().Where(x => !finalTx.Contains(x.State) && x.UpdatedAt < txBefore).OrderBy(x => x.UpdatedAt).Take(8).ToListAsync(ct);
+                heldStations = held.Select(x => new SupportItem(x.LocationCode, x.State.ToString(), (int)(now - x.UpdatedAt).TotalMinutes, x.OrderId?.ToString("N")[..8] ?? "-")).ToList();
+                var waiting = await db.TransportOrders.AsNoTracking().Where(x => x.State == WCS.Domain.Routing.OrderState.Waiting && x.LegCount == 0 && x.RequestKey.StartsWith("PLCREAL:") && x.StateEnteredAt < now.AddMinutes(-1))
+                    .OrderBy(x => x.CreatedAt).Take(50).ToListAsync(ct);
+                var stations = waiting.Select(x => x.RequestLocationCode).Distinct().ToList();
+                var signals = await db.PlcSignalMemory.AsNoTracking().Where(x => x.Signal == "PLC_MissionRequest" && stations.Contains(x.Station)).ToListAsync(ct);
+                var orphans = new List<SupportItem>();
+                foreach (var w in waiting)
+                {   // the order key ends with "-<1|2>": the value its station asked for. The station now shows another value for more than a minute: nobody asks for this order any more.
+                    var cut = w.RequestKey.LastIndexOf('-');
+                    if (cut < 0 || !int.TryParse(w.RequestKey[(cut + 1)..], out var kind) || kind is not (1 or 2)) continue;
+                    if (signals.FirstOrDefault(x => x.Station == w.RequestLocationCode) is { } sig && sig.Value != kind && sig.ChangedAt < now.AddMinutes(-1))
+                        orphans.Add(new SupportItem(w.RequestLocationCode, w.State.ToString(), (int)(now - w.CreatedAt).TotalMinutes, w.Id.ToString("N")[..8]));
+                }
+                orphanOrders = orphans.Take(8).ToList();
                 var since = now.AddMinutes(-Math.Max(1, o.RecentErrorMinutes));
                 var recent = db.SystemLog.AsNoTracking().Where(l => l.OccurredAt > since && (l.Level == "Error" || l.Level == "Critical"));
                 errors = await recent.CountAsync(ct);
@@ -51,7 +70,7 @@ public static class SupportEndpoints
 
             var snapshot = new SupportSnapshot(now, dbOk, scheduler.LastRunAt is null || now - scheduler.LastRunAt > TimeSpan.FromMilliseconds(Math.Max(10_000, schedulerOptions.Value.TickIntervalMs * 10)), scheduler.LastError, mode.Current.Mode.ToString(),
                 guard.Allowed, guard.Code, fleetView.Connection, fleetView.SimulatedData, fleetView.Count, fleetView.FreshCount, fleetView.LastErrorCode,
-                plcs, low, stuck, failed, reconcile, errors, top, o.StuckMinutes, o.RecentErrorMinutes);
+                plcs, low, stuck, failed, reconcile, errors, top, o.StuckMinutes, o.RecentErrorMinutes, heldStations, orphanOrders);
             var report = SupportEvaluator.Evaluate(snapshot);
             var areas = (area ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (areas.Count > 0)
