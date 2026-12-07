@@ -1,5 +1,23 @@
 # Change Log
 
+## CR-144 Admin closes a reconciliation order (2026-12-07) – APPROVED and IMPLEMENTED
+
+- An order in ReconciliationRequired (for example after a cancel of a leg that had entered the station) had no way out and kept its AGV. New Admin action "Đóng đơn đối soát" (POST /api/routing/orders/{id}/close-reconcile): outcome Cancel / Fail / Complete, reason and a confirmation are mandatory, audited as RECONCILE_ORDER_CLOSE, history event RECONCILE_ORDER_CLOSED. It releases the reservations and the station transactions and ends the open legs; it changes no rack and no stock (WCS stock is corrected only through the existing reconciliation / rack tools).
+- Tests: Cr144CloseReconcileTests (4).
+
+## CR-143 Dispatch mode switch in the UI; PER_AGV retired when the RCS chooses (2026-12-07) – APPROVED and IMPLEMENTED
+
+- Owner decision: the one-task-per-AGV rule (PER_AGV) is no longer a protected rule; the RCS manages the fleet and WCS only sends the order. The mode `Rcs:Dispatch:Mode` (Legacy | RcsManaged) and `MaxInFlightTasks` (proposed 0 = no WCS limit) are now an Admin setting (Runtime settings page, section "Điều phối AMR"; PUT /api/runtime-settings/dispatch; audited RUNTIME_SETTINGS_SAVE), live without a restart. No .env edit is needed.
+- Guard kept: the switch is refused (DISPATCH_MODE_CHANGE_REFUSED) while tasks or legs of the old mode are still active; nothing is converted, reassigned or deleted. Port check, handshake, CR-073/121, BP-04 and the Legacy code are untouched. The configuration value is only the first value; a machine keeps Legacy until an Admin switches it.
+- No migration (stored in runtime_settings, kind "Dispatch"). Tests: Cr143DispatchSwitchTests (3).
+
+## CR-142 Buffer rack sensor for reconciliation (2026-12-07) – IMPLEMENTED
+
+- Each Buffer (P1..P4) can have a read-only "rack present" bit. An Admin chooses the PLC and the bit on the PLC IO configuration page (section "Buffer"); the starting values are P1=M9323, P2=M9322, P3=M9321, P4=M9320 (owner's, not in the IO map workbook, which is unchanged). The worker of that PLC reads the bits with its own connection; nothing is written.
+- The stock of WCS stays the only authority on empty/full and on choosing a Buffer. The sensor only confirms or contradicts it. A difference that lasts `BufferSensor:StableSeconds` (10 s) while no order or reservation is moving a rack to or from the Buffer is recorded once as a reconciliation request (history table, never deleted), logged (BUFFER_SENSOR_MISMATCH), shown on the Inventory page and the support page (SUP_BUFFER_MISMATCH), and the Buffer is marked "needs reconciliation" (`BufferSensor:BlockOnMismatch`). The stock is never changed. An Admin closes the request only when the sensor agrees with the stock again.
+- PLC unreachable: the sensor is "unknown" (never 0 or 1), nothing is recorded, and the value is read again after the reconnect.
+- New: tables buffer_sensors and buffer_mismatches (migration AddBufferSensors, additive), endpoints /api/buffers/sensors and /api/buffers/mismatches (Admin to configure and resolve; audited), BufferSensorHostedService. API and database behaviour that existed are unchanged.
+
 ## CR-141 Keep or start fresh at start-up (2026-12-07) – IMPLEMENTED and merged 2026-12-07 (f46ae66)
 
 - An Administrator who opens the app while the system still holds data of the earlier run (open orders, held stations, reservations) is asked to keep it or start fresh. Keep changes nothing. Start fresh (typed word RESET, audited STARTUP_RESET) cancels every open order through the normal cancel (the RCS is told for what was sent), closes the rest in WCS and removes the whole stock; history and configuration are kept. New Admin API GET /api/system/startup and POST /api/system/startup/reset. No migration.

@@ -55,6 +55,7 @@ WCS quản lý **riêng** các thuộc tính sau (không gộp, không thay th�
 ## 3. Buffer và occupancy
 
 - Buffer P1–P4 là **WCS-managed** [QĐ D-07]: WCS tự quản lý occupancy/tồn kho; không handshake PLC; xác nhận vật lý theo D-05.
+  - **CR-142 (2026-12-07):** vẫn không handshake PLC và tồn kho vẫn quyết định trống/đầy và việc chọn Buffer. Mỗi Buffer có thêm một bit cảm biến "có rack" **chỉ đọc** (mặc định P1=M9323, P2=M9322, P3=M9321, P4=M9320; PLC và bit cấu hình được) để đối chiếu; lệch kéo dài tạo yêu cầu đối soát có lịch sử, không tự sửa tồn kho. Dung lượng mỗi Buffer là 1 Rack.
 - **Slot trống** = `capacity − occupied − reserved` (`Location.cs:50`; `RouteConditionEvaluator.cs:119-120`) [CODE/HOẠT ĐỘNG]; Location chấp nhận Full/Empty theo `AllowedRackKind` (`Location.cs:41`) – Phase 2 cần biết Buffer chứa Full, Empty hay cả hai (OQ-11; slide 4–9 cho thấy P có cả Full và Empty).
 - Buffer lưu Rack (cập nhật tồn kho khi Drop xác nhận) **khác** vị trí chờ trung gian của AMR (không lưu Rack, không cập nhật tồn kho) [HOẠT ĐỘNG] `business-rules.md §1.9`.
 - Location `ReconciliationRequired` **không** được cấp cho yêu cầu mới (`Location.HasFreeSlot`: `!ReconciliationRequired`; `RouteConditionEvaluator.cs:40,57-60`).
