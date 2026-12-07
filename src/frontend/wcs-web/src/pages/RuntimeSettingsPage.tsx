@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import type { PlcModeName, ProcessMapping, RealRcsSettings, RuntimeSettingsView, SettingsGroup } from '../api/runtimeSettingsTypes'
+import type { DispatchModeName, PlcModeName, ProcessMapping, RealRcsSettings, RuntimeSettingsView, SettingsGroup } from '../api/runtimeSettingsTypes'
 import { Async, Button, Panel, PageTitle, InfoTip } from '../components/ui'
 import { useApi } from '../hooks/useApi'
 import { useT } from '../i18n'
@@ -177,6 +177,31 @@ function PlcSection({ view, onSaved }: { view: RuntimeSettingsView; onSaved: () 
   )
 }
 
+function DispatchSection({ view, onSaved }: { view: RuntimeSettingsView; onSaved: () => void }) {   // CR-143
+  const t = useT()
+  const group = view.dispatch
+  const [mode, setMode] = useState<DispatchModeName>(group?.values.mode === 'RcsManaged' ? 'RcsManaged' : 'Legacy')
+  const [limit, setLimit] = useState(String(group?.values.maxInFlightTasks ?? 0))
+  if (!group) return null
+  const n = Number(limit)
+  const valid = Number.isInteger(n) && n >= 0 && n <= 1000
+  return (
+    <Panel title={t('runtime.dispatchTitle')}>
+      <Origin group={group} />
+      <label className="field"><span className="field-label">{t('runtime.dispatchMode')}</span>
+        <select value={mode} data-field="dispatch-mode" onChange={(e) => setMode(e.target.value as DispatchModeName)}>
+          <option value="Legacy">{t('runtime.dispatchLegacy')}</option><option value="RcsManaged">{t('runtime.dispatchManaged')}</option>
+        </select>
+      </label>
+      <label className="field"><span className="field-label">{t('runtime.dispatchLimit')}</span>
+        <input type="number" min={0} max={1000} value={limit} data-field="dispatch-limit" onChange={(e) => setLimit(e.target.value)} />
+      </label>
+      <p className="muted small">{t('runtime.dispatchNote')}</p>
+      <SaveBar disabled={!valid} onSave={async (reason) => { await api.saveDispatchSettings({ settings: { mode, maxInFlightTasks: n }, reason }); onSaved() }} />
+    </Panel>
+  )
+}
+
 /** CR-081 (Admin): the switches of real operation. Each section is saved on its own, with a reason; the form keeps what the Admin typed after a save. */
 export function RuntimeSettingsPage() {
   const t = useT()
@@ -190,6 +215,7 @@ export function RuntimeSettingsPage() {
           <>
             <RcsSection view={v} locationCodes={(locations.data ?? []).map((l) => l.code)} onSaved={view.reload} />
             <NetworkSection view={v} onSaved={view.reload} />
+            <DispatchSection key={`${v.dispatch?.updatedAt ?? ''}`} view={v} onSaved={view.reload} />
             <PlcSection view={v} onSaved={view.reload} />
           </>
         )}

@@ -52,6 +52,8 @@ public class WcsDbContext(DbContextOptions<WcsDbContext> options) : DbContext(op
     public DbSet<WCS.Domain.Plc.PlcConnection> PlcConnections => Set<WCS.Domain.Plc.PlcConnection>();
     public DbSet<WCS.Domain.Plc.PlcStation> PlcStations => Set<WCS.Domain.Plc.PlcStation>();
     public DbSet<WCS.Domain.Plc.StationIoPoint> StationIoPoints => Set<WCS.Domain.Plc.StationIoPoint>();
+    public DbSet<WCS.Domain.Plc.BufferSensor> BufferSensors => Set<WCS.Domain.Plc.BufferSensor>();   // CR-142
+    public DbSet<WCS.Domain.Plc.BufferMismatch> BufferMismatches => Set<WCS.Domain.Plc.BufferMismatch>();
     public DbSet<WCS.Domain.Plc.PlcCommLogEntry> PlcCommLog => Set<WCS.Domain.Plc.PlcCommLogEntry>();
     /// <summary>PLC diagnostics: latest MC request/response pairs per PLC.</summary>
     public DbSet<WCS.Domain.Plc.PlcExchangeLogEntry> PlcExchangeLog => Set<WCS.Domain.Plc.PlcExchangeLogEntry>();

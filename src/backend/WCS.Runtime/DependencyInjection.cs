@@ -13,7 +13,7 @@ public static class DependencyInjection
         services.AddHostedService<DatabaseSeedHostedService>();
         if (configuration.GetValue("Runtime:EnableWorkers", true))
         {
-            if (configuration.GetValue("Plc:RuntimeEnabled", true)) { services.AddHostedService<PlcRuntimeHostedService>(); services.AddHostedService<HandshakeHostedService>(); }
+            if (configuration.GetValue("Plc:RuntimeEnabled", true)) { services.AddHostedService<PlcRuntimeHostedService>(); services.AddHostedService<HandshakeHostedService>(); services.AddHostedService<BufferSensorHostedService>(); }   // CR-142
             services.AddHostedService<SchedulerHostedService>();
             services.AddHostedService<RoutingHostedService>();   // CR-010
             services.AddHostedService<AgvStatusHostedService>();

@@ -71,11 +71,16 @@ public sealed class PlcWorker : IAsyncDisposable
     private string _hbState = "Off", _hbLoggedState = "Off";
     private string? _hbReason, _hbError;
     private long _hbWrites, _hbFailures;
+    // CR-142: the rack sensor bits of the Buffers on this PLC (read only). Unknown (null) while the link is down, until the next good read.
+    private readonly IReadOnlyList<BufferSensorPoint> _bufferSensors;
+    private readonly Dictionary<string, BufferSensorReading> _sensorReadings = [];
     private readonly Dictionary<string, int> _notApprovedLogged = [];   // diagnostics: last logged count of unpolled points per station (log on change only)
 
     public PlcWorker(string plcId, string name, PlcRuntimeMode mode, PlcRuntimeOptions options, PlcEndpointConfig config, bool enabled, string? disabledReason,
-        IReadOnlyList<StationIoHandler> stations, IPlcEndpointFactory factory, IPlcEvents events, IClock clock, PlcHeartbeatSetting? heartbeat = null)
+        IReadOnlyList<StationIoHandler> stations, IPlcEndpointFactory factory, IPlcEvents events, IClock clock, PlcHeartbeatSetting? heartbeat = null,
+        IReadOnlyList<BufferSensorPoint>? bufferSensors = null)
     {
+        _bufferSensors = bufferSensors ?? [];
         _hb = heartbeat ?? new PlcHeartbeatSetting(false, null);
         _plcId = plcId; _name = name; _mode = mode; _options = options; _config = config; _enabled = enabled; _disabledReason = disabledReason;
         _stations = stations; _factory = factory; _events = events; _clock = clock;
@@ -84,6 +89,45 @@ public sealed class PlcWorker : IAsyncDisposable
     }
 
     public string PlcId => _plcId;
+
+    /// <summary>CR-142: the latest value of every Buffer sensor bit of this PLC; Occupied is null when it is not known.</summary>
+    public IReadOnlyList<BufferSensorReading> BufferReadings()
+    {
+        lock (_gate)
+            return _bufferSensors.Select(b => _sensorReadings.GetValueOrDefault(b.LocationCode) ?? new BufferSensorReading(b.LocationCode, _plcId, b.Address, null, PointQuality.Unknown, null)).ToList();
+    }
+
+    private void SetSensors(IEnumerable<BufferSensorReading> readings) { lock (_gate) foreach (var r in readings) _sensorReadings[r.LocationCode] = r; }
+
+    private void MarkSensorsUnknown(PointQuality quality)
+    {
+        lock (_gate)
+            foreach (var b in _bufferSensors) _sensorReadings[b.LocationCode] = new BufferSensorReading(b.LocationCode, _plcId, b.Address, null, quality, _sensorReadings.GetValueOrDefault(b.LocationCode)?.ReadAt);
+    }
+
+    /// <summary>CR-142: reads the sensor bits with the same driver and the same socket as the stations (no second channel). A failed read gives "unknown", never 0 or 1.</summary>
+    private async Task ReadBufferSensorsAsync(CancellationToken ct)
+    {
+        if (_bufferSensors.Count == 0 || _endpoint is not { State: EndpointState.Connected }) return;
+        var refs = _bufferSensors.Select(b => new IoPointRef(Guid.NewGuid(), _plcId, "BUFFER", "BufferSensor-" + b.LocationCode, PlcSignalDirection.PlcToSoftware, PlcDataType.Bool, b.Address, null, null, false, "BufferSensor")).ToList();
+        try
+        {
+            var readings = await _endpoint.ReadStationAsync(refs, ct);
+            var now = _clock.UtcNow;
+            SetSensors(_bufferSensors.Select((b, i) =>
+            {
+                var r = readings[i];
+                var good = (r.Quality is PointQuality.Good or PointQuality.Simulated) && r.Value?.Value is bool;
+                return new BufferSensorReading(b.LocationCode, _plcId, b.Address, good ? (bool)r.Value!.Value : null, good ? r.Quality : PointQuality.Bad, good ? now : _sensorReadings.GetValueOrDefault(b.LocationCode)?.ReadAt);
+            }).ToList());
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            MarkSensorsUnknown(PointQuality.Bad);
+            LogLimited("BUFFER_SENSOR_READ", PlcLogLevel.Warning, null, $"Buffer sensors could not be read: {ex.Message}", WCS.Application.Logging.LogArgs.Of(("error", ex.Message)));
+        }
+    }
     public IReadOnlyList<StationIoHandler> Stations => _stations;
 
     public void Start()
@@ -379,6 +423,7 @@ public sealed class PlcWorker : IAsyncDisposable
                     await DrainWritesAsync(ct);
                     await DrainReadsAsync(ct);
                 }
+                if (!linkLost) await ReadBufferSensorsAsync(ct);   // CR-142
                 lock (_gate) { _cycles++; _lastPoll = _clock.UtcNow; }
 
                 if (linkLost)
@@ -416,6 +461,7 @@ public sealed class PlcWorker : IAsyncDisposable
 
     private void MarkAllDisconnected(string? reason)
     {
+        MarkSensorsUnknown(PointQuality.Disconnected);   // CR-142: unknown while the link is down; read again after the reconnect
         foreach (var s in _stations)
         {
             var changed = s.MarkDisconnected(reason);

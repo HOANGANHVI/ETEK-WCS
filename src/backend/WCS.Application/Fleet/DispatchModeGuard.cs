@@ -42,10 +42,13 @@ public sealed class DispatchModeState : IDisposable
     private readonly ILogger<DispatchModeState> _logger;
     private volatile string _configured;
 
-    public DispatchModeState(IOptions<DispatchOptions> effective, IOptionsMonitor<DispatchOptions> monitor, ILogger<DispatchModeState> logger)
+    private readonly IOptions<DispatchOptions> _effective;
+    private readonly Func<bool>? _savedByAdmin;
+
+    /// <param name="savedByAdmin">CR-143: true when an Admin saved the mode in the UI. The mode then comes from that setting, is live, and the configuration file is not the source: nothing waits for a restart.</param>
+    public DispatchModeState(IOptions<DispatchOptions> effective, IOptionsMonitor<DispatchOptions> monitor, ILogger<DispatchModeState> logger, Func<bool>? savedByAdmin = null)
     {
-        _logger = logger;
-        EffectiveMode = Normalize(effective.Value.Mode);
+        _logger = logger; _effective = effective; _savedByAdmin = savedByAdmin;
         _configured = Normalize(monitor.CurrentValue.Mode);
         _subscription = monitor.OnChange(o =>
         {
@@ -55,9 +58,9 @@ public sealed class DispatchModeState : IDisposable
         });
     }
 
-    public string EffectiveMode { get; }
+    public string EffectiveMode => Normalize(_effective.Value.Mode);
     public string ConfiguredMode => _configured;
-    public bool RestartPending => !string.Equals(EffectiveMode, _configured, StringComparison.OrdinalIgnoreCase);
+    public bool RestartPending => _savedByAdmin?.Invoke() != true && !string.Equals(EffectiveMode, _configured, StringComparison.OrdinalIgnoreCase);
 
     private static string Normalize(string? mode) =>
         string.Equals(mode, DispatchOptions.RcsManagedMode, StringComparison.OrdinalIgnoreCase) ? DispatchOptions.RcsManagedMode

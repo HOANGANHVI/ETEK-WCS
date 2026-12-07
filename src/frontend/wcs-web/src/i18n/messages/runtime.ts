@@ -49,6 +49,12 @@ export default defineMessages({
   plcConfirm: 'Tôi xác nhận hệ thống được kết nối (và ghi, nếu bật) vào PLC thật; khu vực đã an toàn.',
   plcGuard: 'Chỉ ghi điểm WCS → PLC đã được duyệt ghi (trang Ánh xạ IO); không bao giờ ghi thanh ghi PLC → WCS.',
   plcRestart: 'Lưu mục này sẽ đóng và mở lại kết nối PLC.',
+  dispatchTitle: 'Điều phối AMR (ai chọn AMR)',
+  dispatchMode: 'Chế độ điều phối',
+  dispatchLegacy: 'Legacy – WCS chọn AGV1/AGV2, mỗi AGV một nhiệm vụ',
+  dispatchManaged: 'RcsManaged – WCS chỉ gửi lệnh, RCS chọn AMR',
+  dispatchLimit: 'Giới hạn số nhiệm vụ đang chạy (0 = WCS không giới hạn, do RCS quyết định)',
+  dispatchNote: 'Có hiệu lực ngay cho việc mới, không cần khởi động lại. Chỉ chuyển được khi không còn nhiệm vụ hoặc chặng đang chạy của chế độ cũ; hệ thống không chuyển đổi hay xoá việc nào.',
 }, {
   title: 'Real operation settings',
   intro: 'Saving only changes the configuration: no command is sent to the RCS and nothing is written to the PLC. Switching to real AGV mode is done on the Operations page.',
@@ -97,4 +103,10 @@ export default defineMessages({
   plcConfirm: 'I confirm that the system may connect to (and write to, if enabled) real PLCs and that the area is safe.',
   plcGuard: 'Only WCS → PLC points approved for writing (IO mapping page) are written; PLC → WCS registers are never written.',
   plcRestart: 'Saving this section closes and reopens the PLC connections.',
+  dispatchTitle: 'AMR dispatch (who chooses the AMR)',
+  dispatchMode: 'Dispatch mode',
+  dispatchLegacy: 'Legacy – WCS chooses AGV1/AGV2, one task per AGV',
+  dispatchManaged: 'RcsManaged – WCS only sends the order, the RCS chooses the AMR',
+  dispatchLimit: 'Limit of tasks in flight (0 = no limit set by WCS, the RCS decides)',
+  dispatchNote: 'Takes effect at once for new work, no restart. It can be switched only when no task or leg of the old mode is still active; nothing is converted or deleted.',
 })

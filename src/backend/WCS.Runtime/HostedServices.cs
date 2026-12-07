@@ -148,3 +148,24 @@ public sealed class DatabaseSeedHostedService(IServiceScopeFactory scopes, ILogg
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
+
+/// <summary>CR-142: compares the stock of every Buffer with its rack sensor. Read only; an error never stops the loop.</summary>
+public sealed class BufferSensorHostedService(IServiceScopeFactory scopes, IOptions<BufferSensorOptions> options, ILogger<BufferSensorHostedService> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(1, options.Value.EvaluateSeconds)));
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<BufferSensorService>().EvaluateAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Buffer sensor comparison failed");
+            }
+        }
+    }
+}
