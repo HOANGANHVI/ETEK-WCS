@@ -19,5 +19,6 @@
 .support-foot { margin-top: 16px; font-size: var(--fs-xs); }
 .support-figures { display: grid; gap: 14px; }
 .support-figure { margin: 0; border: 1px solid var(--line, #d8dde6); border-radius: 8px; overflow: hidden; background: var(--panel, #fff); }
-.support-figure img { display: block; width: 100%; height: auto; max-height: 420px; object-fit: contain; object-position: top; background: #f4f6fa; }
+.support-figure a { display: block; max-height: 560px; overflow-y: auto; background: #f4f6fa; }
+.support-figure img { display: block; width: 100%; height: auto; }
 .support-figure figcaption { padding: 8px 10px; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted, #556); }
