@@ -46,7 +46,7 @@ public interface ISimulatorControl
 /// REAL_READ_WRITE) and exposes snapshots. A real connection is opened only when BOTH the deployment guard and the Admin switch allow it.
 /// </summary>
 public sealed class PlcRuntime(IServiceScopeFactory scopes, IOptions<PlcRuntimeOptions> options, IPlcEndpointFactory factory, IPlcEvents events, IClock clock,
-    ILogger<PlcRuntime> logger, IPlcWriteAudit? writeAudit = null) : IPlcRuntime
+    ILogger<PlcRuntime> logger, IPlcWriteAudit? writeAudit = null) : IPlcRuntime, IBufferSensorSource
 {
     private readonly ConcurrentDictionary<string, PlcWorker> _workers = new();
     private readonly SemaphoreSlim _sync = new(1, 1);
@@ -72,6 +72,9 @@ public sealed class PlcRuntime(IServiceScopeFactory scopes, IOptions<PlcRuntimeO
     public StationSnapshot? Station(string stationId, bool admin) => Handler(stationId)?.Snapshot(admin);
     public StationIoHandler? Handler(string stationId) => _workers.Values.SelectMany(w => w.Stations).FirstOrDefault(s => s.StationId == stationId);
     public PlcWorker? Worker(string plcId) => _workers.GetValueOrDefault(plcId);
+
+    /// <summary>CR-142: the latest Buffer sensor values of every PLC worker (unknown where the link is down).</summary>
+    public IReadOnlyList<BufferSensorReading> Readings() => _workers.Values.SelectMany(w => w.BufferReadings()).ToList();
 
     public async Task StartAsync(CancellationToken ct = default)
     {
@@ -121,6 +124,7 @@ public sealed class PlcRuntime(IServiceScopeFactory scopes, IOptions<PlcRuntimeO
         var stations = await repo.ListStationsAsync(ct);
         var catalog = scope.ServiceProvider.GetService<IPlcTemplateProvider>();
         var stored = await repo.ListPointsAsync(onlyPlc, null, ct);
+        var bufferSensors = await LoadBufferSensorsAsync(scope.ServiceProvider, ct);   // CR-142
         var points = stored.Where(p => catalog?.IsCurrent(p.SignalName) ?? true).ToList();   // CR-046: rows of an earlier IO map are neither polled nor writable
         var result = new List<PlcWorker>();
         foreach (var c in (await repo.ListConnectionsAsync(ct)).Where(c => onlyPlc is null || c.Id == onlyPlc))
@@ -139,11 +143,20 @@ public sealed class PlcRuntime(IServiceScopeFactory scopes, IOptions<PlcRuntimeO
             var cfg = new PlcEndpointConfig(c.Id, c.IpAddress, c.Port, c.Protocol, c.NetworkNumber, c.PcNumber, c.ModuleIoNumber, c.PlcStationNumber, c.MonitoringTimer, c.TimeoutMs, c.PollingIntervalMs,
                 c.ConnectTimeoutMs, c.ReadTimeoutMs, c.WriteTimeoutMs, c.XyAddressBase, c.WAddressBase);
             result.Add(new PlcWorker(c.Id, c.Name, mode, o, cfg, enabled, why, handlers, factory, events, clock,
-                new PlcHeartbeatSetting(c.HeartbeatEnabled, catalog?.PlcSignalAddress(c.Id, "HeartBit"))));   // CR-136
+                new PlcHeartbeatSetting(c.HeartbeatEnabled, catalog?.PlcSignalAddress(c.Id, "HeartBit")),   // CR-136
+                bufferSensors.Where(b => b.PlcId == c.Id).Select(b => new BufferSensorPoint(b.LocationCode, b.Address!)).ToList()));   // CR-142
             LogWriteGuardCheck(c.Id, mode, o, handlers);
             LogConfigSnapshot(c, cfg, mode, enabled, why, handlers);
         }
         return result;
+    }
+
+    /// <summary>CR-142: the Buffer sensors an Admin has set up (PLC and bit chosen, switched on). None when the feature is off.</summary>
+    private static async Task<List<BufferSensor>> LoadBufferSensorsAsync(IServiceProvider sp, CancellationToken ct)
+    {
+        if (sp.GetService<IOptions<BufferSensorOptions>>()?.Value.Enabled == false) return [];
+        var store = sp.GetService<IBufferSensorStore>();
+        return store is null ? [] : (await store.ListAsync(ct)).Where(s => s.IsReadable).ToList();
     }
 
     /// <summary>One structured line per PLC at start and at every reload: what is configured and why a connection will (not) be attempted. Contains no secret.</summary>

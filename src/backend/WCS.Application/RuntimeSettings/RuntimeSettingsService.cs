@@ -25,6 +25,9 @@ public sealed record NetworkSettings(bool AllowNetworkProbe, string FleetSource)
 
 public sealed record PlcSwitchSettings(PlcRuntimeMode Mode, bool AllowLiveConnection, bool WriteEnabled);
 
+/// <summary>CR-143: who chooses the AMR (Legacy | RcsManaged) and the WCS limit of tasks in flight (0 = no limit set by WCS).</summary>
+public sealed record DispatchSettings(string Mode, int MaxInFlightTasks);
+
 /// <summary>One group as the UI shows it. <c>Saved</c> = false: the values come from the deployment configuration.</summary>
 public sealed record SettingsGroup<T>(T Values, bool Saved, DateTimeOffset? UpdatedAt, string? UpdatedBy);
 
@@ -32,7 +35,8 @@ public sealed record SettingsGroup<T>(T Values, bool Saved, DateTimeOffset? Upda
 /// <param name="Problems">What is still missing before a task or leg can be sent to the real RCS.</param>
 /// <param name="FlowLocations">Every location the task flows name: each needs a position code before the mode can be switched to Real.</param>
 public sealed record RuntimeSettingsView(SettingsGroup<RealRcsSettings> RealRcs, string CallbackPath, IReadOnlyList<string> Problems,
-    SettingsGroup<NetworkSettings> Network, SettingsGroup<PlcSwitchSettings> Plc, int PlcWriteDeclarations, IReadOnlyList<string> PlcReservedAddresses, IReadOnlyList<string> FlowLocations);
+    SettingsGroup<NetworkSettings> Network, SettingsGroup<PlcSwitchSettings> Plc, int PlcWriteDeclarations, IReadOnlyList<string> PlcReservedAddresses, IReadOnlyList<string> FlowLocations,
+    SettingsGroup<DispatchSettings>? Dispatch = null);   // CR-143 (additive)
 
 public interface IRuntimeSettingsRepository
 {
@@ -52,9 +56,9 @@ public sealed class LiveOptions<T>(Func<T> current) : IOptions<T> where T : clas
 /// Snapshots are cached and replaced as a whole. Saving never sends anything to the RCS or a PLC.
 /// </summary>
 public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptionsFactory<RealDispatchOptions> realFactory, IOptionsFactory<RcsFleetOptions> fleetFactory,
-    IOptionsFactory<PlcRuntimeOptions> plcFactory, IOptionsFactory<NetworkSwitches> networkFactory, IServiceProvider services, ILogger<RuntimeSettingsService> logger)
+    IOptionsFactory<PlcRuntimeOptions> plcFactory, IOptionsFactory<NetworkSwitches> networkFactory, IOptionsFactory<DispatchOptions> dispatchFactory, IServiceProvider services, ILogger<RuntimeSettingsService> logger)
 {
-    public const string RealRcsKind = "RealRcs", NetworkKind = "Network", PlcKind = "Plc";
+    public const string RealRcsKind = "RealRcs", NetworkKind = "Network", PlcKind = "Plc", DispatchKind = "Dispatch";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
     private readonly object _gate = new();
@@ -64,6 +68,7 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
     private RealDispatchOptions? _real;
     private RcsFleetOptions? _fleetConfigured, _fleetReal;
     private PlcRuntimeOptions? _plc;
+    private DispatchOptions? _dispatch;
 
     // ------------------------------------------------------------------ the effective options
     public RealDispatchOptions RealDispatch { get { lock (_gate) return _real ??= BuildReal(); } }
@@ -83,6 +88,12 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
     }
 
     public PlcRuntimeOptions Plc { get { lock (_gate) return _plc ??= BuildPlc(); } }
+
+    /// <summary>CR-143: the dispatch options in force now (an Admin's saved mode replaces the deployment value; the other tuning values stay from the configuration).</summary>
+    public DispatchOptions Dispatch { get { lock (_gate) return _dispatch ??= BuildDispatch(); } }
+
+    /// <summary>True when an Admin has saved the dispatch mode (the deployment value is then only the first value).</summary>
+    public bool DispatchSaved { get { lock (_gate) return _rows.ContainsKey(DispatchKind); } }
 
     public bool AllowNetworkProbe => Stored<NetworkSettings>(NetworkKind)?.AllowNetworkProbe ?? networkFactory.Create(Options.DefaultName).AllowNetworkProbe;
 
@@ -112,6 +123,14 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         return o;
     }
 
+    private DispatchOptions BuildDispatch()
+    {
+        var o = dispatchFactory.Create(Options.DefaultName);
+        if (!_rows.TryGetValue(DispatchKind, out var row) || JsonSerializer.Deserialize<DispatchSettings>(row.SettingsJson, Json) is not { } s) return o;
+        o.Mode = s.Mode; o.MaxInFlightTasks = s.MaxInFlightTasks;
+        return o;
+    }
+
     private PlcRuntimeOptions BuildPlc()
     {
         var o = plcFactory.Create(Options.DefaultName);
@@ -133,7 +152,7 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         lock (_gate)
         {
             _rows = rows.ToDictionary(r => r.Kind);
-            _real = null; _fleetConfigured = null; _fleetReal = null; _plc = null;
+            _real = null; _fleetConfigured = null; _fleetReal = null; _plc = null; _dispatch = null;
             _loaded = true;
         }
     }
@@ -151,7 +170,8 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
             0, [],   // CR-125: no deployment declaration and no reserved list any more (fields kept for the API)
             services.GetService<WCS.Application.Flows.IFlowCatalog>()?.All
                 .SelectMany(f => f.AllowedRequestStations.Concat(f.SourceGroups.SelectMany(g => g)).Concat(f.DestinationGroups.SelectMany(g => g)))
-                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList() ?? []);
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList() ?? [],
+            Group(DispatchKind, new DispatchSettings(Dispatch.IsRcsManaged ? DispatchOptions.RcsManagedMode : DispatchOptions.Legacy, Dispatch.MaxInFlightTasks)));
     }
 
     private SettingsGroup<T> Group<T>(string kind, T values)
@@ -176,6 +196,27 @@ public sealed class RuntimeSettingsService(IServiceScopeFactory scopes, IOptions
         var source = new[] { "Simulator", "Real" }.FirstOrDefault(x => x.Equals(input.FleetSource?.Trim(), StringComparison.OrdinalIgnoreCase))
             ?? throw AppException.Validation("SETTINGS_INVALID", "The fleet source is Simulator or Real.");
         return SaveAsync(NetworkKind, input with { FleetSource = source }, reason, actor, $"network probe {input.AllowNetworkProbe}, fleet source {source}", ct);
+    }
+
+    /// <summary>
+    /// CR-143: switches who chooses the AMR. Allowed only when no task or leg of the OTHER mode is still active (same guard as the start-up check); nothing is converted, reassigned or deleted.
+    /// Takes effect at once for new work (the options are read live).
+    /// </summary>
+    public async Task SaveDispatchAsync(DispatchSettings input, string reason, string actor, CancellationToken ct = default)
+    {
+        if (!DispatchOptions.IsValidMode(input.Mode)) throw AppException.Validation("SETTINGS_INVALID", "The dispatch mode is Legacy or RcsManaged.");
+        if (input.MaxInFlightTasks is < 0 or > 1000) throw AppException.Validation("SETTINGS_INVALID", "The task limit is 0 (no limit set by WCS) to 1000.");
+        var mode = string.Equals(input.Mode, DispatchOptions.RcsManagedMode, StringComparison.OrdinalIgnoreCase) ? DispatchOptions.RcsManagedMode : DispatchOptions.Legacy;
+        await ReloadAsync(ct);
+        var changesMode = !string.Equals(mode, Dispatch.IsRcsManaged ? DispatchOptions.RcsManagedMode : DispatchOptions.Legacy, StringComparison.Ordinal);
+        if (changesMode)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var check = await scope.ServiceProvider.GetRequiredService<DispatchModeGuard>().CheckAsync(mode, ct);
+            if (!check.Allowed)
+                throw AppException.Rejected("DISPATCH_MODE_CHANGE_REFUSED", $"{check.ActiveTasks} unfinished task(s) and {check.ActiveLegs} leg(s) on their way still belong to '{check.OtherMode}'. Let them finish (or cancel them in WCS and the RCS), then switch. Nothing was converted, reassigned or deleted.");
+        }
+        await SaveAsync(DispatchKind, new DispatchSettings(mode, input.MaxInFlightTasks), reason, actor, $"dispatch mode {mode}, tasks in flight limit {input.MaxInFlightTasks}", ct);
     }
 
     public Task SavePlcAsync(PlcSwitchSettings input, bool confirmRealPlc, bool production, string reason, string actor, CancellationToken ct = default)

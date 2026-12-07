@@ -8,8 +8,11 @@ export interface RealRcsSettings {
 export interface NetworkSettings { allowNetworkProbe: boolean; fleetSource: 'Simulator' | 'Real' }
 export type PlcModeName = 'Simulator' | 'RealReadOnly' | 'RealReadWrite'
 export interface PlcSwitchSettings { mode: PlcModeName; allowLiveConnection: boolean; writeEnabled: boolean }
+export type DispatchModeName = 'Legacy' | 'RcsManaged'
+export interface DispatchSettings { mode: DispatchModeName; maxInFlightTasks: number }   // CR-143
 export interface SettingsGroup<T> { values: T; saved: boolean; updatedAt: string | null; updatedBy: string | null }
 export interface RuntimeSettingsView {
   realRcs: SettingsGroup<RealRcsSettings>; callbackPath: string; problems: string[]
   network: SettingsGroup<NetworkSettings>; plc: SettingsGroup<PlcSwitchSettings>; plcWriteDeclarations: number; plcReservedAddresses: string[]; flowLocations: string[]
+  dispatch?: SettingsGroup<DispatchSettings> | null
 }

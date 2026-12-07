@@ -13,6 +13,7 @@ public sealed record StartOrderRequest([property: Required, StringLength(200)] s
     [property: Required] string RequestType, string? RackKind, string? ProcessCode);
 /// <param name="Force">CR-130: cancel in WCS although the RCS refused or did not answer cancelTask (the person checked that the AMR does not run the task).</param>
 public sealed record CancelOrderRequest([property: StringLength(500)] string? Reason, bool Force = false);
+public sealed record CloseReconcileRequest([property: StringLength(40)] string? Outcome, [property: StringLength(500)] string? Reason, bool Confirmed);   // CR-144
 public sealed record ConfirmDropRequest(string? ExternalRackId);
 public sealed record TransactionAdvanceRequest([property: Required] string State);
 public sealed record TransactionObserveRequest([property: Range(1, 9)] int Step);
@@ -90,6 +91,11 @@ public static class RoutingEndpoints
         orders.MapPost("orders/{id:guid}/release-racks", async (HttpContext c, Guid id, CancelOrderRequest r, IRouteEngine engine, CancellationToken ct) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, "ROUTING_ORDER_RELEASE_RACKS", "TransportOrder", id.ToString(), r.Reason,
                 () => engine.ReleaseRacksAsync(id, r.Reason ?? "", c.Actor().Username, ct), x => new { x.State, x.RacksHeld }))).RequireAuthorization(admin);
+
+        // CR-144: an Admin closes an order that waits for reconciliation (Cancel / Fail / Complete), with a required reason and the confirmation that the site and the RCS were checked. Audited.
+        orders.MapPost("orders/{id:guid}/close-reconcile", async (HttpContext c, Guid id, CloseReconcileRequest r, IRouteEngine engine, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, "RECONCILE_ORDER_CLOSE", "TransportOrder", id.ToString(), new { r.Outcome, r.Reason },
+                () => engine.CloseReconciliationAsync(id, r.Outcome ?? "", r.Reason ?? "", r.Confirmed, c.Actor().Username, ct), x => new { x.State, outcome = r.Outcome, reason = r.Reason, confirmed = r.Confirmed }))).RequireAuthorization(admin);
 
         // physical-event inputs (simulator / AGV system / operator confirmation). Admin only: they move inventory.
         orders.MapPost("legs/{id:guid}/pick", async (HttpContext c, Guid id, IRouteEngine engine, CancellationToken ct) =>

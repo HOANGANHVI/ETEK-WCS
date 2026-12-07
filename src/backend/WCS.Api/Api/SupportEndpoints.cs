@@ -35,7 +35,7 @@ public static class SupportEndpoints
                 if (int.TryParse(a.Battery?.Trim().TrimEnd('%'), out var b) && b >= 0 && b <= 100 && b < o.LowBatteryPercent) low.Add((a.RobotCode, b));
 
             int stuck = 0, failed = 0, reconcile = 0, errors = 0; string? top = null;
-            IReadOnlyList<SupportItem> heldStations = [], orphanOrders = [];
+            IReadOnlyList<SupportItem> heldStations = [], orphanOrders = [], bufferMismatches = [];
             if (dbOk)
             {
                 var stuckBefore = now.AddMinutes(-Math.Max(1, o.StuckMinutes));
@@ -61,6 +61,8 @@ public static class SupportEndpoints
                         orphans.Add(new SupportItem(w.RequestLocationCode, w.State.ToString(), (int)(now - w.CreatedAt).TotalMinutes, w.Id.ToString("N")[..8]));
                 }
                 orphanOrders = orphans.Take(8).ToList();
+                bufferMismatches = (await db.BufferMismatches.AsNoTracking().Where(m => m.Status == WCS.Domain.Plc.BufferMismatchStatus.Open).OrderBy(m => m.DetectedAt).Take(8).ToListAsync(ct))
+                    .Select(m => new SupportItem(m.LocationCode, (m.InventoryOccupied ? "StockRack" : "StockEmpty") + "/" + (m.SensorOccupied ? "SensorRack" : "SensorEmpty"), (int)(now - m.DetectedAt).TotalMinutes, "")).ToList();   // CR-142
                 var since = now.AddMinutes(-Math.Max(1, o.RecentErrorMinutes));
                 var recent = db.SystemLog.AsNoTracking().Where(l => l.OccurredAt > since && (l.Level == "Error" || l.Level == "Critical"));
                 errors = await recent.CountAsync(ct);
@@ -70,7 +72,7 @@ public static class SupportEndpoints
 
             var snapshot = new SupportSnapshot(now, dbOk, scheduler.LastRunAt is null || now - scheduler.LastRunAt > TimeSpan.FromMilliseconds(Math.Max(10_000, schedulerOptions.Value.TickIntervalMs * 10)), scheduler.LastError, mode.Current.Mode.ToString(),
                 guard.Allowed, guard.Code, fleetView.Connection, fleetView.SimulatedData, fleetView.Count, fleetView.FreshCount, fleetView.LastErrorCode,
-                plcs, low, stuck, failed, reconcile, errors, top, o.StuckMinutes, o.RecentErrorMinutes, heldStations, orphanOrders);
+                plcs, low, stuck, failed, reconcile, errors, top, o.StuckMinutes, o.RecentErrorMinutes, heldStations, orphanOrders, bufferMismatches);
             var report = SupportEvaluator.Evaluate(snapshot);
             var areas = (area ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (areas.Count > 0)

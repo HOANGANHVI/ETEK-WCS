@@ -15,7 +15,7 @@ If sources conflict, do not choose one silently. Record the conflict and request
 
 ## 2. Protected business rules
 
-- Task concurrency is `PER_AGV`: at most one active task per AGV; AGV1 and AGV2 may operate concurrently.
+- Task concurrency is `PER_AGV` in the `Legacy` dispatch mode: at most one active task per AGV; AGV1 and AGV2 may operate concurrently. (CR-143, 2026-12-07, owner decision: when the RCS manages the fleet, mode `RcsManaged`, WCS only sends the order and applies no per-AGV limit; an Admin switches the mode in the UI, only while no task or leg of the old mode is active. Legacy code is kept.)
 - BP-04 (slide 8: B1/B2 has free position and requires full rack) is `REVIEW`. Do not implement until approved. (CR-115, 2026-12-03: the Phase 1 BP flows are retired from operation – `ProcessFlows:LegacyEnabled = false`; BP-04 remains not implemented. CR-116, 2026-12-03: the definitions of the flows BP-01..BP-06 are removed from the product configuration; the Phase 1 task engine and its history are kept.)
 - WCS owns business rack inventory and location state.
 - A3/A4 and D1/D2: the `UNCHANGED` protection was removed by the project owner on 2026-11-28 (CR-073). Their approved Phase 2 process is the direct rack exchange PH2-05/PH2-06 (both directions together, two AGVs, no buffer, one exchange at a time; after a failed pick the other AMR keeps its rack and waits for an Admin). CR-121 (2026-12-03): when one station gives a rack (1) and the other asks to receive one (2), the rack goes one way; the exchange is preferred when both give a rack; a request alone waits. Change it only through a Change Request.

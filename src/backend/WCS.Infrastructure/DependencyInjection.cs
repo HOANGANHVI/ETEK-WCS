@@ -68,6 +68,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<WCS.Application.Abstractions.IMaintenanceStore, WCS.Infrastructure.Maintenance.MaintenanceStore>();   // CR-026
         services.AddScoped<WCS.Application.Startup.IStartupResetStore, WCS.Infrastructure.Startup.StartupResetStore>();   // CR-141
+        services.AddScoped<WCS.Application.Plc.IBufferSensorStore, WCS.Infrastructure.Plc.BufferSensorStore>();   // CR-142
         services.AddScoped<WCS.Application.Abstractions.IMaintenanceGate, WCS.Infrastructure.Maintenance.MaintenanceGate>();
         services.AddScoped<WCS.Application.ConfigTransfer.IConfigTransferStore, WCS.Infrastructure.ConfigTransfer.ConfigTransferStore>();   // CR-026
         // CR-032: RCS Diagnostics & Manual API Tester (Admin only): own HTTP path to the saved RCS connection, history repository, in-memory gate / last checks

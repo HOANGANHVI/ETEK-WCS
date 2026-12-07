@@ -15,6 +15,7 @@ import { ConfigPill } from './plc/plcUi'
 import { IoMapSequence, IoMapSheetTable } from './plc/IoMapSheet'
 import { canRestore, filterSheetRows, plcOptions, readState, rowBreakdown, sheetRows, stationOptions, writeState } from '../lib/plcIoMap'
 import { AddressOriginPill } from './plc/AddressOriginPill'
+import { BufferSensorPanel } from '../components/BufferSensorPanel'
 
 const STATUSES = ['NEEDS_CONFIGURATION', 'CONFIGURED', 'APPROVED'] as const
 
@@ -67,6 +68,7 @@ export function PlcIoMappingPage() {
     <>
       <PageHeader title={t('plc.ioTitle')} />
       {notice && <div className="notice notice-ok" role="status">{notice}</div>}
+      <BufferSensorPanel admin configure />   {/* CR-142 */}
       {actionError && <div className="notice notice-bad" role="alert">{actionError}</div>}
       <Panel title={t('plc.filters')} subtitle={t('plc.filterSummary', { total: counts.total, configured: counts.configured, pollable: counts.pollable })}>
         <div className="form-grid">

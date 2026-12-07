@@ -36,6 +36,7 @@ public static class SupportCodes
     public const string Reconcile = "SUP_RECONCILE";
     public const string StationHeld = "SUP_STATION_HELD";   // CR-140
     public const string OrderOrphan = "SUP_ORDER_ORPHAN";   // CR-140
+    public const string BufferMismatch = "SUP_BUFFER_MISMATCH";   // CR-142
     public const string RecentErrors = "SUP_RECENT_ERRORS";
 }
 
@@ -51,7 +52,8 @@ public sealed record SupportSnapshot(
     string FleetConnection, bool FleetSimulated, int FleetCount, int FleetFresh, string? FleetErrorCode,
     IReadOnlyList<SupportPlc> Plcs, IReadOnlyList<(string RobotCode, int Battery)> LowBatteryAmrs,
     int StuckTasks, int FailedTasks24h, int ReconcileTasks, int RecentErrors, string? TopErrorCode, int StuckMinutes, int RecentErrorMinutes,
-    IReadOnlyList<SupportItem>? HeldStations = null, IReadOnlyList<SupportItem>? OrphanOrders = null);   // CR-140
+    IReadOnlyList<SupportItem>? HeldStations = null, IReadOnlyList<SupportItem>? OrphanOrders = null,   // CR-140
+    IReadOnlyList<SupportItem>? BufferMismatches = null);   // CR-142
 
 /// <param name="Code">The problem code (SUP_*).</param>
 /// <param name="Subject">What it is about (a PLC, an AMR, "RCS", "Hệ thống"...); stable text, no secrets.</param>
@@ -135,6 +137,9 @@ public static class SupportEvaluator
         Check("Inventory", "Tồn kho cần đối soát", () =>
         {
             if (s.ReconcileTasks > 0) f.Add(new(SupportCodes.Reconcile, SupportSeverity.Error, "Inventory", "Đối soát", Ev(("count", s.ReconcileTasks.ToString()))));
+            // CR-142: a Buffer whose rack sensor and stock disagree for longer than the stable time. Only reported: the stock is never changed here.
+            foreach (var b in (s.BufferMismatches ?? []).Take(8))
+                f.Add(new(SupportCodes.BufferMismatch, SupportSeverity.Warning, "Inventory", b.Station, Ev(("state", b.State), ("minutes", b.AgeMinutes.ToString()))));
         });
 
         Check("Log", "Lỗi gần đây trong nhật ký hệ thống", () =>

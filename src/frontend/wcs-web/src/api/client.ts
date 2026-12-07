@@ -19,7 +19,7 @@ import type { AddPlcBody, QueueAlert, StartableProcess, QueueScopeResult, Refere
 import type {
   ApplyBody, ApplyResult, ExportDependencyReport, ImportPlan, MaintenanceView, ProductModelInfo, Selection, TransferGroup, TransferGroupId, TransferStatus, UploadResult,
 } from './configTransferTypes'
-import type { NetworkSettings, PlcSwitchSettings, RealRcsSettings, RuntimeSettingsView } from './runtimeSettingsTypes'
+import type { DispatchSettings, NetworkSettings, PlcSwitchSettings, RealRcsSettings, RuntimeSettingsView } from './runtimeSettingsTypes'
 import type { Trip, TripSummary, TripTemplate, TripTemplateInput } from './rcsTripTypes'
 import type { LegPlan, PlcPlanLog, RcsPlan, RcsPlanDefinition, PlanAttention } from './rcsPlanTypes'
 import type { RackBlocker } from '../lib/rackBlock'
@@ -148,6 +148,9 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return text ? `?${text}` : ''
 }
 
+export type BufferSensor = { locationCode: string; name: string; plcId: string | null; address: string | null; enabled: boolean; defaultAddress: string; racks: number; inventoryOccupied: boolean; sensorOccupied: boolean | null; quality: string; readAt: string | null; check: 'Match' | 'Mismatch' | 'Unknown' | 'Skipped'; reconciliationRequired: boolean; busy: boolean; updatedBy: string | null; updatedAt: string | null }
+export type BufferMismatch = { id: string; locationCode: string; inventoryOccupied: boolean; sensorOccupied: boolean; rackCount: number; detectedAt: string; status: 'Open' | 'Resolved'; resolvedAt: string | null; resolvedBy: string | null; note: string | null }
+
 const realApi = {
   health: () => request<SystemHealth>('/api/system/health'),
   // CR-038: operating mode (Simulator / Real AGV) and the RCS message log. The server decides; the page only asks.
@@ -192,6 +195,7 @@ const realApi = {
   runtimeSettings: () => request<RuntimeSettingsView>('/api/runtime-settings'),
   saveRealRcsSettings: (body: { settings: RealRcsSettings; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/real-rcs', { method: 'PUT', body: JSON.stringify(body) }),
   saveNetworkSettings: (body: { settings: NetworkSettings; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/network', { method: 'PUT', body: JSON.stringify(body) }),
+  saveDispatchSettings: (body: { settings: DispatchSettings; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/dispatch', { method: 'PUT', body: JSON.stringify(body) }),   // CR-143
   savePlcSettings: (body: { settings: PlcSwitchSettings; confirmRealPlc: boolean; reason: string }) => request<RuntimeSettingsView>('/api/runtime-settings/plc', { method: 'PUT', body: JSON.stringify(body) }),
   taskConfirm: (taskId: string, leg: 'pick' | 'drop') => request<{ outcome: string; message: string }>(`/api/tasks/${taskId}/confirm-${leg}`, { method: 'POST' }),
   // CR-080: execution timeline
@@ -275,6 +279,11 @@ const realApi = {
   // PLC monitoring and configuration (CR-002)
   downloadDiagExport,
   supportDiagnose: (area?: string) => request<SupportReport>('/api/support/diagnose' + (area ? `?area=${encodeURIComponent(area)}` : ''), { method: 'POST' }),
+  // CR-142: rack sensor of the Buffers (read only); Admin sets the PLC and the bit
+  bufferSensors: () => request<BufferSensor[]>('/api/buffers/sensors'),
+  bufferSensorSave: (code: string, body: { plcId: string | null; address: string | null; enabled: boolean }) => request<BufferSensor>(`/api/buffers/sensors/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  bufferMismatches: () => request<BufferMismatch[]>('/api/buffers/mismatches?take=100'),
+  bufferMismatchResolve: (id: string, note: string) => request<BufferMismatch>(`/api/buffers/mismatches/${id}/resolve`, { method: 'POST', body: JSON.stringify({ note }) }),
   startupState: () => request<{ hasOldData: boolean; counts: { openOrders: number; openTransactions: number; openLegacyTasks: number; activeReservations: number; racks: number }; confirmText: string }>('/api/system/startup'),
   startupReset: (confirm: string) => request<{ before: { racks: number; openOrders: number; openTransactions: number; openLegacyTasks: number; activeReservations: number }; after: { racks: number; openOrders: number; openTransactions: number; openLegacyTasks: number; activeReservations: number }; ordersCancelled: number; notes: string[] }>('/api/system/startup/reset', { method: 'POST', body: JSON.stringify({ confirm }) }),
   diagExportOptions: () => request<DiagExportOptions>('/api/diagnostics/export-options'),
@@ -326,6 +335,7 @@ const realApi = {
   stationBoard: () => request<StationBoardRow[]>('/api/operations/stations'),
   stationClear: (station: string, reason: string) => request<StationBoardRow | null>(`/api/operations/stations/${encodeURIComponent(station)}/clear`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingCancel: (id: string, reason?: string, force = false) => request<Order>(`/api/routing/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason, force }) }),   // CR-130: force after an RCS refusal
+  routingCloseReconcile: (id: string, outcome: 'Cancel' | 'Fail' | 'Complete', reason: string) => request<Order>(`/api/routing/orders/${id}/close-reconcile`, { method: 'POST', body: JSON.stringify({ outcome, reason, confirmed: true }) }),   // CR-144
   routingReleaseRacks: (id: string, reason: string) => request<Order>(`/api/routing/orders/${id}/release-racks`, { method: 'POST', body: JSON.stringify({ reason }) }),
   routingPick: (legId: string) => request<unknown>(`/api/routing/legs/${legId}/pick`, { method: 'POST' }),
   routingDrop: (legId: string) => request<unknown>(`/api/routing/legs/${legId}/drop`, { method: 'POST', body: JSON.stringify({}) }),
@@ -463,6 +473,8 @@ const demoApi: typeof realApi = {
   ...demoDataApi,
   removedLocations: () => Promise.resolve([]),   // CR-057: the demo data has no removed location
   rcsMap: () => Promise.resolve(null),   // CR-065: Demo Mode has no imported map
+  bufferSensors: () => Promise.resolve([]),   // CR-142: Demo Mode has no PLC
+  bufferMismatches: () => Promise.resolve([]),
   amrLive: () => Promise.resolve({ active: false, paused: false, speedMultiplier: 1, connected: false, mapId: null, mapCode: null, robots: [], runs: [] }),
   login: async (u, p) => { const me = await realApi.login(u, p); setDemoSessionRole(me.role); return me },
   me: async () => { try { const me = await realApi.me(); setDemoSessionRole(me.role); return me } catch (e) { setDemoSessionRole(null); throw e } },

@@ -6,6 +6,7 @@ import { Async, EmptyState, OccupancyPill, PageHeader, Panel, RackPill } from '.
 import { StackedSummary, type SummaryItem } from '../components/charts'
 import { hasRole, useAuth } from '../auth/AuthContext'
 import { RackDialog, type RackDialogState } from './RackDialog'
+import { BufferSensorPanel } from '../components/BufferSensorPanel'
 import { useApi } from '../hooks/useApi'
 import { useCodeMaps } from '../hooks/useLookups'
 import { floorPlan } from '../lib/floorPlan'
@@ -109,6 +110,7 @@ export function InventoryPage() {
   return (
     <>
       <PageHeader title={t('inventory.title')} />
+      <BufferSensorPanel admin={hasRole(user, 'Admin')} />   {/* CR-142 */}
       {notice && <div className="notice notice-ok" role="status">{notice}</div>}
       <Panel title={t('inventory.sumTitle')} subtitle={t('inventory.sumSub', { n: racks.data?.length ?? 0 })} className="mb">
         <StackedSummary items={rackSummary} ariaLabel={t('inventory.sumTitle')} emptyTitle={t('inventory.sumEmpty')} />

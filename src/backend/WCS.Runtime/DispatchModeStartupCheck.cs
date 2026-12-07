@@ -17,6 +17,7 @@ public sealed class DispatchModeStartupCheck(IServiceScopeFactory scopes, Dispat
         try
         {
             await using var scope = scopes.CreateAsyncScope();
+            if (scope.ServiceProvider.GetService<WCS.Application.RuntimeSettings.RuntimeSettingsService>() is { } settings) await settings.EnsureLoadedAsync(cancellationToken);   // CR-143: the mode an Admin saved
             check = await scope.ServiceProvider.GetRequiredService<DispatchModeGuard>().CheckAsync(state.EffectiveMode, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

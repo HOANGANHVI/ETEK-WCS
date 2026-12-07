@@ -124,6 +124,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [releaseReason, setReleaseReason] = useState<string | null>(null)   // CR-042: null = dialog closed
+  const [closeRecon, setCloseRecon] = useState<{ outcome: 'Cancel' | 'Fail' | 'Complete'; reason: string; checked: boolean } | null>(null)   // CR-144: null = dialog closed
   const [cancelReason, setCancelReason] = useState<string | null>(null)   // CR-047: null = dialog closed
   // CR-130: after the RCS refused or did not answer cancelTask, the person may cancel in WCS anyway, once checked
   const [forceOffered, setForceOffered] = useState(false)
@@ -141,7 +142,7 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true); setError(null)
-    try { await fn(); setDialog(null); setReleaseReason(null); setCancelReason(null); setRecreateAt(null); detail.reload() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
+    try { await fn(); setDialog(null); setReleaseReason(null); setCancelReason(null); setRecreateAt(null); setCloseRecon(null); detail.reload() } catch (e) { setError(describeError(e)) } finally { setBusy(false) }
   }
 
   return (
@@ -149,7 +150,11 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
       <Async state={detail} empty={{ title: t('routing.none') }}>
         {({ order, events, commands }) => (
           <>
-            {order.state === 'ReconciliationRequired' && <div className="notice notice-warn" role="alert">{t('routing.reconNotice')}</div>}
+            {order.state === 'ReconciliationRequired' && (
+              <div className="notice notice-warn" role="alert">{t('routing.reconNotice')}{' '}
+                {isAdmin && <Button size="sm" variant="danger" onClick={() => { setError(null); setCloseRecon({ outcome: 'Cancel', reason: '', checked: false }) }}>{t('linked.closeReconBtn')}</Button>}
+              </div>
+            )}
             {error && <div className="notice notice-error" role="alert">{error}</div>}
             {canOperate && orderIsOpen(order.state) && (   /* CR-127: an Operator cancels too */
               <div className="btn-row">
@@ -294,6 +299,22 @@ export function OrderDetailPanel({ id, className }: { id: string; className?: st
             <Button variant="primary" disabled={busy} onClick={() => run(async () => { const r = await api.routingRecreate(id); setRecreated(r.station) })}>{t('routing.confirm')}</Button></>}>
           <p>{t('linked.recreateOrderBody', { station: recreateAt })}</p>
           {error && <div className="notice notice-error" role="alert">{error}</div>}
+        </Modal>
+      )}
+      {closeRecon && (
+        <Modal title={t('linked.closeReconTitle')} onClose={() => setCloseRecon(null)}
+          footer={<><Button onClick={() => setCloseRecon(null)}>{t('routing.closeDialog')}</Button>
+            <Button variant="danger" disabled={busy || !closeRecon.reason.trim() || !closeRecon.checked} onClick={() => run(() => api.routingCloseReconcile(id, closeRecon.outcome, closeRecon.reason.trim()))}>{t('routing.confirm')}</Button></>}>
+          <p>{t('linked.closeReconBody')}</p>
+          {error && <div className="notice notice-error" role="alert">{error}</div>}
+          <label>{t('linked.closeReconOutcome')}
+            <select value={closeRecon.outcome} onChange={(e) => setCloseRecon({ ...closeRecon, outcome: e.target.value as 'Cancel' | 'Fail' | 'Complete' })}>
+              <option value="Cancel">{t('linked.closeReconCancel')}</option>
+              <option value="Fail">{t('linked.closeReconFail')}</option>
+              <option value="Complete">{t('linked.closeReconComplete')}</option>
+            </select></label>
+          <label>{t('linked.releaseRacksReason')}<input type="text" value={closeRecon.reason} maxLength={500} onChange={(e) => setCloseRecon({ ...closeRecon, reason: e.target.value })} /></label>
+          <label className="inline-check"><input type="checkbox" checked={closeRecon.checked} onChange={(e) => setCloseRecon({ ...closeRecon, checked: e.target.checked })} /> {t('linked.closeReconCheck')}</label>
         </Modal>
       )}
       {releaseReason !== null && (

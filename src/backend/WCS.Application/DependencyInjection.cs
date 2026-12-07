@@ -38,7 +38,7 @@ public static class DependencyInjection
         var dispatchMode = configuration[$"{Fleet.DispatchOptions.SectionName}:Mode"];
         if (dispatchMode is not null && !Fleet.DispatchOptions.IsValidMode(dispatchMode))
             throw new NotSupportedException($"Rcs:Dispatch:Mode '{dispatchMode}' is not valid. Use '{Fleet.DispatchOptions.Legacy}' or '{Fleet.DispatchOptions.RcsManagedMode}'.");
-        services.Configure<Fleet.DispatchOptions>(configuration.GetSection(Fleet.DispatchOptions.SectionName));
+        services.Configure<Fleet.DispatchOptions>(configuration.GetSection(Fleet.DispatchOptions.SectionName));   // CR-143: the first value; an Admin's saved mode replaces it (live, below)
         services.AddScoped<Fleet.RcsRobotMapper>();
         // CR-030: the REAL RCS dispatch adapter. OFF and EMPTY by default (Rcs:RealDispatch:Enabled=false, no mapping, no callback secret); the callback service is inert until enabled and authenticated.
         services.Configure<RealDispatch.RealDispatchOptions>(configuration.GetSection(RealDispatch.RealDispatchOptions.SectionName));
@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddSingleton<Microsoft.Extensions.Options.IOptions<RealDispatch.RealDispatchOptions>>(sp => new RuntimeSettings.LiveOptions<RealDispatch.RealDispatchOptions>(() => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().RealDispatch));
         services.AddSingleton<Microsoft.Extensions.Options.IOptions<Fleet.RcsFleetOptions>>(sp => new RuntimeSettings.LiveOptions<Fleet.RcsFleetOptions>(() => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().Fleet));
         services.AddSingleton<Microsoft.Extensions.Options.IOptions<Plc.PlcRuntimeOptions>>(sp => new RuntimeSettings.LiveOptions<Plc.PlcRuntimeOptions>(() => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().Plc));
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<Fleet.DispatchOptions>>(sp => new RuntimeSettings.LiveOptions<Fleet.DispatchOptions>(() => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().Dispatch));   // CR-143
         services.AddScoped<RealDispatch.RcsCallbackService>();
         services.AddScoped<RcsIntegration.RcsIntegrationService>();   // CR-080
         services.AddScoped<RcsIntegration.RcsIntegrationPump>();
@@ -59,7 +60,8 @@ public static class DependencyInjection
         services.AddScoped<RcsTrips.RcsTripService>();   // CR-082: hand-driven RCS test trips
         services.AddScoped<Fleet.DispatchModeGuard>();
         services.AddSingleton<Routing.LegAssignmentThrottle>();   // CR-028
-        services.AddSingleton<Fleet.DispatchModeState>();   // CR-028: effective mode vs the mode configured now
+        services.AddSingleton(sp => new Fleet.DispatchModeState(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Fleet.DispatchOptions>>(), sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Fleet.DispatchOptions>>(),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<Fleet.DispatchModeState>>(), () => sp.GetRequiredService<RuntimeSettings.RuntimeSettingsService>().DispatchSaved));   // CR-028: effective mode vs the mode configured now
         services.Configure<ConfigTransfer.ConfigTransferOptions>(configuration.GetSection(ConfigTransfer.ConfigTransferOptions.SectionName));
         services.PostConfigure<ConfigTransfer.ConfigTransferOptions>(o => o.ApplyDefaultBackupFolder(ConfigTransfer.ConfigTransferOptions.DefaultBackupFolder(   // CR-076
             string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase),
@@ -107,6 +109,9 @@ public static class DependencyInjection
         services.AddScoped<Plc.PlcConfigService>();
         services.AddScoped<Plc.PlcProvisioningService>();   // CR-010
         services.AddSingleton<Plc.IPlcRuntime, Plc.PlcRuntime>();
+        services.AddSingleton<Plc.IBufferSensorSource>(sp => (Plc.PlcRuntime)sp.GetRequiredService<Plc.IPlcRuntime>());   // CR-142
+        services.Configure<Plc.BufferSensorOptions>(configuration.GetSection(Plc.BufferSensorOptions.SectionName));
+        services.AddScoped<Plc.BufferSensorService>();
         services.AddSingleton<Plc.HandshakeCoordinator>();
         services.AddSingleton<Plc.IStationEngineRouter, Plc.StationEngineRouter>();   // CR-042
         services.AddScoped<Plc.IStationSignalOwnership, Routing.StationSignalOwnership>();

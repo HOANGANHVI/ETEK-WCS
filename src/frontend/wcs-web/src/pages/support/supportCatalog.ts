@@ -135,6 +135,15 @@ export const SUPPORT_ADVICE: SupportAdvice[] = [
     escalate: 'Lệnh mồ côi xuất hiện lặp lại sau khi đã cập nhật bản mới.', guide: 'Hướng dẫn mục 4.5',
   },
   {
+    id: 'buffer-mismatch', group: 'Inventory', title: 'Buffer lệch giữa tồn kho và cảm biến rack', codes: ['SUP_BUFFER_MISMATCH'], area: 'Inventory',
+    meaning: 'Tồn kho của WCS và cảm biến "có rack" của buffer nói khác nhau quá thời gian ổn định (mặc định 10 giây) trong lúc không có lệnh nào đang chạy tới buffer đó. WCS đã ghi một yêu cầu đối soát và đánh dấu buffer "cần đối soát" nên lệnh mới không được gửi tới đó.',
+    causes: ['Có người lấy rack khỏi buffer hoặc đặt rack vào buffer bằng tay', 'Tồn kho nhập sai hoặc chưa cập nhật sau khi xử lý thủ công', 'Cảm biến hoặc bit PLC cấu hình sai (sai PLC hoặc sai địa chỉ bit)'],
+    checks: ['Xem dòng chẩn đoán: buffer, tồn kho nói gì, cảm biến nói gì, số phút', 'Nhìn rack thực tế tại buffer', 'Cấu hình IO PLC → mục Buffer: PLC và bit của buffer đó đã đúng chưa', 'Tồn kho: buffer đang ghi có rack hay trống'],
+    fixes: ['Nếu rack thực tế đã bị lấy đi hoặc thêm vào: Admin điều chỉnh tồn kho ở màn hình Tồn kho, có ghi lý do', 'Sau khi cảm biến khớp lại với tồn kho, Admin bấm "Đã xử lý" ở lịch sử đối soát buffer để mở lại buffer', 'Nếu thực tế đúng nhưng cảm biến sai: nhờ kỹ thuật kiểm tra bit và cảm biến'],
+    doNot: ['Không tự xoá tồn kho để cho khớp với cảm biến', 'Không di chuyển rack khi AMR đang tới buffer đó', SAFETY],
+    escalate: 'Lệch lặp lại ở cùng một buffer dù tồn kho và rack thực tế đã khớp (nghi cảm biến hoặc cấu hình bit).', guide: 'Hướng dẫn mục Tồn kho',
+  },
+  {
     id: 'request-confirm', group: 'Task', title: 'Yêu cầu chờ xử lý hoặc chờ xác nhận tạo lại', codes: [], area: 'Task',
     meaning: 'Ở trang Quy trình RCS theo PLC có số trong "Cần xử lý" hoặc "Chờ xác nhận tạo lại".',
     causes: ['Có bước cần người quyết định', 'Yêu cầu đã mất trên RCS hoặc sau khi khởi động lại'],

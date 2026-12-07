@@ -33,6 +33,8 @@ public interface IRouteEngine
     Task<bool> WithdrawRequestAsync(Guid orderId, string station, int value, CancellationToken ct = default);
     /// <summary>CR-042 (OQ-42-08): an Admin confirms that the racks a FAILED order moved may be used again. Moves nothing and changes no inventory.</summary>
     Task<OrderDto> ReleaseRacksAsync(Guid orderId, string reason, string? user, CancellationToken ct = default);
+    /// <summary>CR-144: an Admin closes an order that waits for reconciliation (the only exit of that state) after checking the site / the RCS. Moves no rack and changes no stock.</summary>
+    Task<OrderDto> CloseReconciliationAsync(Guid orderId, string outcome, string reason, bool confirmed, string? user, CancellationToken ct = default);
     /// <summary>CR-042: queue scopes whose oldest waiting request has waited longer than the configured time. Read only.</summary>
     Task<IReadOnlyList<QueueAlertDto>> QueueAlertsAsync(CancellationToken ct = default);
 }
@@ -1122,6 +1124,49 @@ public sealed partial class RouteEngine(
             await notifier.PublishAsync([new WcsEvent("OrderChanged", new { orderId })], ct);
         }
         return cancelled;
+    }
+
+    /// <summary>The ways an Admin may close an order under reconciliation (CR-144, approved by the project owner 2026-12-07).</summary>
+    public static readonly string[] CloseOutcomes = ["Cancel", "Fail", "Complete"];
+
+    /// <summary>
+    /// CR-144: the order is in <see cref="OrderState.ReconciliationRequired"/> (for example the cancel of a leg that was inside a station could not be confirmed by the RCS) and an Admin has checked the site and the RCS.
+    /// Cancel: legs cancelled, order Cancelled. Fail: open legs Failed, order Failed (a picked rack stays held until "release racks"). Complete: a leg that was running is Completed, the others (never run) Cancelled, order Completed.
+    /// In every case the reservations of the legs are released, the station transactions of the legs fail (their ports are free again) and the AMR is no longer held. NO rack is moved and NO stock is changed: that is done on the Inventory screen with a reason.
+    /// </summary>
+    public async Task<OrderDto> CloseReconciliationAsync(Guid orderId, string outcome, string reason, bool confirmed, string? user, CancellationToken ct = default)
+    {
+        var why = reason?.Trim();
+        if (string.IsNullOrEmpty(why)) throw AppException.Validation("REASON_REQUIRED", "A reason is required.");
+        var kind = CloseOutcomes.FirstOrDefault(o => string.Equals(o, outcome, StringComparison.OrdinalIgnoreCase)) ?? throw AppException.Validation("OUTCOME_INVALID", "Outcome must be Cancel, Fail or Complete.");
+        if (!confirmed) throw AppException.Validation("CONFIRMATION_REQUIRED", "Confirm that the site and the RCS were checked.");
+        var actor = user ?? "admin";
+        using var _frame = DiagnosticContext.Begin(await CorrelationOfOrderAsync(orderId, ct));
+        await uow.ExecuteAsync(async t =>
+        {
+            var order = await routing.GetOrderAsync(orderId, t) ?? throw AppException.NotFound("ORDER_NOT_FOUND", "Transport Task not found.");
+            if (order.State != OrderState.ReconciliationRequired) throw AppException.Rejected("ORDER_NOT_IN_RECONCILIATION", "Only an order that waits for reconciliation can be closed here.");
+            var now = clock.UtcNow;
+            var text = $"RECONCILIATION_CLOSED ({kind}) by {actor}: {why}";
+            foreach (var leg in order.Legs.Where(l => !l.IsTerminal))
+            {
+                await ReleaseLegReservationsAsync(leg, t);
+                await stations.FailForLegAsync(leg.Id, "RECONCILIATION_CLOSED", t);
+                var next = kind switch { "Cancel" => LegState.Cancelled, "Fail" => LegState.Failed, _ => leg.State == LegState.InProgress ? LegState.Completed : LegState.Cancelled };
+                leg.TransitionTo(next, text, WaitKind.None, now);
+            }
+            switch (kind)
+            {
+                case "Cancel": order.TransitionTo(OrderState.Cancelled, text, WaitKind.None, now); break;
+                case "Fail": order.TransitionTo(OrderState.Failed, text, WaitKind.None, now); break;
+                default: order.TransitionTo(OrderState.InProgress, text, WaitKind.None, now); order.TransitionTo(OrderState.Completed, text, WaitKind.None, now); break;
+            }
+            Event(order, null, null, "RECONCILE_ORDER_CLOSED", (text.Length > 900 ? text[..900] : text), "Admin " + actor);
+            return 0;
+        }, ct);
+        logger.LogWarning("Order {OrderId} under reconciliation closed as {Outcome} by {User}: {Reason}. {EventCode}", orderId, kind, actor, why, "RECONCILE_ORDER_CLOSED");
+        await notifier.PublishAsync([new WcsEvent("OrderChanged", new { orderId })], ct);
+        return await GetDtoAsync(orderId, ct);
     }
 
     public async Task<OrderDto> ReleaseRacksAsync(Guid orderId, string reason, string? user, CancellationToken ct = default)
