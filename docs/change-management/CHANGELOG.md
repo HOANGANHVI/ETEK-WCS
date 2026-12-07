@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-140 Orphan exchange orders and held-station warnings (2026-12-07) – IMPLEMENTED 2026-12-07, branch feature/cr-140-orphan-exchange
+
+- A waiting order of a rack exchange (CR-073) with no leg is withdrawn when its station stops asking (CR-108 rule; it was excluded before, so such orders stayed as ghosts in the queue and later held the station). A started exchange is never withdrawn one direction alone. The support page reports SUP_STATION_HELD (a transaction holds a station longer than Support:StuckMinutes) and SUP_ORDER_ORPHAN (a waiting order whose station no longer asks); report only, nothing is cancelled. No migration.
+
 ## CR-139 Operator support page (2026-12-07) – IMPLEMENTED 2026-12-07, merged into main (5eaa4ee)
 
 - New read-only page "Hỗ trợ vận hành" (Admin and Operator): the automatic diagnosis reads the state the workers and the database already hold (database, scheduler, RCS dispatch and fleet, each PLC and its HeartBit, AMR battery, stuck / failed tasks, reconciliation, recent errors) and reports findings with evidence; the operator can also pick a symptom. Both lead to a suggested fix (causes, checks, fixes, what not to do, when to call the technician) written from chapter 4 of the user guide and shown inside the app (Vietnamese only). New API POST /api/support/diagnose (optional ?area=). Option Support:Enabled (default true; false removes the endpoint). One audit row SUPPORT_DIAGNOSE per run. No migration, no command to RCS / PLC / AMR, no change of any protected rule.

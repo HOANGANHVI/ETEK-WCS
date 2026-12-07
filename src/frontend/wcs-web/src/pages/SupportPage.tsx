@@ -9,10 +9,10 @@ import { ADVICE_IMAGES, SUPPORT_IMAGES } from './support/supportImages'
 import { adviceForCode, GROUP_LABEL, SUPPORT_ADVICE, type SupportAdvice, type SupportGroup } from './support/supportCatalog'
 
 const TONE = { Ok: 'ok', Warning: 'warn', Error: 'bad' } as const
-const EVIDENCE_VALUE: Record<string, string> = { Disconnected: 'Mất kết nối', Connected: 'Đã kết nối', NeedsConfiguration: 'Thiếu cấu hình', Disabled: 'Đang tắt', Failing: 'Lỗi', Blocked: 'Bị chặn', true: 'Có', false: 'Không', Simulator: 'Mô phỏng', Real: 'Thật' }
+const EVIDENCE_VALUE: Record<string, string> = { Disconnected: 'Mất kết nối', Connected: 'Đã kết nối', NeedsConfiguration: 'Thiếu cấu hình', Disabled: 'Đang tắt', Failing: 'Lỗi', Blocked: 'Bị chặn', AgvAssigned: 'Đã gán AMR', Waiting: 'Đang chờ', true: 'Có', false: 'Không', Simulator: 'Mô phỏng', Real: 'Thật' }
 const EVIDENCE_LABEL: Record<string, string> = {
   connected: 'Kết nối', stale: 'Quá hạn', hasError: 'Có lỗi', mode: 'Chế độ', code: 'Mã', connection: 'Kết nối', errorCode: 'Mã lỗi gần nhất', amrs: 'Số AMR', fresh: 'AMR còn mới',
-  state: 'Trạng thái', missing: 'Tham số thiếu', heartbeat: 'HeartBit', battery: 'Pin', count: 'Số lượng', minutes: 'Phút', count24h: 'Trong 24 giờ', topCode: 'Mã lỗi nhiều nhất',
+  state: 'Trạng thái', missing: 'Tham số thiếu', heartbeat: 'HeartBit', battery: 'Pin', count: 'Số lượng', minutes: 'Phút', count24h: 'Trong 24 giờ', topCode: 'Mã lỗi nhiều nhất', order: 'Mã lệnh (8 ký tự đầu)',
 }
 
 function Steps({ title, items }: { title: string; items: string[] }) {

@@ -1065,9 +1065,9 @@ public sealed partial class RouteEngine(
     }
 
     /// <summary>CR-108: the orders the rule applies to - a physical PLC request, a process whose plan uses the physical PLC, no rack exchange (CR-073 untouched).</summary>
-    private async Task<RcsPlanDefinition?> PairRuleAsync(TransportOrder order, CancellationToken t)
+    private async Task<RcsPlanDefinition?> PairRuleAsync(TransportOrder order, CancellationToken t, bool allowExchange = false)
     {
-        if (!routeOptions.Value.CancelWaitingOnWithdraw || order.ExecutionMode != WCS.Domain.Rcs.ExecutionMode.Real || order.ExchangeGroup is not null
+        if (!routeOptions.Value.CancelWaitingOnWithdraw || order.ExecutionMode != WCS.Domain.Rcs.ExecutionMode.Real || (order.ExchangeGroup is not null && !allowExchange)
             || !order.RequestKey.StartsWith(PlcSignalHandshake.RealRequestKeyPrefix, StringComparison.Ordinal)) return null;
         return await plans.EnabledAsync(order.ProcessCode, t) is { } plan && plan.RealPlc != RealPlcModes.Off ? plan : null;
     }
@@ -1101,13 +1101,17 @@ public sealed partial class RouteEngine(
     /// CR-108: the station that created a waiting order no longer asks (its PLC_MissionRequest is not 1 any more). The order is cancelled while nothing was sent to the RCS; once a task exists the
     /// step rules of CR-107 apply. Returns true when the order was cancelled.
     /// </summary>
+    /// <summary>CR-140: an order of a rack exchange (CR-073) may be withdrawn only while it waits for a partner and has no leg; once the pair started both legs exist and the CR-073 rules decide.</summary>
+    public static bool MayWithdrawWhileWaiting(TransportOrder order) => order.ExchangeGroup is null || order.Legs.Count == 0;
+
     public async Task<bool> WithdrawRequestAsync(Guid orderId, string station, int value, CancellationToken ct = default)
     {
         var cancelled = await uow.ExecuteAsync(async t =>
         {
             if (await routing.GetOrderAsync(orderId, t) is not { IsTerminal: false } order || order.State == OrderState.ReconciliationRequired) return false;
             if (PlcSignalHandshake.KindOf(order.RequestKey) == value) return false;   // CR-133: the station still asks for what this order was made for (a delivery order of a station that still says 2)
-            if (await PairRuleAsync(order, t) is null) return false;
+            if (await PairRuleAsync(order, t, allowExchange: true) is null) return false;   // CR-140: an exchange order is withdrawn too, but only while it has no leg (see below)
+            if (!MayWithdrawWhileWaiting(order)) return false;   // CR-140: a started exchange (both legs exist) is never withdrawn one direction alone
             if (order.Legs.Any(l => l.AgvTaskCode is not null || l.State == LegState.InProgress || l.IsTerminal)) return false;   // sent, being sent, or done: not a waiting order
             await CancelPlannedCoreAsync(order, $"REQUEST_WITHDRAWN: PLC_MissionRequest of {station} = {value} while the order waited", "PLC", t);
             return true;
