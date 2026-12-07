@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-140 Orphan exchange orders and held-station warnings (2026-12-07) – IMPLEMENTED 2026-12-07, branch feature/cr-140-orphan-exchange
+## CR-140 Orphan exchange orders and held-station warnings (2026-12-07) – IMPLEMENTED and merged 2026-12-07 (374f38c)
 
 - A waiting order of a rack exchange (CR-073) with no leg is withdrawn when its station stops asking (CR-108 rule; it was excluded before, so such orders stayed as ghosts in the queue and later held the station). A started exchange is never withdrawn one direction alone. The support page reports SUP_STATION_HELD (a transaction holds a station longer than Support:StuckMinutes) and SUP_ORDER_ORPHAN (a waiting order whose station no longer asks); report only, nothing is cancelled. No migration.
 
