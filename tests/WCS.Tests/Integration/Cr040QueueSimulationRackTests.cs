@@ -65,12 +65,14 @@ public class Cr040QueueSimulationRackTests(DatabaseFixture fixture)
     // ================================================================== admission and scope
 
     [Fact]
-    public async Task Only_a_Published_and_Ready_process_enters_the_queue_and_gets_one_position()
+    public async Task Only_a_Published_and_not_Suspended_process_enters_the_queue_and_gets_one_position()
     {
         await using var kit = await KitAsync();
         var (p, v) = await kit.CreateProcessAsync("Q-A", RequestType.PickupRequest, RackKind.Full, ["A1"], new("s1", [Move("s1", 1, "Pickup", "Request", "Candidates", "done", [Dest(1, "C1")]), Done()]));
         await kit.PublishAsync(v);
         await kit.H.StockAsync("A1", RackKind.Full, 1);
+        // CR-064: publishing makes the process usable; a suspended one is refused until an Admin resumes it
+        await Admin(kit, s => s.SetReadinessAsync(v, "Suspended", "test", "admin"));
         var refused = await Assert.ThrowsAsync<AppException>(() => kit.StartAsync("n", "A1", RequestType.PickupRequest, RackKind.Full, "Q-A"));
         Assert.Equal("PROCESS_NOT_READY", refused.Code);
         Assert.Equal(0, await kit.H.Db(d => d.TransportOrders.CountAsync()));

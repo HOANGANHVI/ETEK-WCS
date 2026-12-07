@@ -70,11 +70,10 @@ public class Cr040ApiTests(DatabaseFixture fixture)
         Assert.Equal(200, (await admin.SendJsonAsync(HttpMethod.Put, $"/api/process-versions/{version}/definition", definition)).Status);
         Assert.Equal(200, (await admin.SendJsonAsync(HttpMethod.Post, $"/api/process-versions/{version}/validate")).Status);
         Assert.Equal(200, (await admin.SendJsonAsync(HttpMethod.Post, $"/api/process-versions/{version}/publish")).Status);
-        // production default: a new publication is queued - it needs a scope and Ready (A1 has no PLC port here, so the station flag is removed for this test)
+        // production default: a new publication is queued - it needs a scope (CR-064: publishing makes it Ready) (A1 has no PLC port here, so the station flag is removed for this test)
         await h.Db(async db => { var a1 = db.Locations.Single(l => l.Code == "A1"); a1.Configure(a1.Name, a1.RackCapacity, a1.AllowedRackKind, true, false, h.Clock.UtcNow); await db.SaveChangesAsync(); return 0; });
         Assert.Equal(200, (await admin.SendJsonAsync(HttpMethod.Put, $"/api/processes/{process}/queue-scope", new { scope = "trace", reason = "test" })).Status);
-        var ready = await admin.SendJsonAsync(HttpMethod.Put, $"/api/process-versions/{version}/readiness", new { readiness = "Ready", reason = "test" });
-        Assert.True(ready.Status == 200, ready.Root.ToString());
+        // CR-064: publishing already made the version Ready; no separate readiness step
 
         var start = await admin.SendJsonAsync(HttpMethod.Post, "/api/routing/orders", new { requestKey = "TRACE-1", locationCode = "A1", requestType = "PickupRequest", rackKind = "Full", processCode = "API-TRACE" });
         Assert.True(start.Status == 201, start.Root.ToString());

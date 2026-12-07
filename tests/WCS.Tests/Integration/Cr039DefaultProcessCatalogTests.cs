@@ -108,7 +108,10 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
         Assert.DoesNotContain(list, p => p.Code.StartsWith("BP-", StringComparison.Ordinal));   // Phase 1 keeps running through the flow configuration; BP-04 is never seeded
         var startable = await StartableAsync(kit);
         Assert.Equal(Published, startable.Select(x => x.Code).ToArray());
-        Assert.All(startable, s => { Assert.False(s.AcceptsRequests); Assert.Equal("PROCESS_NOT_READY", s.BlockedCode); Assert.Equal("NotReady", s.Readiness); });
+        // CR-064: publishing makes a version Ready; what still refuses a request is a device condition (no PLC port serves the station). PH2-08 is a manual request with no device condition: it accepts.
+        Assert.All(startable, s => Assert.Equal("Ready", s.Readiness));
+        Assert.All(startable.Where(s => s.Code != "PH2-08"), s => { Assert.False(s.AcceptsRequests); Assert.Equal("PROCESS_NOT_READY", s.BlockedCode); });
+        Assert.True(startable.Single(s => s.Code == "PH2-08").AcceptsRequests);
     }
 
     [Fact]
@@ -146,7 +149,7 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
         await startUp.StartAsync(default);   // a restart
         var list = await h.Scoped(sp => sp.GetRequiredService<ProcessAdminService>().StartableAsync());
         Assert.Equal(Published, list.Select(x => x.Code).ToArray());
-        Assert.All(list, s => Assert.False(s.AcceptsRequests));
+        Assert.All(list.Where(s => s.Code != "PH2-08"), s => Assert.False(s.AcceptsRequests));   // PH2-08: manual request, no device condition (CR-064)
         Assert.Equal(15, await h.Db(d => d.BusinessProcesses.CountAsync()));
         Assert.Equal(0, await h.Db(d => d.PlcStations.CountAsync(s => s.LocationCode != null)));   // the PLC catalog links no port: Ready needs the Admin to link and approve
     }
@@ -172,7 +175,7 @@ public class Cr039DefaultProcessCatalogTests(DatabaseFixture fixture)
         await CommissionAsync(kit);
         await ReadyAsync(kit, version);
         Assert.True((await StartableAsync(kit)).Single(s => s.Code == "PH2-01").AcceptsRequests);
-        Assert.False((await StartableAsync(kit)).Single(s => s.Code == "PH2-02").AcceptsRequests);   // Ready is per process version
+        Assert.True((await StartableAsync(kit)).Single(s => s.Code == "PH2-02").AcceptsRequests);    // CR-064: publication made every default Ready; the commissioned ports meet the device conditions
 
         // an approval withdrawn after Ready closes the intake again
         await kit.H.Db(async db => { var p = await db.StationIoPoints.SingleAsync(x => x.StationId == "B2"); p.ConfigureAddress("M1999", null, null, kit.H.Clock.UtcNow); await db.SaveChangesAsync(); return 0; });

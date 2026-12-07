@@ -30,13 +30,13 @@ public class Cr035ReadinessAndSimulationTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task Publication_does_not_make_a_version_Ready_and_readiness_changes_never_change_the_publication_state()
+    public async Task Publication_makes_a_version_Ready_CR064_and_readiness_changes_never_change_the_publication_state()
     {
         var (kit, v) = await PublishedAsync(fixture, null);
         await using var _ = kit;
         var r0 = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().GetReadinessAsync(v));
         Assert.Equal("Published", r0.PublicationState);
-        Assert.Equal("NotReady", r0.Readiness);
+        Assert.Equal("Ready", r0.Readiness);   // CR-064: publishing is the only step; a published version is Ready unless an Admin suspends it
 
         var r1 = await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().SetReadinessAsync(v, "Ready", "commissioned", "admin"));
         Assert.Equal("Ready", r1.Readiness); Assert.Equal("Published", r1.PublicationState);
@@ -57,16 +57,13 @@ public class Cr035ReadinessAndSimulationTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task With_enforcement_a_Published_but_NotReady_or_Suspended_process_accepts_no_request_and_a_Ready_one_does()
+    public async Task With_enforcement_a_Suspended_process_accepts_no_request_and_a_published_or_resumed_one_does()
     {
         var (kit, v) = await PublishedAsync(fixture, Enforce);
         await using var _ = kit;
-        var notReady = await Assert.ThrowsAsync<AppException>(() => kit.StartAsync("k1", "A1", RequestType.PickupRequest, RackKind.Full));
-        Assert.Equal("PROCESS_NOT_READY", notReady.Code);
-
-        await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().SetReadinessAsync(v, "Ready", "ok", "admin"));
-        var ok = await kit.StartAsync("k2", "A1", RequestType.PickupRequest, RackKind.Full);
-        Assert.True(ok.Created);
+        // CR-064: publishing makes the process usable at once; only a suspension holds it back
+        var published = await kit.StartAsync("k1", "A1", RequestType.PickupRequest, RackKind.Full);
+        Assert.True(published.Created);
 
         await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().SetReadinessAsync(v, "Suspended", "pause", "admin"));
         var susp = await Assert.ThrowsAsync<AppException>(() => kit.StartAsync("k3", "A2", RequestType.PickupRequest, RackKind.Full));
@@ -74,6 +71,10 @@ public class Cr035ReadinessAndSimulationTests(DatabaseFixture fixture)
         // an explicit process code does not bypass Readiness either
         var byCode = await Assert.ThrowsAsync<AppException>(() => kit.StartAsync("k4", "A1", RequestType.PickupRequest, RackKind.Full, "T-RDY"));
         Assert.Equal("PROCESS_NOT_READY", byCode.Code);
+
+        await kit.With(sp => sp.GetRequiredService<ProcessAdminService>().SetReadinessAsync(v, "Ready", "resume", "admin"));   // Suspended -> Ready is a decided transition
+        await kit.H.StockAsync("A2", RackKind.Full, 1);
+        Assert.True((await kit.StartAsync("k5", "A2", RequestType.PickupRequest, RackKind.Full)).Created);
     }
 
     [Fact]

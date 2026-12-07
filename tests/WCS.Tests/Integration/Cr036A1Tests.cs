@@ -418,7 +418,7 @@ public class Cr036A1Tests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task MI05_the_migration_keeps_a_legacy_process_version_as_it_was_published_with_no_model_and_not_ready()
+    public async Task MI05_the_migration_keeps_a_legacy_process_version_as_it_was_published_with_no_model_and_ready()
     {
         var scratch = new DatabaseFixture(); await scratch.InitializeAsync();
         try
@@ -437,7 +437,8 @@ public class Cr036A1Tests(DatabaseFixture fixture)
             await using var cmd = new Npgsql.NpgsqlCommand("SELECT v.\"State\", v.\"Readiness\", p.\"ProductModelId\" IS NULL, p.\"Enabled\" FROM business_process_versions v JOIN business_processes p ON p.\"Id\" = v.\"ProcessId\"", c);
             await using var r = await cmd.ExecuteReaderAsync();
             Assert.True(await r.ReadAsync());
-            Assert.Equal("Published", r.GetString(0)); Assert.Equal("NotReady", r.GetString(1)); Assert.True(r.GetBoolean(2)); Assert.True(r.GetBoolean(3));
+            Assert.Equal("Published", r.GetString(0)); Assert.Equal("Ready", r.GetString(1)); Assert.True(r.GetBoolean(2));   // CR-064: publishing sets Ready; the migration keeps it as it was
+            Assert.True(r.GetBoolean(2)); Assert.True(r.GetBoolean(3));
         }
         finally { await scratch.DisposeAsync(); }
     }
