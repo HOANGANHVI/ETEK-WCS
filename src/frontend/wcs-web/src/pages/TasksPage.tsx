@@ -114,7 +114,7 @@ export function TasksPage() {
         actions={<Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>{tr('tasks.create')}</Button>}
       />
       <Panel title={tr('tasks.sumTitle')} subtitle={tr('tasks.sumSub', { n: (allTasks.data?.items.length ?? 0) + (allOrders.data?.items.length ?? 0) })} className="mb">
-        <StackedSummary items={summary} ariaLabel={tr('tasks.sumTitle')} emptyTitle={tr('tasks.sumEmpty')} />
+        <StackedSummary variant="kpi" items={summary} ariaLabel={tr('tasks.sumTitle')} emptyTitle={tr('tasks.sumEmpty')} />
       </Panel>
       <div className={`task-layout ${selectedId || selectedOrder ? 'with-detail' : ''}`}>
         <Panel

@@ -162,7 +162,8 @@ export function ChartEmpty({ title, hint }: { title: string; hint?: string }) {
 export interface SummaryItem { key: string; label: string; value: number; tone: ChartTone }
 
 /** One stacked bar plus a legend with the count and share of every item. Draws exactly the counts it is given; with nothing to count it says so. */
-export function StackedSummary({ items, ariaLabel, emptyTitle }: { items: SummaryItem[]; ariaLabel: string; emptyTitle: string }) {
+/** variant="kpi": the same bar, with the legend laid out as equal columns (dot + name, large count, share below). Same numbers, same bar; only the legend layout differs. */
+export function StackedSummary({ items, ariaLabel, emptyTitle, variant = 'legend' }: { items: SummaryItem[]; ariaLabel: string; emptyTitle: string; variant?: 'legend' | 'kpi' }) {
   const total = items.reduce((n, i) => n + i.value, 0)
   if (total === 0) return <ChartEmpty title={emptyTitle} />
   const pct = (v: number) => Math.round((v / total) * 100)
@@ -171,7 +172,7 @@ export function StackedSummary({ items, ariaLabel, emptyTitle }: { items: Summar
       <div className="sum-bar" role="img" aria-label={ariaLabel + ': ' + items.map((i) => i.label + ' ' + i.value).join(', ')}>
         {items.filter((i) => i.value > 0).map((i) => <span key={i.key} className={'seg tone-' + i.tone} style={{ flexGrow: i.value }} title={i.label + ': ' + i.value + ' (' + pct(i.value) + '%)'} />)}
       </div>
-      <ul className="sum-items">
+      <ul className={variant === 'kpi' ? 'sum-items sum-kpis' : 'sum-items'}>
         {items.map((i) => (
           <li key={i.key} className={i.value === 0 ? 'zero' : ''}>
             <i className={'tone-' + i.tone} aria-hidden="true" />
