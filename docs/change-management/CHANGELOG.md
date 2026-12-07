@@ -1,6 +1,6 @@
 # Change Log
 
-## CR-141 Keep or start fresh at start-up (2026-12-07) – IMPLEMENTED 2026-12-07, branch feature/cr-141-startup-reset
+## CR-141 Keep or start fresh at start-up (2026-12-07) – IMPLEMENTED and merged 2026-12-07 (f46ae66)
 
 - An Administrator who opens the app while the system still holds data of the earlier run (open orders, held stations, reservations) is asked to keep it or start fresh. Keep changes nothing. Start fresh (typed word RESET, audited STARTUP_RESET) cancels every open order through the normal cancel (the RCS is told for what was sent), closes the rest in WCS and removes the whole stock; history and configuration are kept. New Admin API GET /api/system/startup and POST /api/system/startup/reset. No migration.
 
