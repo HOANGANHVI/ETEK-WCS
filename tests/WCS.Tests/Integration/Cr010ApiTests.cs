@@ -59,8 +59,8 @@ public class Cr010ApiTests(DatabaseFixture fixture)
 
         var imp = await admin.SendJsonAsync(HttpMethod.Post, "/api/processes/import-reference");
         Assert.Equal(200, imp.Status);
-        // the 12 Phase 2 defaults exist, so the import adds only the six Phase 1 reference drafts
-        Assert.Equal((6, 12), (imp.Root.GetProperty("data").GetProperty("imported").GetInt32(), imp.Root.GetProperty("data").GetProperty("skipped").GetInt32()));
+        // the 15 Phase 2 defaults exist (14 published + PH2-07 draft), so the import adds only the six Phase 1 reference drafts
+        Assert.Equal((6, 15), (imp.Root.GetProperty("data").GetProperty("imported").GetInt32(), imp.Root.GetProperty("data").GetProperty("skipped").GetInt32()));
 
         var startable = (await admin.SendJsonAsync(HttpMethod.Get, "/api/routing/startable-processes")).Root.GetProperty("data").EnumerateArray().ToList();
         Assert.Equal(["PH2-01", "PH2-02", "PH2-03", "PH2-04", "PH2-08", "PH2-09", "PH2-10", "PH2-11", "PH2-12", "PH2-13", "PH2-14", "PH2-15"], startable.Select(p => p.GetProperty("code").GetString()).ToArray());
