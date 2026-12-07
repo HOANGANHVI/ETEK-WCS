@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<ReconciliationService>();   // CR-008B-3
         services.AddScoped<AgvHoldService>();   // CR-008B-5
         services.AddScoped<MaintenanceService>();   // CR-026
+        services.AddScoped<Startup.StartupResetService>();   // CR-141
         services.Configure<Fleet.RcsFleetOptions>(configuration.GetSection(Fleet.RcsFleetOptions.SectionName));   // CR-027
         services.AddScoped<Fleet.FleetService>();
         // CR-028: Rcs:Dispatch:Mode = Legacy (default) | RcsManaged. A wrong value stops the start instead of silently choosing one.

@@ -275,6 +275,8 @@ const realApi = {
   // PLC monitoring and configuration (CR-002)
   downloadDiagExport,
   supportDiagnose: (area?: string) => request<SupportReport>('/api/support/diagnose' + (area ? `?area=${encodeURIComponent(area)}` : ''), { method: 'POST' }),
+  startupState: () => request<{ hasOldData: boolean; counts: { openOrders: number; openTransactions: number; openLegacyTasks: number; activeReservations: number; racks: number }; confirmText: string }>('/api/system/startup'),
+  startupReset: (confirm: string) => request<{ before: { racks: number; openOrders: number; openTransactions: number; openLegacyTasks: number; activeReservations: number }; after: { racks: number; openOrders: number; openTransactions: number; openLegacyTasks: number; activeReservations: number }; ordersCancelled: number; notes: string[] }>('/api/system/startup/reset', { method: 'POST', body: JSON.stringify({ confirm }) }),
   diagExportOptions: () => request<DiagExportOptions>('/api/diagnostics/export-options'),
   diagStartExport: (b: DiagExportBody) => request<DiagExportJob>('/api/diagnostics/exports', { method: 'POST', body: JSON.stringify(b) }),
   diagGetExport: (id: string) => request<DiagExportJob>(`/api/diagnostics/exports/${encodeURIComponent(id)}`),

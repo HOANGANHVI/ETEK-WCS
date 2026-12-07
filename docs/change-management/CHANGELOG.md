@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-141 Keep or start fresh at start-up (2026-12-07) – IMPLEMENTED 2026-12-07, branch feature/cr-141-startup-reset
+
+- An Administrator who opens the app while the system still holds data of the earlier run (open orders, held stations, reservations) is asked to keep it or start fresh. Keep changes nothing. Start fresh (typed word RESET, audited STARTUP_RESET) cancels every open order through the normal cancel (the RCS is told for what was sent), closes the rest in WCS and removes the whole stock; history and configuration are kept. New Admin API GET /api/system/startup and POST /api/system/startup/reset. No migration.
+
 ## CR-140 Orphan exchange orders and held-station warnings (2026-12-07) – IMPLEMENTED and merged 2026-12-07 (374f38c)
 
 - A waiting order of a rack exchange (CR-073) with no leg is withdrawn when its station stops asking (CR-108 rule; it was excluded before, so such orders stayed as ghosts in the queue and later held the station). A started exchange is never withdrawn one direction alone. The support page reports SUP_STATION_HELD (a transaction holds a station longer than Support:StuckMinutes) and SUP_ORDER_ORPHAN (a waiting order whose station no longer asks); report only, nothing is cancelled. No migration.
