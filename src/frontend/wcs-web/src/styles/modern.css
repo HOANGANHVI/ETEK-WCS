@@ -154,6 +154,18 @@ table.grid tbody tr.selected { background: var(--navy-50); box-shadow: inset 3px
 .sum-label { color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sum-items strong { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; color: var(--heading); }
 .sum-items small { color: var(--text-3); font-size: var(--fs-xs); min-width: 34px; text-align: right; }
+/* KPI columns (task summary): five equal columns, dot + name on top, the count large, the share below; a hairline between columns. */
+.sum-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-top: 4px; }
+.sum-kpis li { display: grid; grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: auto auto auto; align-items: center; column-gap: 8px; row-gap: 8px; padding: 6px 20px; border-left: 1px solid var(--line); }
+.sum-kpis li:first-child { border-left: 0; padding-left: 4px; }
+.sum-kpis .sum-label { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.sum-kpis i { grid-column: 1; grid-row: 1; }
+.sum-kpis .sum-label { grid-column: 2; grid-row: 1; }
+.sum-kpis strong { grid-column: 1 / -1; grid-row: 2; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; }
+.sum-kpis small { grid-column: 1 / -1; grid-row: 3; min-width: 0; text-align: left; font-size: var(--fs-sm); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.sum-kpis li.zero { opacity: .6; }
+@media (max-width: 1100px) { .sum-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; } .sum-kpis li:nth-child(3n+1) { border-left: 0; padding-left: 4px; } }
+@media (max-width: 560px) { .sum-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sum-kpis li:nth-child(3n+1) { border-left: 1px solid var(--line); padding-left: 20px; } .sum-kpis li:nth-child(2n+1) { border-left: 0; padding-left: 4px; } .sum-kpis strong { font-size: 26px; } }
 .sum-grid { align-items: start; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .mb { margin-bottom: 14px; }
 .comm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
