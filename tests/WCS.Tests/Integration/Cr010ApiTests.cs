@@ -63,7 +63,7 @@ public class Cr010ApiTests(DatabaseFixture fixture)
         Assert.Equal((6, 15), (imp.Root.GetProperty("data").GetProperty("imported").GetInt32(), imp.Root.GetProperty("data").GetProperty("skipped").GetInt32()));
 
         var startable = (await admin.SendJsonAsync(HttpMethod.Get, "/api/routing/startable-processes")).Root.GetProperty("data").EnumerateArray().ToList();
-        Assert.Equal(["PH2-01", "PH2-02", "PH2-03", "PH2-04", "PH2-08", "PH2-09", "PH2-10", "PH2-11", "PH2-12", "PH2-13", "PH2-14", "PH2-15"], startable.Select(p => p.GetProperty("code").GetString()).ToArray());
+        Assert.Equal(["PH2-01", "PH2-02", "PH2-03", "PH2-04", "PH2-05", "PH2-06", "PH2-08", "PH2-09", "PH2-10", "PH2-11", "PH2-12", "PH2-13", "PH2-14", "PH2-15"], startable.Select(p => p.GetProperty("code").GetString()).ToArray());
         Assert.All(startable, p => { Assert.False(p.GetProperty("acceptsRequests").GetBoolean()); Assert.Equal("PROCESS_NOT_READY", p.GetProperty("blockedCode").GetString()); });
         var refused = await admin.SendJsonAsync(HttpMethod.Post, "/api/routing/orders", new { requestKey = "api-ph2", locationCode = "X1", requestType = "PickupRequest", rackKind = "Full", processCode = "PH2-09" });
         Assert.Equal("PROCESS_NOT_READY", refused.Root.GetProperty("error").GetProperty("code").GetString());
