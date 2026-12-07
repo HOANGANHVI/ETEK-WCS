@@ -5,6 +5,7 @@ import { Button, ErrorState, PageHeader, Panel, Pill } from '../components/ui'
 import { formatDateTime } from '../i18n/format'
 import { describeError } from '../i18n/vi'
 import { useT } from '../i18n'
+import { ADVICE_IMAGES, SUPPORT_IMAGES } from './support/supportImages'
 import { adviceForCode, GROUP_LABEL, SUPPORT_ADVICE, type SupportAdvice, type SupportGroup } from './support/supportCatalog'
 
 const TONE = { Ok: 'ok', Warning: 'warn', Error: 'bad' } as const
@@ -26,6 +27,7 @@ function Advice({ advice, report, onCheck, busy }: { advice: SupportAdvice; repo
     <div className="support-advice" id="support-advice">
       <h3>{advice.title}</h3>
       <p className="support-meaning"><b>{t('support.meaning')}:</b> {advice.meaning}</p>
+      <Figures adviceId={advice.id} />
       {advice.area && <Button size="sm" onClick={onCheck} disabled={busy}>{busy ? t('support.running') : t('support.checkThis')}</Button>}
       {report && advice.area && (
         <div className="support-block">
@@ -117,5 +119,29 @@ export function SupportPage() {
         </Panel>
       </div>
     </>
+  )
+}
+
+/** Real screenshots of the screens the advice refers to. A click opens the picture full size in a new tab. */
+function Figures({ adviceId }: { adviceId: string }) {
+  const t = useT()
+  const ids = ADVICE_IMAGES[adviceId] ?? []
+  if (ids.length === 0) return null
+  return (
+    <div className="support-block">
+      <h4>{t('support.figures')}</h4>
+      <div className="support-figures">
+        {ids.map((id) => {
+          const img = SUPPORT_IMAGES[id]
+          if (!img) return null
+          return (
+            <figure key={id} className="support-figure">
+              <a href={img.src} target="_blank" rel="noreferrer" title={t('support.openImage')}><img src={img.src} alt={img.caption} loading="lazy" /></a>
+              <figcaption>{img.caption}</figcaption>
+            </figure>
+          )
+        })}
+      </div>
+    </div>
   )
 }
