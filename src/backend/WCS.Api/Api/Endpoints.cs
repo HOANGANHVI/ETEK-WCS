@@ -196,6 +196,7 @@ public static class Endpoints
         api.MapRoutingApi();   // CR-010
         api.MapRcsMapApi(admin);   // CR-065
         api.MapDiagnosticApi();   // PLC diagnostic export
+        api.MapSupportApi();   // CR-139 operator support (read-only)
 
         // ---- Process flows available for task requests (read-only view of the deployed configuration; lets the UI avoid hard-coding stations)
         // CR-063: "available" follows the process module; the others are listed only so that an existing task can still be shown

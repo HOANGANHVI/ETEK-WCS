@@ -52,3 +52,7 @@ export const IconMoon = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M20
 export const IconUser = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></Svg>
 export const IconInbox = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 13l2.4-7.2A2 2 0 0 1 8.3 4.5h7.4a2 2 0 0 1 1.9 1.3L20 13" /><path d="M4 13v5a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18v-5h-4.5a3.5 3.5 0 0 1-7 0H4z" /></Svg>
 export const IconChart = (p: SVGProps<SVGSVGElement>) => <Svg {...p}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></Svg>
+
+export const IconSupport = (p: SVGProps<SVGSVGElement>) => (
+  <Svg {...p}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /><path d="M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9" /></Svg>
+)

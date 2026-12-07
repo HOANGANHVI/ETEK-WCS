@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Trạng thái** | `PENDING_APPROVAL` (đề xuất theo yêu cầu của chủ dự án 2026-12-07; chưa viết mã) |
+| **Trạng thái** | `APPROVED` (chủ dự án 2026-12-07: quyền xem Admin + Operator; chỉ audit, không bảng lịch sử; danh mục tĩnh; mở nội dung trong ứng dụng; giữ `feature/user-guide` chưa merge) |
 | **Yêu cầu gốc** | "Xây giao diện hỗ trợ vận hành: OP vào chọn lỗi hoặc nhấn nút chẩn đoán tự động; hệ thống dựa vào chẩn đoán tự động hoặc lỗi OP chọn để hiển thị đề xuất sửa lỗi / trang hướng dẫn tương ứng." |
 | **Loại** | Chức năng mới, **chỉ đọc**, thêm vào (không đổi hành vi hiện có) |
 | **Quy tắc được bảo vệ** | Không đụng: PER_AGV, BP-04, WCS sở hữu tồn kho, CR-073/121, FIFO tắt (CR-138), HeartBit (CR-136/137) |

@@ -13,6 +13,7 @@ import type { LogDetail, LogFilter, LogPage, LogStats } from './logTypes'
 import type { AmrFault, AmrLive, AmrSimulation, SimFlow, SimStartResult, SimStation, SimMonitor, SimStatus } from './simTypes'
 import type { ExecMode, ExecutionModeView, LegacyAdoptionResult, ModeReadiness, ModeTransitionBody, ModeTransitionResult, ModeTransitionView, RcsMessageDetail, RcsMessageSummary } from './modeTypes'
 import type { DiagExportBody, DiagExportJob, DiagExportOptions } from './diagTypes'
+import type { SupportReport } from './supportTypes'
 import type { AddressIssue, BulkApprovalPreview, BulkApprovalResult, HandshakeState, IoMapInfo, IoPointConfig, IoPointState, MonitorList, PlcConnection, PlcLogRow, PlcOverview, ProbeResultView, ReadNowResult, SavePlcConnectionBody, StationSnapshot, TestWriteResult } from './plcTypes'
 import type { AddPlcBody, QueueAlert, StartableProcess, QueueScopeResult, ReferenceImportPlan, ImportResult, Order, OrderDetail, OrderPage, PortView, Process, ProcessHeaderBody, ProcessVersion, StationTransaction, VersionDefinition } from './routingTypes'
 import type {
@@ -273,6 +274,7 @@ const realApi = {
 
   // PLC monitoring and configuration (CR-002)
   downloadDiagExport,
+  supportDiagnose: (area?: string) => request<SupportReport>('/api/support/diagnose' + (area ? `?area=${encodeURIComponent(area)}` : ''), { method: 'POST' }),
   diagExportOptions: () => request<DiagExportOptions>('/api/diagnostics/export-options'),
   diagStartExport: (b: DiagExportBody) => request<DiagExportJob>('/api/diagnostics/exports', { method: 'POST', body: JSON.stringify(b) }),
   diagGetExport: (id: string) => request<DiagExportJob>(`/api/diagnostics/exports/${encodeURIComponent(id)}`),
