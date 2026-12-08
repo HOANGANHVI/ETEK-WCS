@@ -6,6 +6,8 @@ namespace WCS.Api.Api;
 public sealed record SaveRcsPlanRequest(bool Enabled, RcsPlanDefinition Plan);
 public sealed record RcsPlanManualRequest(string Reason);
 public sealed record LocationEnabledRequest(bool Enabled);
+/// <summary>CR-145: Role = CncStation, AutoQcStation or null (not declared).</summary>
+public sealed record LocationDisplayRoleRequest(WCS.Domain.Common.StationRole? Role);
 
 /// <summary>CR-083 (Admin only): the RCS plan of a process, the progress of a planned leg and the manual records of an arrival / departure that no callback reported. Nothing here sends a continueTask.</summary>
 internal static class RcsPlanEndpoints

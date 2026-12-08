@@ -164,4 +164,6 @@ export interface StationBoardRow {
   state: 'Idle' | 'Running' | 'Fault' | 'Failed' | 'RequestLost' | 'ManualTrigger' | 'Error'
   note: string | null; waitSeconds: number | null; overdue: boolean; safety: boolean
   action: 'reset' | 'cancel' | 'cancelOrder' | null
+  /** CR-145: declared CNC / QC label, for the request label only */
+  stationRole?: 'CncStation' | 'AutoQcStation' | null
 }

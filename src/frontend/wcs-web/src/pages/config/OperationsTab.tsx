@@ -13,6 +13,7 @@ import type { TaskState } from '../../api/types'
 import { Field, Switch } from './FormKit'
 import { HistorySettingsPanel } from './HistorySettingsPanel'
 import { DeployedProcessesPanel } from './DeployedProcessesPanel'
+import { RoleCell } from './RoleCell'
 import { fromApiError, type Errors } from './formUtils'
 
 const EVENTS = ['InventoryChanged', 'AgvStatusChanged', 'TaskStateChanged'] as const
@@ -79,7 +80,7 @@ function OperationsView({ ops, onChanged }: { ops: OperationsView; onChanged: ()
         ) : (
           <div className="table-wrap">
             <table className="grid">
-              <thead><tr><th>{tr('config.locCode')}</th><th>{tr('config.locName')}</th><th>{tr('config.locType')}</th><th>{tr('config.locAccepts')}</th><th className="right">{tr('config.locCapacity')}</th><th>{tr('config.locPlc')}</th><th>{tr('config.locInUse')}</th><th>{tr('config.actions')}</th></tr></thead>
+              <thead><tr><th>{tr('config.locCode')}</th><th>{tr('config.locName')}</th><th>{tr('config.locType')}</th><th>{tr('config.locAccepts')}</th><th className="right">{tr('config.locCapacity')}</th><th>{tr('config.locPlc')}</th><th>{tr('ops.roleTitle')}</th><th>{tr('config.locInUse')}</th><th>{tr('config.actions')}</th></tr></thead>
               <tbody>{ops.locations.map((l) => <LocationRow key={`${l.id}-${l.rackCapacity}-${l.name}-${l.enabled}`} loc={l} onSaved={onChanged} />)}</tbody>
             </table>
           </div>
@@ -122,7 +123,7 @@ function LocationRow({ loc, onSaved }: { loc: Location; onSaved: () => void }) {
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)   // CR-057
   if (editing) return (
-    <tr><td colSpan={8}><LocationForm initial={loc} onDone={() => { setEditing(false); onSaved() }} onCancel={() => setEditing(false)} /></td></tr>
+    <tr><td colSpan={9}><LocationForm initial={loc} onDone={() => { setEditing(false); onSaved() }} onCancel={() => setEditing(false)} /></td></tr>
   )
   return (
     <tr>
@@ -132,6 +133,7 @@ function LocationRow({ loc, onSaved }: { loc: Location; onSaved: () => void }) {
       <td>{ALLOWED_KIND_VI[loc.allowedRackKind] ?? loc.allowedRackKind}</td>
       <td className="right num">{loc.rackCapacity}</td>
       <td>{loc.requiresPlcPermission ? tr('config.required') : '—'}</td>
+      <RoleCell loc={loc} onSaved={onSaved} />   {/* CR-145 */}
       <td>{loc.enabled ? <Pill tone="ok">{tr('config.on')}</Pill> : <Pill tone="muted">{tr('config.off')}</Pill>}</td>
       <td><span className="nowrap"><Button size="sm" onClick={() => setEditing(true)}>{tr('config.edit')}</Button>{' '}
         {!DEMO_MODE && <Button size="sm" variant="danger" onClick={() => setRemoving(true)}>{tr('config.locDelete')}</Button>}</span>

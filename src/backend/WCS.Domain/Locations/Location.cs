@@ -48,6 +48,18 @@ public class Location
         ProductModelId = modelId; StationRole = role; LastInventoryChangeAt = now;
     }
 
+    /// <summary>
+    /// CR-145: the CNC / QC label of a station, used ONLY to draw the request label on the monitor. Nothing else is touched (model, inventory mark, capacity) and no rule of the order engine reads
+    /// these two roles. A role of another meaning (manual QC, buffer, other) is never replaced here.
+    /// </summary>
+    public void SetDisplayRole(StationRole? role)
+    {
+        static bool Display(StationRole? r) => r is null or Common.StationRole.CncStation or Common.StationRole.AutoQcStation;
+        if (!Display(role)) throw new DomainException("STATION_ROLE_NOT_DISPLAY", "Only the CNC and QC (automatic) roles, or none, can be declared here.");
+        if (!Display(StationRole)) throw new DomainException("STATION_ROLE_IN_USE", "This location has a role with another meaning (manual QC, buffer, other); it is not changed here.");
+        StationRole = role;
+    }
+
     /// <summary>CR-057: when set, the location was removed from the system. The row stays so that past records keep showing its code.</summary>
     public DateTimeOffset? RemovedAt { get; private set; }
 

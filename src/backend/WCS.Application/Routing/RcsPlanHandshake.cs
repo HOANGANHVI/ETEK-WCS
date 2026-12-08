@@ -726,6 +726,9 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         int? Written(string station, params string[] names) => writes.FirstOrDefault(w => string.Equals(w.Station, station, StringComparison.OrdinalIgnoreCase) && names.Contains(w.Signal))?.Value;
         var steps = await ActiveStepsAsync(t);
         var rows = new List<StationBoardRow>();
+        // CR-145: the declared role of a station (CNC / QC), read only, only to draw the label; no rule of the order engine reads it
+        var roles = (await locations.ListAsync(t)).Where(l => l.StationRole is StationRole.CncStation or StationRole.AutoQcStation).ToDictionary(l => l.Code.ToUpperInvariant(), l => l.StationRole!.Value.ToString());
+        string? RoleOf(string? code) => code is not null && roles.TryGetValue(code.ToUpperInvariant(), out var r) ? r : null;
         foreach (var port in (await routing.ListLinkedPortsAsync(t)).Where(p => p.LocationCode is not null).OrderBy(p => p.PlcId).ThenBy(p => p.Id))
         {
             var step = steps.FirstOrDefault(x => string.Equals(Station(x.R.Leg, x.Phase), port.LocationCode, StringComparison.OrdinalIgnoreCase));
@@ -733,7 +736,7 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
             var (agv, feedback) = (Written(port.Id, PlcSignalNames.RequestTransfer, PlcSignalNames.TransferCompleted), Written(port.Id, PlcSignalNames.Feedback));
             if (step.R is not { } r)
             {
-                rows.Add(new(port.Id, port.PlcId, port.LocationCode!, request, ready, done, agv, feedback, null, null, null, null, null, null, feedback == 10 ? "Error" : "Idle", null, null, false, false, null));
+                rows.Add(new(port.Id, port.PlcId, port.LocationCode!, request, ready, done, agv, feedback, null, null, null, null, null, null, feedback == 10 ? "Error" : "Idle", null, null, false, false, null, RoleOf(port.LocationCode)));
                 continue;
             }
             var s = step.S;
@@ -748,7 +751,7 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
                 _ => "Running",
             };
             rows.Add(new(port.Id, port.PlcId, port.LocationCode!, request, ready, done, agv, feedback, r.Order.Id, r.Order.RequestKey, r.Order.ProcessCode, r.Leg.Id, step.Phase.ToString(),
-                stage.ToString(), state, s?.Note, wait?.Seconds, wait is { } w && w.Seconds >= w.Limit, s?.Note?.Contains(InStation, StringComparison.Ordinal) == true, ClearAction(stage)));
+                stage.ToString(), state, s?.Note, wait?.Seconds, wait is { } w && w.Seconds >= w.Limit, s?.Note?.Contains(InStation, StringComparison.Ordinal) == true, ClearAction(stage), RoleOf(port.LocationCode)));
         }
         return rows;
     }, ct);
@@ -798,7 +801,7 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
 
 /// <summary>CR-127: one PLC station on the station board of the operations page. Values are what WCS last read / wrote; Action = what the one button does (null = nothing to clear).</summary>
 public sealed record StationBoardRow(string Station, string PlcId, string Location, int? Request, int? Ready, int? Completed, int? Agv, int? Feedback,
-    Guid? OrderId, string? RequestKey, string? ProcessCode, Guid? LegId, string? Phase, string? Stage, string State, string? Note, int? WaitSeconds, bool Overdue, bool Safety, string? Action);
+    Guid? OrderId, string? RequestKey, string? ProcessCode, Guid? LegId, string? Phase, string? Stage, string State, string? Note, int? WaitSeconds, bool Overdue, bool Safety, string? Action, string? StationRole = null);
 
 /// <summary>CR-107: a step an operator should look at.</summary>
 public sealed record PlanAttention(Guid LegId, Guid OrderId, string RequestKey, string ProcessCode, string Phase, string Station, string Kind, string Stage, string? Note, int? WaitSeconds, bool Safety);

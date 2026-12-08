@@ -318,6 +318,10 @@ public static class Endpoints
         cfg.MapPost("locations/{code}/enabled", async (HttpContext c, string code, LocationEnabledRequest r, OperationalConfigService s, CancellationToken ct) =>
             ApiResults.Ok(c, await Audited.RunAsync(c, r.Enabled ? "CONFIG_LOCATION_ENABLE" : "CONFIG_LOCATION_DISABLE", "Location", code, null,
                 () => s.SetLocationEnabledAsync(code, r.Enabled, ct), res => res)));
+        // CR-145: the CNC / QC label of a station, for the monitor only
+        cfg.MapPut("locations/{code}/display-role", async (HttpContext c, string code, LocationDisplayRoleRequest r, OperationalConfigService s, CancellationToken ct) =>
+            ApiResults.Ok(c, await Audited.RunAsync(c, "CONFIG_LOCATION_DISPLAY_ROLE", "Location", code, null,
+                () => s.SetStationDisplayRoleAsync(code, r.Role, ct), res => new { res.Code, res.StationRole })));
         // CR-057: removal of a location nothing depends on ("removal" says beforehand what stops it)
         cfg.MapGet("locations/{code}/removal", async (HttpContext c, string code, OperationalConfigService s, CancellationToken ct) => ApiResults.Ok(c, await s.RemovalAsync(code, ct)));
         cfg.MapDelete("locations/{code}", async (HttpContext c, string code, string? reason, string? confirmCode, OperationalConfigService s, CancellationToken ct) =>

@@ -11,7 +11,8 @@ import { describeError } from '../i18n/vi'
 import { MapPointPanel } from './MapPointPanel'
 import { PointRacks } from './PointRacks'
 import { Link } from 'react-router-dom'
-import { AmrIcon, RackIcon, Racks, Routes } from './SimLayer'
+import { AmrIcon, RackIcon, Racks, Routes, StationRequests } from './SimLayer'
+import type { RequestBadge } from '../lib/stationRequest'
 import { SimMover } from './SimMover'
 import { useTrail } from '../hooks/useTrail'
 import { isOpenRun, type RackSpot } from '../lib/simMap'
@@ -91,10 +92,12 @@ function Roads({ map, bounds, upp, showNames, selected, onSelect, marked }: { ma
 }
 
 /** CR-065: read-only 2D view of the AMRs on the imported map: zoom, pan, fit; one click shows what the RCS reports about an AMR. */
-export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChanged = () => {}, live = null, spots = [], onSimSelect = () => {}, selectedRun = null }: {
+export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChanged = () => {}, live = null, spots = [], onSimSelect = () => {}, selectedRun = null, requests = [] }: {
   map: RcsMapView; fleet: FleetView; loadFailed: boolean; canEdit?: boolean; onChanged?: () => void
   /** CR-069: the AMR simulation, drawn only when it runs on this map. */
   live?: AmrLive | null; spots?: RackSpot[]; onSimSelect?: (requestCode: string) => void; selectedRun?: string | null
+  /** CR-145: the PICK / DROP labels of the stations (display only; empty = switched off) */
+  requests?: RequestBadge[]
 }) {
   const t = useT()
   // CR-128: the points an Admin hid are left out; the drawing coordinates stay those of the whole map
@@ -293,6 +296,7 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
           {picking && extraLayer}
           {sim && <Routes map={map} bounds={bounds} runs={trail} />}
           <Racks map={map} bounds={bounds} spots={spots} upp={upp} />
+          {requests.length > 0 && <StationRequests map={map} bounds={bounds} badges={requests} upp={upp} />}
           {drawn.map((p) => (
             <g key={p.amr.robotCode} className={`amr-map-robot ${isLive(p.amr, fleet, loadFailed) ? 'live' : 'lost'}${p.amr.robotCode === selected ? ' selected' : ''}`}
               transform={`translate(${p.x} ${p.y}) scale(${upp})`} role="button" tabIndex={0} aria-label={p.amr.robotCode} data-amr={p.amr.robotCode}

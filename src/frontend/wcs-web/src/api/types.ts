@@ -52,6 +52,8 @@ export interface Location {
   occupied: number
   reserved: number
   occupancy: 'Empty' | 'Occupied' | 'Unknown' | 'Reserved'
+  /** CR-036 / CR-145 */
+  stationRole?: string | null
 }
 
 export interface Rack {

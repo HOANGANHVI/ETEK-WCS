@@ -180,6 +180,23 @@ public sealed partial class OperationalConfigService(
         return await queries.GetLocationAsync(code, ct);
     }
 
+    /// <summary>
+    /// CR-145: declares a station as CNC, QC or neither, for the request label of the monitor only. Changes nothing else, so it has none of the "empty location / not used by a published process"
+    /// conditions of <see cref="SaveLocationAsync"/> that guard the roles of the model isolation.
+    /// </summary>
+    public async Task<LocationDto> SetStationDisplayRoleAsync(string code, StationRole? role, CancellationToken ct = default)
+    {
+        await uow.ExecuteAsync(async t =>
+        {
+            var location = await locations.GetByCodeAsync(code, t) ?? throw AppException.NotFound("LOCATION_NOT_FOUND", "Không tìm thấy vị trí.");
+            location.SetDisplayRole(role);
+            return true;
+        }, ct);
+        logger.LogInformation("Location {Code} display role set to {Role}", code, role?.ToString() ?? "none");
+        await notifier.PublishAsync([new WcsEvent("InventoryChanged", new { location = code })], ct);
+        return await queries.GetLocationAsync(code, ct);
+    }
+
     public async Task<LocationDto> SaveLocationAsync(SaveLocationCommand cmd, bool create, CancellationToken ct = default)
     {
         var code = ConnectionValidator.Clean(cmd.Code) ?? "";
