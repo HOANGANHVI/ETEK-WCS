@@ -18,6 +18,7 @@ import { ReconciliationPanel } from './ReconciliationPanel'
 import { CommunicationMonitor } from './ops/CommunicationMonitor'
 import { ModePanel, type ModePanelApi } from './ops/ModePanel'
 import { StationBoard } from './ops/StationBoard'
+import { IntakeSwitch } from './ops/IntakeSwitch'
 import '../styles/ops.css'
 
 const EVENTS = ['TaskCreated', 'TaskStateChanged', 'TaskDeleted'] as const
@@ -79,6 +80,7 @@ export function OperationsConsolePage() {
       <PageHeader title={t('ops.title')} description={`${t('ops.description')} ${t('linked.roleOps')}`} actions={<Link to="/routing">{t('ops.ordersLink')}</Link>} />
       <ModePanel view={mode.data} loadFailed={!!mode.error} isAdmin={isAdmin} api={modeApi} onChanged={() => { mode.reload(); health.reload() }} />
       <ConnectionStrip health={health.data} fleet={fleet.data} loadFailed={!!(health.error || fleet.error)} gate={gate} />
+      {isAdmin && <IntakeSwitch />}
       <StationBoard />
       {processes.error && !processes.data && <div className="notice notice-bad" role="alert">{t('ops.createProcessesFailed')} {processes.error}</div>}
       {/* CR-116: no Phase 1 flow exists any more; the form is shown for the published processes (an empty list is not a load failure) */}
