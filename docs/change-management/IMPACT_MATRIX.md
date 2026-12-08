@@ -171,3 +171,4 @@ For every CR, explicitly mark each area `AFFECTED`, `NOT_AFFECTED`, or `UNKNOWN`
 | Request lifecycle, auto re-create, startup clean (CR-135) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (PLC outputs of clean stations) | AFFECTED (i18n) | AFFECTED (RealPlcCycle) | NOT_AFFECTED | AFFECTED (Cr086 CR135) |
 | Redirected orders hidden from lists (CR-134) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (lists) | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (ops-smoke CR134) |
 | Stop accepting requests button (CR-148) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (UI only; Cr026 gate unchanged) |
+| Real AMR smooth movement and route (CR-149) | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | NOT_AFFECTED | AFFECTED (UI only: real-motion-smoke) |

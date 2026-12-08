@@ -129,3 +129,5 @@
 .amr-map-hidden li { margin: 2px 0; }
 .amr-map-svg.picking, .amr-map-svg.picking .amr-map-hit { cursor: crosshair; }
 .amr-map-picktypes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
+.real-dest circle { fill: rgba(37, 99, 235, .15); stroke: #2563eb; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.real-dest circle.dot { fill: #2563eb; stroke: none; }

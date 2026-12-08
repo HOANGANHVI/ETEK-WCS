@@ -12,6 +12,10 @@ import { MapPointPanel } from './MapPointPanel'
 import { PointRacks } from './PointRacks'
 import { Link } from 'react-router-dom'
 import { AmrIcon, RackIcon, Racks, Routes, StationRequests } from './SimLayer'
+import { RealMover } from './RealMover'
+import { RealRoutes } from './RealRoutes'
+import { realRoute, roadGraph, roadTrack } from '../lib/realMotion'
+import { locationPoints } from '../lib/simMap'
 import type { RequestBadge } from '../lib/stationRequest'
 import { SimMover } from './SimMover'
 import { useTrail } from '../hooks/useTrail'
@@ -92,12 +96,14 @@ function Roads({ map, bounds, upp, showNames, selected, onSelect, marked }: { ma
 }
 
 /** CR-065: read-only 2D view of the AMRs on the imported map: zoom, pan, fit; one click shows what the RCS reports about an AMR. */
-export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChanged = () => {}, live = null, spots = [], onSimSelect = () => {}, selectedRun = null, requests = [] }: {
+export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChanged = () => {}, live = null, spots = [], onSimSelect = () => {}, selectedRun = null, requests = [], routes = false, legTargets = {} }: {
   map: RcsMapView; fleet: FleetView; loadFailed: boolean; canEdit?: boolean; onChanged?: () => void
   /** CR-069: the AMR simulation, drawn only when it runs on this map. */
   live?: AmrLive | null; spots?: RackSpot[]; onSimSelect?: (requestCode: string) => void; selectedRun?: string | null
   /** CR-145: the PICK / DROP labels of the stations (display only; empty = switched off) */
   requests?: RequestBadge[]
+  /** CR-149: draw the way of each real AMR to the end of its current leg; legTargets = location code of the current leg by robotCode (from WCS). Display only. */
+  routes?: boolean; legTargets?: Record<string, string>
 }) {
   const t = useT()
   // CR-128: the points an Admin hid are left out; the drawing coordinates stay those of the whole map
@@ -204,6 +210,21 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
   // the driven part of a route ends where the drawing of the AMR is: one answer behind the simulator
   const trail = useTrail(simRuns)
   // CR-109: only the AMRs of the last RCS answer
+  // CR-149: real AMRs slide between answers along the roads; the route to the end of the current leg is drawn when switched on
+  const graph = useMemo(() => roadGraph(map, bounds), [map, bounds])
+  const trackTo = useCallback((a: [number, number], b: [number, number]) => roadTrack(graph, a, b), [graph])
+  const realRoutes = useMemo(() => {
+    if (!routes || fleet.source !== 'Real') return []
+    const points = locationPoints(map)
+    return reportedAmrs(fleet).flatMap((a) => {
+      const p = placeAmr(map, bounds, a, fleet.mapCode)
+      if (p.kind !== 'drawn') return []
+      const r = realRoute(map, graph, a.robotCode, [p.x, p.y], a.path, legTargets[a.robotCode] ?? null, points)
+      return r ? [r] : []
+    })
+  }, [routes, fleet, map, bounds, graph, legTargets])
+  const moveMs = Math.max(1, fleet.intervalSeconds) * 1000
+  const jumpUnits = 15000 / map.info.mmPerUnit
   const placed = reportedAmrs(fleet).filter((a) => !simCodes.has(a.robotCode)).map((a) => placeAmr(map, bounds, a, fleet.mapCode))
   const drawn = placed.filter((p): p is Extract<Placement, { kind: 'drawn' }> => p.kind === 'drawn')
   const missed = placed.filter((p) => p.kind !== 'drawn')
@@ -296,15 +317,16 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
           {picking && extraLayer}
           {sim && <Routes map={map} bounds={bounds} runs={trail} />}
           <Racks map={map} bounds={bounds} spots={spots} upp={upp} />
+          {realRoutes.length > 0 && <RealRoutes routes={realRoutes} upp={upp} />}
           {requests.length > 0 && <StationRequests map={map} bounds={bounds} badges={requests} upp={upp} />}
           {drawn.map((p) => (
-            <g key={p.amr.robotCode} className={`amr-map-robot ${isLive(p.amr, fleet, loadFailed) ? 'live' : 'lost'}${p.amr.robotCode === selected ? ' selected' : ''}`}
-              transform={`translate(${p.x} ${p.y}) scale(${upp})`} role="button" tabIndex={0} aria-label={p.amr.robotCode} data-amr={p.amr.robotCode}
+            <RealMover key={p.amr.robotCode} at={[p.x, p.y]} reported={p.rotate} upp={upp} duration={moveMs} jump={jumpUnits} trackTo={trackTo} body={<AmrIcon rotate={p.rotate === null ? null : 0} />}
+              className={`amr-map-robot ${isLive(p.amr, fleet, loadFailed) ? 'live' : 'lost'}${p.amr.robotCode === selected ? ' selected' : ''}`}
+              role="button" tabIndex={0} aria-label={p.amr.robotCode} data-amr={p.amr.robotCode}
               onClick={() => pickAmr(p.amr.robotCode)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickAmr(p.amr.robotCode) } }}>
-              <AmrIcon rotate={p.rotate} />
               <text y={-19} fontSize={12}>{p.amr.robotCode}</text>
               <title>{p.amr.robotCode}</title>
-            </g>
+            </RealMover>
           ))}
           {box && <rect className="amr-map-box" x={Math.min(box.x0, box.x1)} y={Math.min(box.y0, box.y1)} width={Math.abs(box.x1 - box.x0)} height={Math.abs(box.y1 - box.y0)} />}
           {sim?.robots.map((r) => {

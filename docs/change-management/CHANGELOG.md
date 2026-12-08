@@ -1,5 +1,11 @@
 # Change Log
 
+## CR-149 Real AMRs move smoothly; route and destination drawn on the AMR map (2026-12-08) – APPROVED and IMPLEMENTED
+
+- Real AMRs slide from one RCS answer to the next along the roads of the map (about one polling interval behind, never past the reported position); a jump above 15 m or a first answer is placed at once. Simulation unchanged.
+- Dashed route and destination marker to the end of the current leg: the path the RCS reports first (points that name a point of the map), else the leg WCS runs (source before the pick, destination after). Switch in the map panel (browser choice, on by default).
+- UI only (no backend, PLC, RCS, task creation, database change). Tests: real-motion-smoke (13). Polling every 3 s is a deployment setting (Rcs:Fleet:IntervalSeconds), not changed by code.
+
 ## Inventory page: buffer sensor panels removed (2026-12-08) – owner decision, UI only
 
 - The panels "Buffer: stock and rack sensor" and "Buffer reconciliation request history" are no longer shown on the Inventory page (the Location map already flags a buffer; rack add / remove closes the reconciliation by itself, CR-147). They stay on the PLC IO mapping page in configure mode (sensor PLC, bit, enable). No backend, PLC, RCS or task-creation change.

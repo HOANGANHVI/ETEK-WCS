@@ -21,6 +21,7 @@
     "transfer:test": "node scripts/run-i18n-smoke.mjs transfer-smoke.ts",
     "modeladmin:test": "node scripts/run-i18n-smoke.mjs model-admin-smoke.ts",
     "ops:test": "node scripts/run-i18n-smoke.mjs ops-smoke.ts",
+    "realmotion:test": "node scripts/run-i18n-smoke.mjs real-motion-smoke.ts",
     "stationrequest:test": "node scripts/run-i18n-smoke.mjs station-request-smoke.ts",
     "mode:test": "node scripts/run-i18n-smoke.mjs mode-smoke.ts",
     "preview": "vite preview"
