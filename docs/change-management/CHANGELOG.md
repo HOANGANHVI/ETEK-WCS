@@ -1,5 +1,9 @@
 # Change Log
 
+## Inventory page: buffer sensor panels removed (2026-12-08) – owner decision, UI only
+
+- The panels "Buffer: stock and rack sensor" and "Buffer reconciliation request history" are no longer shown on the Inventory page (the Location map already flags a buffer; rack add / remove closes the reconciliation by itself, CR-147). They stay on the PLC IO mapping page in configure mode (sensor PLC, bit, enable). No backend, PLC, RCS or task-creation change.
+
 ## CR-148 "Stop accepting requests" button on Tasks & orders (2026-12-08) – APPROVED (option A) and IMPLEMENTED
 
 - Admin button on the operations page that switches the existing Maintenance flag (CR-026, /api/system/maintenance): new requests / orders stop, running work finishes. UI and i18n only.
