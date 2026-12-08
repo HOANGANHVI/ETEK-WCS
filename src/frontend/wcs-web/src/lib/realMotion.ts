@@ -2,7 +2,7 @@ import type { RcsMapView } from '../api/rcsMapTypes'
 import type { Leg } from '../api/routingTypes'
 import { drawY, type Bounds } from './rcsMap'
 import { locationPoints } from './simMap'
-import { lengthOf, type Point } from './track'
+import { lengthOf, slice, type Point } from './track'
 
 /**
  * CR-149: geometry for the real AMRs (display only). The RCS reports a position every few seconds; the drawing slides the AMR from one answer to the next along the roads of the
@@ -83,6 +83,16 @@ export function routePointIds(map: RcsMapView, codes: readonly string[], points:
     if (id !== undefined && known.has(id) && out[out.length - 1] !== id) out.push(id)
   }
   return out
+}
+
+/** How far an AMR has slid along its current track; shared by the mover and the route layer. */
+export interface Glide { track: Point[]; len: number; done: number }
+export type GlideMap = Map<string, Glide>
+
+/** The route as drawn now: from where the AMR is drawn, on to the position last reported, then the rest of the route (so no gap stays between the AMR and its line). */
+export function routeFromDrawn(line: Point[], g: Glide | undefined): Point[] {
+  if (!g || g.track.length < 2 || g.len <= 0 || g.done >= g.len) return line
+  return [...slice(g.track, g.done, g.len), ...line.slice(1)]
 }
 
 export type RouteSource = 'rcs' | 'wcs'

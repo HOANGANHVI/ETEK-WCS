@@ -14,7 +14,7 @@ import { Link } from 'react-router-dom'
 import { AmrIcon, RackIcon, Racks, Routes, StationRequests } from './SimLayer'
 import { RealMover } from './RealMover'
 import { RealRoutes } from './RealRoutes'
-import { realRoute, roadGraph, roadTrack } from '../lib/realMotion'
+import { realRoute, roadGraph, roadTrack, type GlideMap } from '../lib/realMotion'
 import { locationPoints } from '../lib/simMap'
 import type { RequestBadge } from '../lib/stationRequest'
 import { SimMover } from './SimMover'
@@ -212,6 +212,7 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
   // CR-109: only the AMRs of the last RCS answer
   // CR-149: real AMRs slide between answers along the roads; the route to the end of the current leg is drawn when switched on
   const graph = useMemo(() => roadGraph(map, bounds), [map, bounds])
+  const [glide] = useState<GlideMap>(() => new Map())
   const trackTo = useCallback((a: [number, number], b: [number, number]) => roadTrack(graph, a, b), [graph])
   const realRoutes = useMemo(() => {
     if (!routes || fleet.source !== 'Real') return []
@@ -317,10 +318,10 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
           {picking && extraLayer}
           {sim && <Routes map={map} bounds={bounds} runs={trail} />}
           <Racks map={map} bounds={bounds} spots={spots} upp={upp} />
-          {realRoutes.length > 0 && <RealRoutes routes={realRoutes} upp={upp} />}
+          {realRoutes.length > 0 && <RealRoutes routes={realRoutes} upp={upp} glide={glide} />}
           {requests.length > 0 && <StationRequests map={map} bounds={bounds} badges={requests} upp={upp} />}
           {drawn.map((p) => (
-            <RealMover key={p.amr.robotCode} at={[p.x, p.y]} reported={p.rotate} upp={upp} duration={moveMs} jump={jumpUnits} trackTo={trackTo} body={<AmrIcon rotate={p.rotate === null ? null : 0} />}
+            <RealMover key={p.amr.robotCode} code={p.amr.robotCode} glide={glide} at={[p.x, p.y]} reported={p.rotate} upp={upp} duration={moveMs} jump={jumpUnits} trackTo={trackTo} body={<AmrIcon rotate={p.rotate === null ? null : 0} />}
               className={`amr-map-robot ${isLive(p.amr, fleet, loadFailed) ? 'live' : 'lost'}${p.amr.robotCode === selected ? ' selected' : ''}`}
               role="button" tabIndex={0} aria-label={p.amr.robotCode} data-amr={p.amr.robotCode}
               onClick={() => pickAmr(p.amr.robotCode)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickAmr(p.amr.robotCode) } }}>
