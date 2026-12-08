@@ -1,5 +1,10 @@
 # Change Log
 
+## CR-148 "Stop accepting requests" button on Tasks & orders (2026-12-08) – APPROVED (option A) and IMPLEMENTED
+
+- Admin button on the operations page that switches the existing Maintenance flag (CR-026, /api/system/maintenance): new requests / orders stop, running work finishes. UI and i18n only.
+- No backend, PLC, RCS, task creation or database change. Not deployed.
+
 ## CR-147 Buffer reconciliation closes by itself; a flagged Buffer can be corrected (2026-12-08) – APPROVED and IMPLEMENTED
 
 - When the sensor agrees with the stock for ClearStableSeconds (default 10 s) the open request is closed by the system and the Buffer released (no button). A rack can be added, removed or edited at a Buffer that needs reconciliation (other locations keep the stop), so "stock has a rack, sensor has none" can be corrected. Task creation still skips a flagged Buffer until it is released. No migration.
