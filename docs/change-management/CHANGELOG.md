@@ -7,7 +7,7 @@
 
 ## CR-146 MAP ID of the fleet query is declared, not built in (2026-12-08) – APPROVED and IMPLEMENTED
 
-- The built-in default "TT" is removed. The MAP ID sent as mapCode by queryAgvStatus is the Admin-declared value (RCS connection tab), else the MapID of the imported map, else Rcs:Diagnostics:MapId; without any the query is not sent (MAP_ID_NOT_DECLARED). The poll log records the mapCode sent and the map draws the AMRs that report it. Task creation is unchanged (it never sent a map ID). No migration.
+- The built-in default "TT" is removed. The MAP ID sent as mapCode by queryAgvStatus is the Admin-declared value (RCS connection tab), else Rcs:Diagnostics:MapId (the MapID written in the imported map file is NOT used: it can differ from the RCS mapCode); without any the query is not sent (MAP_ID_NOT_DECLARED). The poll log records the mapCode sent and the map draws the AMRs that report it. Task creation is unchanged (it never sent a map ID). No migration.
 - Tests: Cr027, Cr031 (+2), Cr032, fleet-smoke.
 
 ## CR-145 PICK / DROP label of a station on the AMR map; CNC / QC declaration (2026-12-08) – APPROVED and IMPLEMENTED

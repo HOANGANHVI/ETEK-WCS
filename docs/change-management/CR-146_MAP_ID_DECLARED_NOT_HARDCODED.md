@@ -52,8 +52,10 @@ Tạo task và các API RCS khác, PLC, tồn kho, quy trình, giao thức RCS, 
 - Q-2: Khi chưa khai báo MAP ID, truy vấn đội xe báo lỗi thiếu (đề xuất) hay vẫn gọi RCS không kèm map?
 
 ## 8. Triển khai (2026-12-08)
-- Bỏ mặc định "TT" (`RcsDiagnosticsOptions.MapId` rỗng). `ResolveMapIdAsync`: giá trị Admin lưu, rồi `MapID` của bản đồ đã nhập, rồi `Rcs:Diagnostics:MapId`; không có thì **không gửi** truy vấn và báo `MAP_ID_NOT_DECLARED` (dịch vi/en).
+- Bỏ mặc định "TT" (`RcsDiagnosticsOptions.MapId` rỗng). `ResolveMapIdAsync`: giá trị Admin lưu, rồi `Rcs:Diagnostics:MapId`; **không dùng `MapID` của file XML** (sửa 2026-12-08 sau khi thấy bản đồ thật có MapID `AA_102` nhưng mapCode của RCS là `CC`); không có thì **không gửi** truy vấn và báo `MAP_ID_NOT_DECLARED` (dịch vi/en).
 - Nhật ký poll ghi `mapCode sent`; `FleetView.mapCode` (cộng thêm) cho phần vẽ AGV dùng cùng mã.
 - **Chỗ khai báo**: ô *MAP ID (mapCode) của hệ thống* ở *Cấu hình > Kết nối RCS* (lưu bằng tham số `mapId` có sẵn). Giá trị cần khai báo: **CC**.
 - Không đổi tạo task / PLC / tồn kho. Không migration.
 - Kiểm thử: Cr027, Cr031 (2 test mới: không khai báo thì không gửi; dùng MapID của bản đồ), Cr032, Cr033 cập nhật theo quy tắc mới; fleet-smoke 55/55.
+
+- Điều chỉnh so với mục 3.2: bỏ bước `MapID` của file XML khỏi truy vấn đội xe (vẫn được chấp nhận khi vẽ AMR cùng Map QR Code).
