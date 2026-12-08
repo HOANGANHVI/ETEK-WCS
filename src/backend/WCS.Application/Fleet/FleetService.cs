@@ -24,6 +24,7 @@ public sealed class FleetService(IRcsFleetQuery query, IRcsFleetRepository repo,
     // run does not fill it: a failure is stored when it is new, changed or 60 s after the last stored one; a success only when it follows a failure or 60 s after the last stored one.
     private static DateTimeOffset _lastStoredFailure = DateTimeOffset.MinValue, _lastStoredSuccess = DateTimeOffset.MinValue;
     private static string? _lastFailureCode;
+    private static string? _lastMapCode;   // CR-146: the MAP ID of the latest query, for the drawing of the AMRs
     private static readonly TimeSpan StoreEvery = TimeSpan.FromSeconds(60);
 
     private IDisposable? Scope(bool store) =>
@@ -98,13 +99,14 @@ public sealed class FleetService(IRcsFleetQuery query, IRcsFleetRepository repo,
             return 0;
         }, ct);
 
+        if (!string.IsNullOrEmpty(result.MapCode)) _lastMapCode = result.MapCode;
         var durationMs = result.LatencyMs ?? pollWatch.ElapsedMilliseconds;
         if (result.Success)
         {
             var storeOk = !wasOk || now - _lastStoredSuccess >= StoreEvery; if (storeOk) _lastStoredSuccess = now; _lastFailureCode = null;
             using (Scope(storeOk))
-                logger.LogInformation("RCS fleet poll succeeded: endpoint {Endpoint:l}, HTTP {HttpStatus}, {DurationMs} ms, {TotalAmr} AMR(s) [{RobotCodes:l}], request {RequestCode:l}, last successful poll {LastSuccessfulPollAt:O}. {EventCode}",
-                    result.Endpoint, result.HttpStatus, durationMs, count, string.Join(",", result.Amrs.Select(a => a.RobotCode)), result.RequestCode, now, "RCS_FLEET_POLL_SUCCESS");
+                logger.LogInformation("RCS fleet poll succeeded: endpoint {Endpoint:l}, HTTP {HttpStatus}, {DurationMs} ms, {TotalAmr} AMR(s) [{RobotCodes:l}], request {RequestCode:l}, mapCode sent {MapCode:l}, last successful poll {LastSuccessfulPollAt:O}. {EventCode}",
+                    result.Endpoint, result.HttpStatus, durationMs, count, string.Join(",", result.Amrs.Select(a => a.RobotCode)), result.RequestCode, result.MapCode ?? "-", now, "RCS_FLEET_POLL_SUCCESS");
             using (Scope(false))
                 logger.LogInformation("RCS fleet snapshot updated: {TotalAmr} AMR(s) in the response, {NewAmr} new, {MissingAmr} not in this response. {EventCode}", count, newAmrs, missingAmrs, "RCS_FLEET_SNAPSHOT_UPDATED");
         }
@@ -113,8 +115,8 @@ public sealed class FleetService(IRcsFleetQuery query, IRcsFleetRepository repo,
             var storeFail = failures <= 1 || result.ErrorCode != _lastFailureCode || now - _lastStoredFailure >= StoreEvery;
             if (storeFail) { _lastStoredFailure = now; } _lastFailureCode = result.ErrorCode;
             using (Scope(storeFail))
-                logger.LogWarning("RCS fleet poll failed: {ErrorCode:l} ({ErrorMessage:l}), endpoint {Endpoint:l}, HTTP {HttpStatus}, RCS code {RcsCode:l}, RCS message {RcsMessage:l}, {DurationMs} ms, request {RequestCode:l}, consecutive failures {ConsecutiveFailures}. {EventCode}",
-                    result.ErrorCode, Sanitize(result.ErrorMessage), result.Endpoint, result.HttpStatus, result.RcsCode, result.RcsMessage, durationMs, result.RequestCode, failures, "RCS_FLEET_POLL_FAILED");
+                logger.LogWarning("RCS fleet poll failed: {ErrorCode:l} ({ErrorMessage:l}), endpoint {Endpoint:l}, HTTP {HttpStatus}, RCS code {RcsCode:l}, RCS message {RcsMessage:l}, {DurationMs} ms, request {RequestCode:l}, mapCode sent {MapCode:l}, consecutive failures {ConsecutiveFailures}. {EventCode}",
+                    result.ErrorCode, Sanitize(result.ErrorMessage), result.Endpoint, result.HttpStatus, result.RcsCode, result.RcsMessage, durationMs, result.RequestCode, result.MapCode ?? "-", failures, "RCS_FLEET_POLL_FAILED");
         }
         if (!result.Success && wasOk)
             logger.LogWarning("RCS fleet query failed ({Code}); the last AMR data is kept and shown as not updated. {EventCode}", result.ErrorCode, "RCS_FLEET_QUERY_FAILED");
@@ -164,6 +166,6 @@ public sealed class FleetService(IRcsFleetQuery query, IRcsFleetRepository repo,
             dispatch.Value.IsRcsManaged ? DispatchOptions.RcsManagedMode : DispatchOptions.Legacy, dispatch.Value.MaxInFlightTasks,
             managed.Count(m => m.State != TaskState.Queued && m.State != TaskState.Pending && m.State != TaskState.Validating),
             managed.Count(m => m.RcsTaskCode is not null && m.RobotCode is null), managed.Count(m => m.State == TaskState.Queued),
-            modeState.RestartPending ? modeState.ConfiguredMode : null);
+            modeState.RestartPending ? modeState.ConfiguredMode : null, Source == FleetSource.Real ? _lastMapCode : null);
     }, ct);
 }

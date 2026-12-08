@@ -264,7 +264,7 @@ public class Cr027FleetTests(DatabaseFixture fixture)
     private async Task<Harness> RealHarnessAsync(FakeRcs rcs, int timeoutSeconds = 2)
     {
         var h = await Harness.CreateAsync(fixture, s => s.Configure<RcsFleetOptions>(o => { o.TimeoutSeconds = timeoutSeconds; o.Real.Port = rcs.Port; }),
-            new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real", ["Rcs:Fleet:Real:Port"] = rcs.Port.ToString() });
+            new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real", ["Rcs:Fleet:Real:Port"] = rcs.Port.ToString(), ["Rcs:Diagnostics:MapId"] = "TT" });
         await h.Scoped(async sp =>
         {
             await sp.GetRequiredService<ConnectionConfigService>().UpdateRcsAsync(new UpdateRcsCommand(true, new RcsSettings("HIK RCS-2000", "127.0.0.1", rcs.Port, null, ConnectionOptions.AuthNone, null, 3000), null, false, null, false, "test"));
@@ -323,7 +323,7 @@ public class Cr027FleetTests(DatabaseFixture fixture)
     public async Task The_real_client_does_nothing_until_the_RCS_connection_is_saved_and_enabled()
     {
         await using var rcs = await FakeRcs.StartAsync();
-        await using var h = await Harness.CreateAsync(fixture, null, new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real", ["Rcs:Fleet:Real:Port"] = rcs.Port.ToString() });
+        await using var h = await Harness.CreateAsync(fixture, null, new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real", ["Rcs:Fleet:Real:Port"] = rcs.Port.ToString(), ["Rcs:Diagnostics:MapId"] = "TT" });
         await Refresh(h);
         Assert.Equal(FleetErrorCodes.NotConfigured, (await View(h)).LastErrorCode);
         Assert.Empty(rcs.Requests);                                                             // no network call without a saved, enabled connection

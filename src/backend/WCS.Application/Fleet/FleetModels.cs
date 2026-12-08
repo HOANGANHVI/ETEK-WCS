@@ -11,7 +11,7 @@ public sealed record RcsFleetAmr(string RobotCode, string? RobotDir, string? Rob
 
 /// <summary>Outcome of ONE fleet query. A failed query never carries AMRs: the caller keeps what it stored before and marks it as not updated.</summary>
 public sealed record RcsFleetResult(bool Success, IReadOnlyList<RcsFleetAmr> Amrs, string? ErrorCode = null, string? ErrorMessage = null, long? LatencyMs = null, int Skipped = 0, int? HttpStatus = null,
-    string? RcsCode = null, string? RcsMessage = null, string? RequestCode = null, string? Endpoint = null)
+    string? RcsCode = null, string? RcsMessage = null, string? RequestCode = null, string? Endpoint = null, string? MapCode = null)
 {
     public static RcsFleetResult Ok(IReadOnlyList<RcsFleetAmr> amrs, long? latencyMs = null, int skipped = 0) => new(true, amrs, null, null, latencyMs, skipped);
     public static RcsFleetResult Fail(string code, string? message, long? latencyMs = null) => new(false, [], code, message, latencyMs);
@@ -29,6 +29,8 @@ public static class FleetErrorCodes
     public const string InvalidResponse = "RCS_RESPONSE_INVALID";
     public const string Rejected = "RCS_CODE_NOT_SUCCESS";
     public const string NotSupported = "RCS_FLEET_NOT_SUPPORTED";
+    /// <summary>CR-146: no MAP ID is declared (not saved by the Admin, no imported map, not configured): nothing is sent, no value is guessed.</summary>
+    public const string MapIdNotDeclared = "MAP_ID_NOT_DECLARED";
 }
 
 /// <summary>
@@ -85,7 +87,8 @@ public sealed record FleetAmrView(string RobotCode, string State, string? RobotD
 public sealed record FleetView(string Source, bool SimulatedData, string Connection, DateTimeOffset? LastAttemptAt, DateTimeOffset? LastSuccessAt, string? LastErrorCode,
     string? LastErrorMessage, int ConsecutiveFailures, int IntervalSeconds, int StaleAfterSeconds, int Count, int FreshCount, IReadOnlyList<FleetAmrView> Amrs,
     string DispatchMode = "Legacy", int MaxInFlightTasks = 0, int TasksInFlight = 0, int TasksAwaitingAssignment = 0, int TasksQueued = 0,
-    string? DispatchModePending = null);   // CR-028 (additive): the dispatch mode and the task counters of RcsManaged dispatch
+    string? DispatchModePending = null,   // CR-028 (additive): the dispatch mode and the task counters of RcsManaged dispatch
+    string? MapCode = null);   // CR-146 (additive): the MAP ID the last fleet query sent (declared, never built in); the map draws the AMRs reporting it
 
 public static class FleetStates
 {

@@ -1,5 +1,15 @@
 # Change Log
 
+## CR-147 Buffer reconciliation closes by itself; a flagged Buffer can be corrected (2026-12-08) – APPROVED and IMPLEMENTED
+
+- When the sensor agrees with the stock for ClearStableSeconds (default 10 s) the open request is closed by the system and the Buffer released (no button). A rack can be added, removed or edited at a Buffer that needs reconciliation (other locations keep the stop), so "stock has a rack, sensor has none" can be corrected. Task creation still skips a flagged Buffer until it is released. No migration.
+- Tests: Cr142 (+4).
+
+## CR-146 MAP ID of the fleet query is declared, not built in (2026-12-08) – APPROVED and IMPLEMENTED
+
+- The built-in default "TT" is removed. The MAP ID sent as mapCode by queryAgvStatus is the Admin-declared value (RCS connection tab), else the MapID of the imported map, else Rcs:Diagnostics:MapId; without any the query is not sent (MAP_ID_NOT_DECLARED). The poll log records the mapCode sent and the map draws the AMRs that report it. Task creation is unchanged (it never sent a map ID). No migration.
+- Tests: Cr027, Cr031 (+2), Cr032, fleet-smoke.
+
 ## CR-145 PICK / DROP label of a station on the AMR map; CNC / QC declaration (2026-12-08) – APPROVED and IMPLEMENTED
 
 - Display only. The map of "Giám sát AGV" can show which station asks to PICK (PLC_MissionRequest 1; with a full rack for a CNC, an empty rack for a QC) or to DROP (2; no rack stated), with the wait pulse and the lift / lower effects of the AMR simulation. A browser choice, off by default. New Admin declaration of CNC / QC (PUT /api/config/locations/{code}/display-role, audited, only CNC / QC / none, other roles are never replaced). The station board returns the role (read only).

@@ -22,8 +22,11 @@ public sealed class RcsDiagnosticsOptions
     public int MaxResponseBytes { get; set; } = 64 * 1024;
     /// <summary>Newest history rows kept (older ones are removed in small steps).</summary>
     public int HistoryKeep { get; set; } = 5000;
-    /// <summary>The MAP ID of this installation (confirmed: "TT"). The central default of the map alias parameter; the Admin can override it in the diagnostics parameters. Change it here (Rcs:Diagnostics:MapId) when deploying another system.</summary>
-    public string MapId { get; set; } = "TT";
+    /// <summary>
+    /// CR-146: the MAP ID of this installation, declared by the deployment (Rcs:Diagnostics:MapId). There is NO built-in value: the Admin-saved "mapId" parameter and the MapID of the imported map come first,
+    /// and without any of the three the fleet query is not sent (MAP_ID_NOT_DECLARED).
+    /// </summary>
+    public string MapId { get; set; } = "";
 }
 
 // ---- the saved RCS connection as the diagnostics module sees it (no secret in it)

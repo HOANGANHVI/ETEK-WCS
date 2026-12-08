@@ -58,7 +58,7 @@ public class Cr031PollOutcomeTests(DatabaseFixture fixture)
         var events = new Events();
         var serilog = new Serilog.LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(new ThrottlingSink(events, TimeSpan.FromSeconds(60))).CreateLogger();   // the same filter the application puts in front of its sinks
         var h = await Harness.CreateAsync(fixture, s => { s.AddLogging(b => b.AddProvider(new SerilogLoggerProvider(serilog))); s.Configure<RcsFleetOptions>(o => o.TimeoutSeconds = timeoutSeconds); },
-            new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real" });
+            new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real", ["Rcs:Diagnostics:MapId"] = "TT" });   // CR-146: the MAP ID is declared
         await h.Scoped(async sp => { await sp.GetRequiredService<ConnectionConfigService>().UpdateRcsAsync(new UpdateRcsCommand(true, new RcsSettings("RCS", "127.0.0.1", rcs.Port, null, ConnectionOptions.AuthNone, null, 5000), null, false, null, false, "test")); return 0; });
         return (h, events);
     }

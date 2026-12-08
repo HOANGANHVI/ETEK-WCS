@@ -19,6 +19,8 @@ public sealed class BufferSensorOptions
     public int EvaluateSeconds { get; set; } = 5;
     /// <summary>When a difference is recorded, the Buffer is marked "needs reconciliation" so that no order uses it until an Admin decides. The stock itself is never changed.</summary>
     public bool BlockOnMismatch { get; set; } = true;
+    /// <summary>CR-147: once the stock and the sensor agree again for this long (the same flicker protection as StableSeconds), the open request is closed by the system and the Buffer is released. Negative = never automatic.</summary>
+    public int ClearStableSeconds { get; set; } = 10;
 }
 
 /// <summary>What the worker reads for one Buffer: the bit address on its PLC.</summary>
@@ -84,6 +86,7 @@ public sealed class BufferSensorService(IBufferSensorStore store, ILocationRepos
     public static readonly IReadOnlyDictionary<string, string> DefaultAddresses = new Dictionary<string, string> { ["P1"] = "M9323", ["P2"] = "M9322", ["P3"] = "M9321", ["P4"] = "M9320" };
 
     private static readonly ConcurrentDictionary<string, DateTimeOffset> Since = new();   // per Buffer: when the current difference began
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> MatchSince = new();   // CR-147: per Buffer with an open request: when the agreement began
 
     // ------------------------------------------------------------------------------------------------------------ view
     public async Task<IReadOnlyList<BufferSensorView>> ListAsync(CancellationToken ct = default)
@@ -156,14 +159,32 @@ public sealed class BufferSensorService(IBufferSensorStore store, ILocationRepos
         var o = options.Value;
         if (!o.Enabled) return 0;
         var readings = source.Readings().ToDictionary(r => r.LocationCode);
-        if (readings.Count == 0) { Since.Clear(); return 0; }
+        if (readings.Count == 0) { Since.Clear(); MatchSince.Clear(); return 0; }
         var states = await store.StatesAsync(ct);
         var now = clock.UtcNow;
         var recorded = 0;
         foreach (var st in states)
         {
-            if (!readings.TryGetValue(st.Code, out var r)) { Since.TryRemove(st.Code, out _); continue; }
+            if (!readings.TryGetValue(st.Code, out var r)) { Since.TryRemove(st.Code, out _); MatchSince.TryRemove(st.Code, out _); continue; }
             var check = BufferReconcile.Evaluate(st.Racks, st.Busy, r.Occupied);
+            if (check == BufferCheck.Match)
+            {   // CR-147: the sensor and the stock agree again (a rack was added or removed in the stock, or the rack really is there): the request closes by itself once the agreement is stable
+                Since.TryRemove(st.Code, out _);
+                if (o.ClearStableSeconds < 0 || !st.ReconciliationRequired) { MatchSince.TryRemove(st.Code, out _); continue; }
+                var agreed = MatchSince.GetOrAdd(st.Code, now);
+                if ((now - agreed).TotalSeconds < o.ClearStableSeconds) continue;
+                var closed = await uow.ExecuteAsync(async token =>
+                {
+                    if (await store.OpenMismatchAsync(st.Code, token) is not { } open) return false;   // a flag set for another reason stays as it is
+                    open.Resolve("system", "Automatic: the sensor agrees with the stock", now);
+                    await store.SetReconciliationAsync(st.Code, false, now, token);
+                    return true;
+                }, ct);
+                MatchSince.TryRemove(st.Code, out _);
+                if (closed) logger.LogInformation("Buffer {Location}: the sensor agrees with the stock again for {Seconds} s. The request to reconcile is closed automatically and the Buffer is released. {EventCode}", st.Code, (int)(now - agreed).TotalSeconds, "BUFFER_SENSOR_AUTO_RESOLVED");
+                continue;
+            }
+            MatchSince.TryRemove(st.Code, out _);
             if (check != BufferCheck.Mismatch) { Since.TryRemove(st.Code, out _); continue; }
             var first = Since.GetOrAdd(st.Code, now);
             if ((now - first).TotalSeconds < Math.Max(0, o.StableSeconds)) continue;
