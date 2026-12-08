@@ -294,15 +294,15 @@ public class Cr031RealFleetMonitoringTests(DatabaseFixture fixture)
     }
 
     [Fact]
-    public async Task The_MapID_of_the_imported_map_is_used_when_the_Admin_saved_none_and_the_Admin_value_wins()
+    public async Task The_MapID_written_in_the_imported_map_file_is_never_sent_as_the_mapCode()
     {
         await using var rcs = await FakeRcs.StartAsync();
         rcs.Respond = () => (200, Fleet(Amr("R1")), 0);
         var (h, _) = await SetupAsync(rcs, extra: new() { ["Rcs:Diagnostics:MapId"] = "" }); await using var _h = h;
-        await h.Db(async db => { db.RcsMaps.Add(NewMap("CC")); await db.SaveChangesAsync(); return 0; });
+        await h.Db(async db => { db.RcsMaps.Add(NewMap("AA_102")); await db.SaveChangesAsync(); return 0; });   // as on site: the file says AA_102, the RCS reports CC
         await Refresh(h);
-        using (var d = JsonDocument.Parse(Assert.Single(rcs.Requests).Body)) Assert.Equal("CC", d.RootElement.GetProperty("mapCode").GetString());   // the imported map, no Admin value, no configuration
-        Assert.Equal("CC", (await View(h)).MapCode);                                                                                              // the drawing uses the same code
+        Assert.Empty(rcs.Requests);                                                                                  // nothing declared: nothing sent, the file value is not guessed
+        Assert.Equal(FleetErrorCodes.MapIdNotDeclared, (await View(h)).LastErrorCode);
     }
 
     // ================================================================================================ CR-034: a status code the document does not list, and no simulator in Real mode
