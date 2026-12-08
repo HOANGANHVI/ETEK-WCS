@@ -4,7 +4,8 @@
 
 - Real AMRs slide from one RCS answer to the next along the roads of the map (about one polling interval behind, never past the reported position); a jump above 15 m or a first answer is placed at once. Simulation unchanged.
 - Dashed route and destination marker to the end of the current leg: the path the RCS reports first (points that name a point of the map), else the leg WCS runs (source before the pick, destination after). Switch in the map panel (browser choice, on by default).
-- UI only (no backend, PLC, RCS, task creation, database change). Tests: real-motion-smoke (13). Polling every 3 s is a deployment setting (Rcs:Fleet:IntervalSeconds), not changed by code.
+- UI only (no backend, PLC, RCS, task creation, database change). Tests: real-motion-smoke (15).
+- Fix (2026-12-08): the dashed route now starts at the AMR as it is drawn (it lags one answer behind the report), so no gap is left between the AMR and its route. Polling every 3 s is a deployment setting (Rcs:Fleet:IntervalSeconds), not changed by code.
 
 ## Inventory page: buffer sensor panels removed (2026-12-08) – owner decision, UI only
 

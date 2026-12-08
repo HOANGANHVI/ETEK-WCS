@@ -4,7 +4,7 @@ const check = (name: string, ok: boolean, info = '') => { results.push(`${ok ? '
 
 import type { RcsMapView } from '../src/api/rcsMapTypes.ts'
 import type { Leg } from '../src/api/routingTypes.ts'
-import { legTargets, realRoute, roadGraph, roadTrack, routePointIds, shortestRoad } from '../src/lib/realMotion.ts'
+import { legTargets, realRoute, routeFromDrawn, roadGraph, roadTrack, routePointIds, shortestRoad } from '../src/lib/realMotion.ts'
 import { locationPoints } from '../src/lib/simMap.ts'
 
 // an L-shaped road: 1(0,0) - 2(10,0) - 3(10,10); 4(50,50) is alone
@@ -39,6 +39,12 @@ const leg = (o: Partial<Leg>): Leg => ({ id: 'l', sequence: 1, stepKey: 's', ste
 check('before the pick the leg ends at its source', legTargets([{ legs: [leg({})] }]).R1 === 'A1')
 check('after the pick it ends at its destination', legTargets([{ legs: [leg({ rackOnAgv: true })] }]).R1 === 'B1')
 check('a leg that has not started, has finished or names no AMR gives nothing', Object.keys(legTargets([{ legs: [leg({ state: 'Pending' }), leg({ state: 'Completed' }), leg({ robotCode: null })] }])).length === 0)
+
+// the route starts at the AMR as drawn (behind the newest report), so no gap is left
+const line0: [number, number][] = [[10, 0], [10, 10]]
+const joined = routeFromDrawn(line0, { track: [[0, 0], [10, 0]], len: 10, done: 4 })
+check('route starts at the drawn AMR and goes on to the report', joined[0][0] === 4 && joined[0][1] === 0 && joined[joined.length - 1][1] === 10 && joined.some((p) => p[0] === 10 && p[1] === 0))
+check('arrived or not sliding: the route is unchanged', routeFromDrawn(line0, { track: [[0, 0], [10, 0]], len: 10, done: 10 }) === line0 && routeFromDrawn(line0, undefined) === line0)
 
 console.log(results.join('\n'))
 console.log(process.exitCode ? 'FAILED' : `OK (${results.length} checks)`)
