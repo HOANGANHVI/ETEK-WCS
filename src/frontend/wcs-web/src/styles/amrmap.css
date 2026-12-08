@@ -93,6 +93,14 @@
 @keyframes sim-lower { from { transform: translateY(0) scale(.85); opacity: 1 } to { transform: translateY(22px) scale(1.15); opacity: .55 } }
 @keyframes sim-pulse { 0%, 100% { opacity: .2 } 50% { opacity: 1 } }
 @keyframes sim-flow { to { stroke-dashoffset: -16 } }
+/* CR-145: PICK / DROP label of a station */
+.station-requests { pointer-events: none; }
+.station-request .req-halo { fill: none; stroke-width: 3px; }
+.station-request.kind-pick .req-halo { stroke: #d97706; } .station-request.kind-drop .req-halo { stroke: #2563eb; }
+.station-request.anim-wait .req-halo, .station-request.anim-lift .req-halo, .station-request.anim-lower .req-halo { animation: sim-pulse .9s ease-in-out infinite; }
+.station-request .req-text { font-size: 13px; font-weight: 800; fill: var(--heading); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+.station-request.kind-pick .req-text { fill: #b45309; } .station-request.kind-drop .req-text { fill: #1d4ed8; }
+@media (prefers-reduced-motion: reduce) { .station-request .req-halo { animation: none } }
 @media (prefers-reduced-motion: reduce) { .sim-lift, .sim-lower, .sim-halo, .sim-route.ahead { animation: none } }
 .sim-panel { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }

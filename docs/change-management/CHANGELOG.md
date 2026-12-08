@@ -1,5 +1,11 @@
 # Change Log
 
+## CR-145 PICK / DROP label of a station on the AMR map; CNC / QC declaration (2026-12-08) – APPROVED and IMPLEMENTED
+
+- Display only. The map of "Giám sát AGV" can show which station asks to PICK (PLC_MissionRequest 1; with a full rack for a CNC, an empty rack for a QC) or to DROP (2; no rack stated), with the wait pulse and the lift / lower effects of the AMR simulation. A browser choice, off by default. New Admin declaration of CNC / QC (PUT /api/config/locations/{code}/display-role, audited, only CNC / QC / none, other roles are never replaced). The station board returns the role (read only).
+- Unchanged: task creation, inventory (CR-089 stays), PLC, RCS. No migration.
+- Tests: Cr086RealPlcCycleTests CR145 (3), station-request-smoke (14).
+
 ## CR-144 Admin closes a reconciliation order (2026-12-07) – APPROVED and IMPLEMENTED
 
 - An order in ReconciliationRequired (for example after a cancel of a leg that had entered the station) had no way out and kept its AGV. New Admin action "Đóng đơn đối soát" (POST /api/routing/orders/{id}/close-reconcile): outcome Cancel / Fail / Complete, reason and a confirmation are mandatory, audited as RECONCILE_ORDER_CLOSE, history event RECONCILE_ORDER_CLOSED. It releases the reservations and the station transactions and ends the open legs; it changes no rack and no stock (WCS stock is corrected only through the existing reconciliation / rack tools).

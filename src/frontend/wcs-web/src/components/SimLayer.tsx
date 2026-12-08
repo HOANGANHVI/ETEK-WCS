@@ -2,7 +2,8 @@ import type { RcsMapView } from '../api/rcsMapTypes'
 import type { AmrLiveRun } from '../api/simTypes'
 import { useT } from '../i18n'
 import { drawY, type Bounds } from '../lib/rcsMap'
-import { splitRoute, type RackSpot } from '../lib/simMap'
+import { locationPoints, splitRoute, type RackSpot } from '../lib/simMap'
+import type { RequestBadge } from '../lib/stationRequest'
 
 /** CR-069: a rack seen from above: filled = full, outline = empty. */
 export function RackIcon({ full }: { full: boolean | null }) {
@@ -59,6 +60,37 @@ export function Racks({ map, bounds, spots, upp }: { map: RcsMapView; bounds: Bo
             <RackIcon full={s.racks[0].full} />
             {s.racks.length > 1 && <text className="rack-count" y={4} x={13}>×{s.racks.length}</text>}
             <title>{`${s.location}: ${s.racks.map((r) => `${r.id} · ${r.full === true ? t('agv.simFull') : r.full === false ? t('agv.simEmpty') : '?'}`).join(', ')}`}</title>
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+/**
+ * CR-145: the label of a station that asks to PICK or DROP, drawn at its point of the map. Display only: it reads the station board and draws; it sends and changes nothing.
+ * The rack icon and the lift / lower / pulse effects are those of the AMR simulation.
+ */
+export function StationRequests({ map, bounds, badges, upp }: { map: RcsMapView; bounds: Bounds; badges: RequestBadge[]; upp: number }) {
+  const t = useT()
+  const points = locationPoints(map)
+  return (
+    <g className="station-requests">
+      {badges.map((b) => {
+        const id = points.get(b.location.toUpperCase())
+        const p = id === undefined ? undefined : map.geometry.points.find((x) => x.id === id)
+        if (!p) return null
+        const label = b.kind === 'PICK' ? t('ops.reqPick') : t('ops.reqDrop')
+        const rack = b.rack === 'Full' ? t('ops.reqFull') : b.rack === 'Empty' ? t('ops.reqEmpty') : null
+        const text = rack ? `${label} · ${rack}` : label
+        return (
+          <g key={b.station} className={`station-request kind-${b.kind.toLowerCase()} anim-${b.animation}`} data-station-request={b.station} data-kind={b.kind} data-rack={b.rack ?? ''}
+            transform={`translate(${p.x} ${drawY(map, bounds, p.y)}) scale(${upp})`}>
+            <circle className="req-halo" r={22} />
+            {b.animation === 'lift' && <g className="sim-lift"><RackIcon full={b.rack === 'Full' ? true : b.rack === 'Empty' ? false : null} /></g>}
+            {b.animation === 'lower' && <g className="sim-lower"><RackIcon full={null} /></g>}
+            <text className="req-text" x={0} y={-30} textAnchor="middle">{text}</text>
+            <title>{`${b.station}: ${text}`}</title>
           </g>
         )
       })}

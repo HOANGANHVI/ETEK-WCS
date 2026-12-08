@@ -403,6 +403,7 @@ const realApi = {
   // CR-057: what stops a location from being deleted, and the deletion itself
   locationRemoval: (code: string) => request<LocationRemoval>(`/api/config/locations/${encodeURIComponent(code)}/removal`),
   deleteLocation: (code: string, reason: string, confirmCode: string) => request<{ code: string }>(`/api/config/locations/${encodeURIComponent(code)}${qs({ reason, confirmCode })}`, { method: 'DELETE' }),
+  setStationDisplayRole: (code: string, role: 'CncStation' | 'AutoQcStation' | null) => request<Location>(`/api/config/locations/${encodeURIComponent(code)}/display-role`, { method: 'PUT', body: JSON.stringify({ role }) }),   // CR-145
   setLocationEnabled: (code: string, enabled: boolean) => request<Location>(`/api/config/locations/${encodeURIComponent(code)}/enabled`, { method: 'POST', body: JSON.stringify({ enabled }) }),   // CR-097
   createLocation: (b: SaveLocationBody) => request<Location>('/api/config/locations', { method: 'POST', body: JSON.stringify(b) }),
   saveLocation: (b: SaveLocationBody) => request<Location>(`/api/config/locations/${encodeURIComponent(b.code)}`, { method: 'PUT', body: JSON.stringify(b) }),

@@ -1081,4 +1081,53 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.NotEqual(OrderState.Cancelled, (await s.Order())!.State);
         Assert.Equal("Paused", (await View(s, order.Legs.Single().Id))!.Phases[0].Stage);
     }
+
+    // ================================================================================ CR-145: the CNC / QC label is display only
+    private static Task SetRole(Site s, string code, StationRole? role) => s.With(sp => sp.GetRequiredService<WCS.Application.Config.OperationalConfigService>().SetStationDisplayRoleAsync(code, role));
+
+    [Fact]
+    public async Task CR145_the_station_board_carries_the_declared_role_and_nothing_else_of_the_location_changes()
+    {
+        await using var s = await SiteAsync();
+        Assert.Null((await Tile(s, "E1")).StationRole);
+        var before = await s.H.Db(db => db.Locations.AsNoTracking().SingleAsync(x => x.Code == "E1"));
+
+        await SetRole(s, "E1", StationRole.CncStation); await SetRole(s, "E2", StationRole.AutoQcStation);
+
+        Assert.Equal("CncStation", (await Tile(s, "E1")).StationRole);
+        Assert.Equal("AutoQcStation", (await Tile(s, "E2")).StationRole);
+        var after = await s.H.Db(db => db.Locations.AsNoTracking().SingleAsync(x => x.Code == "E1"));
+        Assert.Equal((before.RackCapacity, before.AllowedRackKind, before.Enabled, before.RequiresPlcPermission, before.ProductModelId, before.LastInventoryChangeAt),
+            (after.RackCapacity, after.AllowedRackKind, after.Enabled, after.RequiresPlcPermission, after.ProductModelId, after.LastInventoryChangeAt));   // no inventory mark, no model, no capacity
+        await SetRole(s, "E1", null);
+        Assert.Null((await Tile(s, "E1")).StationRole);
+    }
+
+    [Fact]
+    public async Task CR145_only_CNC_and_QC_can_be_declared_and_another_role_is_never_replaced()
+    {
+        await using var s = await SiteAsync();
+        await Assert.ThrowsAsync<DomainException>(() => SetRole(s, "E1", StationRole.BufferPosition));
+        await Assert.ThrowsAsync<DomainException>(() => SetRole(s, "E1", StationRole.ManualQcStation));
+        await s.H.Db(async db => { (await db.Locations.SingleAsync(x => x.Code == "E2")).SetModelAndRole(null, StationRole.ManualQcStation, s.H.Clock.UtcNow); await db.SaveChangesAsync(); return 0; });
+        await Assert.ThrowsAsync<DomainException>(() => SetRole(s, "E2", StationRole.CncStation));
+        Assert.Null((await Tile(s, "E2")).StationRole);                                                  // a manual QC station is not shown as CNC / QC
+        await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => SetRole(s, "ZZ9", StationRole.CncStation));
+    }
+
+    [Fact]
+    public async Task CR145_declaring_the_roles_does_not_change_what_a_request_does()
+    {
+        async Task<(OrderState, string?, int)> Run(bool withRoles)
+        {
+            await using var s = await SiteAsync();
+            await s.H.StockAsync("P1", RackKind.Full, 1);
+            if (withRoles) { await SetRole(s, "E1", StationRole.CncStation); await SetRole(s, "E2", StationRole.AutoQcStation); }
+            await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+            await s.Plc("E2", Request, 2); await s.Kit.TickAsync();
+            var order = (await s.Order())!;
+            return (order.State, order.Legs.SingleOrDefault()?.DestinationLocationCode, s.Rcs.Count("genAgvSchedulingTask"));
+        }
+        Assert.Equal(await Run(false), await Run(true));
+    }
 }
