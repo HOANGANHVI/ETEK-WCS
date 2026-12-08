@@ -81,7 +81,7 @@ public class Cr031RealFleetMonitoringTests(DatabaseFixture fixture)
     private async Task<(Harness H, Capture Log)> SetupAsync(FakeRcs rcs, int timeoutSeconds = 2, string auth = ConnectionOptions.AuthToken, bool withPort = true, Dictionary<string, string?>? extra = null)
     {
         var log = new Capture();
-        var cfg = new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real" };   // NO Rcs:Fleet:Real:Port: the port comes from the saved RCS connection
+        var cfg = new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real", ["Rcs:Diagnostics:MapId"] = "TT" };   // CR-146: the MAP ID is declared (the code has no built-in one)   // NO Rcs:Fleet:Real:Port: the port comes from the saved RCS connection
         if (extra is not null) foreach (var kv in extra) cfg[kv.Key] = kv.Value;
         var h = await Harness.CreateAsync(fixture, s => { s.AddLogging(b => b.AddProvider(log)); s.Configure<RcsFleetOptions>(o => o.TimeoutSeconds = timeoutSeconds); }, cfg);
         await h.Scoped(async sp =>
@@ -252,7 +252,7 @@ public class Cr031RealFleetMonitoringTests(DatabaseFixture fixture)
 
     // ================================================================================================ the map of the request (the real RCS answers code 1 "map number mandatory" without it)
     [Fact]
-    public async Task The_query_carries_the_MAP_ID_as_mapCode_default_TT_then_the_central_configuration_then_the_value_the_Admin_saved_and_never_mapShortName()
+    public async Task The_query_carries_the_declared_MAP_ID_as_mapCode_the_configuration_then_the_value_the_Admin_saved_and_never_mapShortName()
     {
         await using var rcs = await FakeRcs.StartAsync();
         rcs.Respond = () => (200, Fleet(Amr("R1")), 0);
@@ -260,7 +260,7 @@ public class Cr031RealFleetMonitoringTests(DatabaseFixture fixture)
         await Refresh(h);
         using (var d = JsonDocument.Parse(rcs.Requests[0].Body))
         {
-            Assert.Equal("TT", d.RootElement.GetProperty("mapCode").GetString());                                  // the central default, not a literal of the client
+            Assert.Equal("TT", d.RootElement.GetProperty("mapCode").GetString());                                  // the declared configuration value, not a literal of the client
             Assert.False(d.RootElement.TryGetProperty("mapShortName", out _));
         }
         Assert.Equal(1, (await View(h)).Count);                                                                      // a normal answer is shown
@@ -273,6 +273,36 @@ public class Cr031RealFleetMonitoringTests(DatabaseFixture fixture)
         var (h2, _2) = await SetupAsync(rcs2, extra: new() { ["Rcs:Diagnostics:MapId"] = "QQ" }); await using var _h2 = h2;
         await Refresh(h2);
         using (var d = JsonDocument.Parse(Assert.Single(rcs2.Requests).Body)) Assert.Equal("QQ", d.RootElement.GetProperty("mapCode").GetString());   // changed by configuration
+    }
+
+    private static WCS.Domain.Rcs.RcsMap NewMap(string mapId)
+    {
+        var m = new WCS.Domain.Rcs.RcsMap(DateTimeOffset.UtcNow);
+        m.Replace(mapId, "test map", null, null, null, null, null, null, "m.xml", new string('a', 64), 0, 0, "{}", "<x/>", "test", DateTimeOffset.UtcNow);
+        return m;
+    }
+
+    // ================================================================================================ CR-146: no MAP ID declared = nothing is sent and nothing is guessed
+    [Fact]
+    public async Task Without_any_declared_MAP_ID_the_query_is_not_sent_and_the_failure_says_so()
+    {
+        await using var rcs = await FakeRcs.StartAsync();
+        var (h, _) = await SetupAsync(rcs, extra: new() { ["Rcs:Diagnostics:MapId"] = "" }); await using var _h = h;
+        await Refresh(h);
+        Assert.Empty(rcs.Requests);
+        Assert.Equal(FleetErrorCodes.MapIdNotDeclared, (await View(h)).LastErrorCode);
+    }
+
+    [Fact]
+    public async Task The_MapID_of_the_imported_map_is_used_when_the_Admin_saved_none_and_the_Admin_value_wins()
+    {
+        await using var rcs = await FakeRcs.StartAsync();
+        rcs.Respond = () => (200, Fleet(Amr("R1")), 0);
+        var (h, _) = await SetupAsync(rcs, extra: new() { ["Rcs:Diagnostics:MapId"] = "" }); await using var _h = h;
+        await h.Db(async db => { db.RcsMaps.Add(NewMap("CC")); await db.SaveChangesAsync(); return 0; });
+        await Refresh(h);
+        using (var d = JsonDocument.Parse(Assert.Single(rcs.Requests).Body)) Assert.Equal("CC", d.RootElement.GetProperty("mapCode").GetString());   // the imported map, no Admin value, no configuration
+        Assert.Equal("CC", (await View(h)).MapCode);                                                                                              // the drawing uses the same code
     }
 
     // ================================================================================================ CR-034: a status code the document does not list, and no simulator in Real mode

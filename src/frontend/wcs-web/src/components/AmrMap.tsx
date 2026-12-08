@@ -204,7 +204,7 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
   // the driven part of a route ends where the drawing of the AMR is: one answer behind the simulator
   const trail = useTrail(simRuns)
   // CR-109: only the AMRs of the last RCS answer
-  const placed = reportedAmrs(fleet).filter((a) => !simCodes.has(a.robotCode)).map((a) => placeAmr(map, bounds, a))
+  const placed = reportedAmrs(fleet).filter((a) => !simCodes.has(a.robotCode)).map((a) => placeAmr(map, bounds, a, fleet.mapCode))
   const drawn = placed.filter((p): p is Extract<Placement, { kind: 'drawn' }> => p.kind === 'drawn')
   const missed = placed.filter((p) => p.kind !== 'drawn')
   // CR-072: a simulated AMR is described by the simulator, any other one by the fleet data
@@ -373,7 +373,7 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
         )}
       </div>
       {gaps?.any && <div className="notice notice-warn" role="status" data-notice="mapping">{t('agv.mapMismatch', { rows: gaps.rows, points: gaps.points })}</div>}
-      <p className="muted small">{t('agv.mapCodesShown', { codes: mapCodesOf(map).join(', ') })}</p>
+      <p className="muted small">{t('agv.mapCodesShown', { codes: mapCodesOf(map, fleet.mapCode).join(', ') })}</p>
       {asking && <MapHideDialog map={full} picked={picked} onClose={() => setAsking(false)} onDone={() => { setAsking(false); setPicked(new Set()); onChanged() }} />}
       <MapHiddenList map={full} canEdit={canEdit} onChanged={onChanged} />
       {stale.length > 0 && (
@@ -402,7 +402,7 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
           <ul>
             {missed.map((p) => (
               <li key={p.amr.robotCode}><button type="button" className="link-button mono" onClick={() => pickAmr(p.amr.robotCode)}>{p.amr.robotCode}</button>
-                {' — '}{t(`agv.mapWhy_${p.kind}` as MsgKey, { code: p.amr.mapCode ?? '–', map: mapCodesOf(map).join(', ') })}</li>
+                {' — '}{t(`agv.mapWhy_${p.kind}` as MsgKey, { code: p.amr.mapCode ?? '–', map: mapCodesOf(map, fleet.mapCode).join(', ') })}</li>
             ))}
           </ul>
         </div>

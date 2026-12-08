@@ -36,7 +36,7 @@ public class Cr142BufferRuleTests
 [Collection("Database")]
 public class Cr142BufferSensorTests(DatabaseFixture fixture)
 {
-    private async Task<(Harness H, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> F, HttpClient Admin)> ArrangeAsync()
+    private async Task<(Harness H, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> F, HttpClient Admin)> ArrangeAsync(string clearStableSeconds = "0")
     {
         var h = await Harness.CreateAsync(fixture);
         var seed = new DbApiFactory(fixture);
@@ -55,7 +55,7 @@ public class Cr142BufferSensorTests(DatabaseFixture fixture)
             await db.SaveChangesAsync();
             return 0;
         });
-        var cfg = new Dictionary<string, string?> { ["Plc:SimulatorPollingIntervalMs"] = "40", ["BufferSensor:StableSeconds"] = "0" };
+        var cfg = new Dictionary<string, string?> { ["Plc:SimulatorPollingIntervalMs"] = "40", ["BufferSensor:StableSeconds"] = "0", ["BufferSensor:ClearStableSeconds"] = clearStableSeconds };   // CR-147
         var f = new DbApiFactory(fixture).WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(cfg)));
         await f.Services.GetRequiredService<IPlcRuntime>().StartAsync();
         var admin = f.CreateClient().WithClientHeader();
@@ -161,6 +161,72 @@ public class Cr142BufferSensorTests(DatabaseFixture fixture)
         Assert.Equal(0, await f.Services.RunAsync(s => s.EvaluateAsync()));
         Assert.Equal(0, await h.Db(db => db.BufferMismatches.CountAsync()));
         Assert.False(await h.Db(db => db.Locations.Where(l => l.Code == "P1").Select(l => l.ReconciliationRequired).SingleAsync()));
+    }
+
+    // ================================================================================================ CR-147: the request closes by itself; a flagged Buffer can be corrected
+    private static async Task<(Guid Id, Guid RackId)> LastingDifferenceAsync(Harness h, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> f, HttpClient admin)
+    {
+        await h.StockAsync("P1", RackKind.Full, 1);
+        Assert.Equal(200, (await Put(admin, "P1", "PLC-02", "M9323", true)).Status);
+        Assert.Equal(200, await Simulate(admin, "P1", "PLC-02", false));
+        Assert.True(await WaitFor(async () => await SensorOf(admin, "P1") == false));
+        Assert.Equal(1, await f.Services.RunAsync(s => s.EvaluateAsync()));
+        return ((await h.Db(db => db.BufferMismatches.SingleAsync())).Id, (await h.Db(db => db.Racks.SingleAsync())).Id);
+    }
+
+    [Fact]
+    public async Task CR147_when_the_sensor_agrees_again_the_request_is_closed_by_the_system_and_the_buffer_is_released()
+    {
+        var (h, f, admin) = await ArrangeAsync();
+        await using var _ = f;
+        await LastingDifferenceAsync(h, f, admin);
+        Assert.Equal(200, await Simulate(admin, "P1", "PLC-02", true));                      // the rack is back (sensor off then on)
+        Assert.True(await WaitFor(async () => await SensorOf(admin, "P1") == true));
+        await f.Services.RunAsync(s => s.EvaluateAsync());                                    // no button pressed
+        var m = await h.Db(db => db.BufferMismatches.SingleAsync());
+        Assert.Equal(BufferMismatchStatus.Resolved, m.Status); Assert.Equal("system", m.ResolvedBy);
+        Assert.False(await h.Db(db => db.Locations.Where(l => l.Code == "P1").Select(l => l.ReconciliationRequired).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task CR147_an_agreement_shorter_than_the_stable_time_does_not_close_the_request()
+    {
+        var (h, f, admin) = await ArrangeAsync(clearStableSeconds: "3600");
+        await using var _ = f;
+        await LastingDifferenceAsync(h, f, admin);
+        Assert.Equal(200, await Simulate(admin, "P1", "PLC-02", true));
+        Assert.True(await WaitFor(async () => await SensorOf(admin, "P1") == true));
+        await f.Services.RunAsync(s => s.EvaluateAsync());                                    // a flicker: not stable yet
+        Assert.Equal(BufferMismatchStatus.Open, (await h.Db(db => db.BufferMismatches.SingleAsync())).Status);
+        Assert.True(await h.Db(db => db.Locations.Where(l => l.Code == "P1").Select(l => l.ReconciliationRequired).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task CR147_a_flagged_buffer_can_be_corrected_by_removing_the_rack_and_it_then_closes_by_itself()
+    {
+        var (h, f, admin) = await ArrangeAsync();
+        await using var _ = f;
+        var (_, rackId) = await LastingDifferenceAsync(h, f, admin);                          // the stock has a rack, the sensor does not: used to have no way out
+        var del = await admin.SendJsonAsync(HttpMethod.Delete, $"/api/inventory/racks/{rackId}?reason=taken%20away%20by%20hand");
+        Assert.Equal(200, del.Status);
+        Assert.Equal(0, await h.Db(db => db.Racks.CountAsync()));
+        await f.Services.RunAsync(s => s.EvaluateAsync());
+        Assert.Equal(BufferMismatchStatus.Resolved, (await h.Db(db => db.BufferMismatches.SingleAsync())).Status);
+        Assert.False(await h.Db(db => db.Locations.Where(l => l.Code == "P1").Select(l => l.ReconciliationRequired).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task CR147_a_flagged_buffer_accepts_a_rack_but_another_flagged_location_keeps_the_stop()
+    {
+        var (h, f, admin) = await ArrangeAsync();
+        await using var _ = f;
+        await LastingDifferenceAsync(h, f, admin);
+        await h.Db(async db => { { var p1 = await db.Locations.SingleAsync(l => l.Code == "P1"); p1.Configure(p1.Name, 2, p1.AllowedRackKind, p1.Enabled, p1.RequiresPlcPermission, h.Clock.UtcNow); } await db.SaveChangesAsync(); return 0; });
+        var add = await admin.SendJsonAsync(HttpMethod.Post, "/api/inventory/racks", new { locationCode = "P1", rackKind = "Full", reason = "found on site" });
+        Assert.Equal(201, add.Status);
+        await h.Db(async db => { (await db.Locations.SingleAsync(l => l.Code == "A1")).SetReconciliationRequired(true, h.Clock.UtcNow); await db.SaveChangesAsync(); return 0; });
+        var refused = await admin.SendJsonAsync(HttpMethod.Post, "/api/inventory/racks", new { locationCode = "A1", rackKind = "Full", reason = "x" });
+        Assert.Equal("LOCATION_RECONCILIATION_REQUIRED", refused.Root.ErrorCode());           // a station keeps the stop
     }
 }
 

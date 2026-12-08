@@ -519,7 +519,7 @@ public class Cr032RcsDiagnosticsTests(DatabaseFixture fixture)
     {
         // the diagnostics module owns its HTTP path and its gate: while a slow manual call is running, the fleet service (the 5 s poll) still runs its own refresh at once and keeps its own snapshot
         await using var rcs = await MockRcs.StartAsync();
-        await using var h = await Harness.CreateAsync(fixture, s => s.Configure<RcsDiagnosticsOptions>(o => o.MaxConcurrent = 1), new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real" });
+        await using var h = await Harness.CreateAsync(fixture, s => s.Configure<RcsDiagnosticsOptions>(o => o.MaxConcurrent = 1), new Dictionary<string, string?> { ["Rcs:Fleet:Source"] = "Real", ["Rcs:Diagnostics:MapId"] = "TT" });
         await h.Scoped(async sp => { await sp.GetRequiredService<ConnectionConfigService>().UpdateRcsAsync(new UpdateRcsCommand(true, new RcsSettings("RCS", "127.0.0.1", rcs.Port, null, ConnectionOptions.AuthNone, null, 5000), null, false, null, false, "test")); return 0; });
         var calls = 0;
         rcs.Respond = _ => (200, """{"code":"0","message":"successful","reqCode":"x","data":[{"robotCode":"A1"}]}""", Interlocked.Increment(ref calls) == 1 ? 1500 : 0);
@@ -539,10 +539,10 @@ public class Cr032RcsDiagnosticsTests(DatabaseFixture fixture)
     // ============================================================================ callback monitor
     // ============================================================================ configuration parameters (MAP ID "TT", values the project has not given)
     [Fact]
-    public async Task MAP_ID_defaults_to_TT_from_central_configuration_and_applies_only_to_the_map_request_fields_mapShortName_and_mapCode()
+    public async Task MAP_ID_has_no_built_in_value_comes_from_the_declared_configuration_and_applies_only_to_the_map_request_fields_mapShortName_and_mapCode()
     {
-        Assert.Equal("TT", new RcsDiagnosticsOptions().MapId);
-        await using var rig = await ArrangeAsync();
+        Assert.Equal("", new RcsDiagnosticsOptions().MapId);   // CR-146: nothing is built in
+        await using var rig = await ArrangeAsync(new() { ["Rcs:Diagnostics:MapId"] = "TT" });
         var p = Data((await rig.Admin.SendJsonAsync(HttpMethod.Get, "/api/rcs-diagnostics/parameters")).Root);
         var map = p.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("key").GetString() == "mapId");
         Assert.Equal("TT", map.GetProperty("effectiveValue").GetString()); Assert.Equal("Config", map.GetProperty("source").GetString()); Assert.Equal("Confirmed", map.GetProperty("status").GetString());

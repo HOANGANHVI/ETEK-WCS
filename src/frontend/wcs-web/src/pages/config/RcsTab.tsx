@@ -8,6 +8,7 @@ import { formatDateTime } from '../../i18n/format'
 import { AUTH_MODE_VI } from '../../i18n/config'
 import { RCS_AUTH_MODES, validateRcs } from '../../settings/validate'
 import { Field, Switch, TestResultPanel } from './FormKit'
+import { MapIdPanel } from './MapIdPanel'
 import { fromApiError, fromNum, toErrors, toInt, toStr, type Errors } from './formUtils'
 
 interface Form {
@@ -123,6 +124,8 @@ function RcsForm({ initial, onChanged }: { initial: RcsConfig; onChanged: () => 
         {(dirty || !initial.configured) && <p className="muted">{initial.configured ? tr('config.saveBeforeChanges') : tr('config.saveBeforeConfig')}</p>}
         <TestResultPanel last={initial.lastTest} running={busy === 'test'} />
       </Panel>
+
+      <MapIdPanel />   {/* CR-146 */}
     </div>
   )
 }

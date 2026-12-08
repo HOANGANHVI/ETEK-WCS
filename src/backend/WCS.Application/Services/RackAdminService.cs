@@ -153,7 +153,8 @@ public sealed class RackAdminService(IUnitOfWork uow, IRackRepository racks, ILo
         if (rack.Disposition == RackDisposition.ManualHandling) throw AppException.Conflict("RACK_MANUAL_HANDLING_REQUIRES_APPROVED_ADJUSTMENT", "The rack is in manual handling: changing it needs an approved procedure (P2-OQ-16).");
         if (rack.Status is not (RackStatus.Full or RackStatus.Empty) || rack.CurrentLocationId is not { } locationId) throw AppException.Conflict("RACK_STATE_UNKNOWN", "The physical state of the rack is not confirmed: reconcile it first.");
         var loc = (await locations.ListAsync(ct)).First(l => l.Id == locationId);
-        if (loc.ReconciliationRequired) throw AppException.Conflict("LOCATION_RECONCILIATION_REQUIRED", $"{loc.Code} needs reconciliation: no manual change until it is resolved.");
+        // CR-147: a Buffer flagged by its sensor may be corrected by adding or removing a rack (the request closes by itself when they agree); the other locations keep the stop
+        if (loc.ReconciliationRequired && loc.Type != LocationType.Buffer) throw AppException.Conflict("LOCATION_RECONCILIATION_REQUIRED", $"{loc.Code} needs reconciliation: no manual change until it is resolved.");
         return (rack, loc);
     }
 
@@ -161,7 +162,7 @@ public sealed class RackAdminService(IUnitOfWork uow, IRackRepository racks, ILo
     {
         var loc = await locations.GetByCodeAsync(code.Trim(), ct) ?? throw AppException.NotFound("LOCATION_NOT_FOUND", $"Location '{code}' not found.");
         if (!loc.Enabled) throw AppException.Conflict("LOCATION_DISABLED", $"{loc.Code} is disabled.");
-        if (loc.ReconciliationRequired) throw AppException.Conflict("LOCATION_RECONCILIATION_REQUIRED", $"{loc.Code} needs reconciliation: no manual change until it is resolved.");
+        if (loc.ReconciliationRequired && loc.Type != LocationType.Buffer) throw AppException.Conflict("LOCATION_RECONCILIATION_REQUIRED", $"{loc.Code} needs reconciliation: no manual change until it is resolved.");   // CR-147: not for a Buffer
         if (!loc.Accepts(kind)) throw AppException.Validation("RACK_KIND_NOT_ALLOWED", $"{loc.Code} does not accept {kind} racks.");
         return loc;
     }

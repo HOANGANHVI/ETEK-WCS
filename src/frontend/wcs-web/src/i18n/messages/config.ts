@@ -198,6 +198,15 @@ export default defineMessages({
   procReady: 'Sẵn sàng',
   procNotReady: 'Chưa sẵn sàng',
   procOpen: 'Xem quy trình',
+  // CR-146: MAP ID declared, not built in
+  mapIdTitle: 'MAP ID (mapCode) của hệ thống',
+  mapIdNote: 'Khai báo MAP ID của RCS (ví dụ CC). Truy vấn đội xe gửi giá trị này làm mapCode và bản đồ Giám sát AGV vẽ các AMR báo đúng mã này. Không dùng khi tạo task. Chưa khai báo thì truy vấn đội xe không được gửi.',
+  mapIdCurrent: 'Đang dùng',
+  mapIdSaved: 'Đã khai báo',
+  mapIdConfig: 'Từ cấu hình triển khai',
+  mapIdNone: 'Chưa khai báo MAP ID',
+  mapIdPlaceholder: 'Nhập MAP ID',
+  mapIdSavedMsg: 'Đã lưu MAP ID. Lần truy vấn đội xe tới sẽ dùng giá trị này.',
 }, {
   title: 'System Settings',
   tabsLabel: 'Configuration groups',
@@ -393,4 +402,13 @@ export default defineMessages({
   procReady: 'Ready',
   procNotReady: 'Not ready',
   procOpen: 'View process',
+  // CR-146: MAP ID declared, not built in
+  mapIdTitle: 'MAP ID (mapCode) of the system',
+  mapIdNote: 'Declare the MAP ID of the RCS (for example CC). The fleet query sends it as mapCode and the Monitor AGV map draws the AMRs that report it. Not used when tasks are created. Without it the fleet query is not sent.',
+  mapIdCurrent: 'In use',
+  mapIdSaved: 'Declared',
+  mapIdConfig: 'From the deployment setting',
+  mapIdNone: 'No MAP ID declared',
+  mapIdPlaceholder: 'Enter the MAP ID',
+  mapIdSavedMsg: 'MAP ID saved. The next fleet query uses it.',
 })

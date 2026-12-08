@@ -76,8 +76,8 @@ export const pointLabel = (n: { name: string | null; locationCode: string | null
  * The mapCode values that mean this map: its MapID, its MapQRCode (CR-068: the RCS API guide shows mapCode as the short code written in the Map Data IDs),
  * the codes an Admin added, and (CR-075) every map code written in the Map Data IDs of the Excel file imported with it.
  */
-export const mapCodesOf = (map: RcsMapView): string[] =>
-  [...new Set([map.info.mapId, map.info.mapQrCode ?? '', ...map.info.rcsMapCodes, ...dataPositions(map).map((p) => p.code)].filter(Boolean))]
+export const mapCodesOf = (map: RcsMapView, declared?: string | null): string[] =>
+  [...new Set([declared ?? '', map.info.mapId, map.info.mapQrCode ?? '', ...map.info.rcsMapCodes, ...dataPositions(map).map((p) => p.code)].filter(Boolean))]
 
 /** Green only when the RCS link answers and this AMR was in the latest answer; everything else is grey. */
 export const isLive = (a: FleetAmr, fleet: FleetView, loadFailed: boolean): boolean => !loadFailed && fleet.connection === 'Connected' && a.state === 'Fresh'
@@ -90,8 +90,8 @@ export type Placement =
  * Where an AMR goes on the map. An AMR of this map with a position is always drawn (CR-075); another mapCode or a missing coordinate is listed instead.
  * beyond = it stands outside the area the map files describe, so the whole-map view may not show it. rotate = degrees clockwise on the screen for a marker that points to the right; null = the RCS reports no direction.
  */
-export function placeAmr(map: RcsMapView, b: Bounds, amr: FleetAmr): Placement {
-  const codes = mapCodesOf(map).map((c) => c.toUpperCase())
+export function placeAmr(map: RcsMapView, b: Bounds, amr: FleetAmr, declared?: string | null): Placement {   // CR-146: declared = the MAP ID the fleet query sent
+  const codes = mapCodesOf(map, declared).map((c) => c.toUpperCase())
   if (!amr.mapCode || !codes.includes(amr.mapCode.trim().toUpperCase())) return { kind: 'otherMap', amr }
   const px = num(amr.posX); const py = num(amr.posY)
   if (px === null || py === null) return { kind: 'noPosition', amr }
