@@ -25,6 +25,10 @@ Selecting a task, or creating a request, opens the Theo dõi tab on that task. C
 
 - "Recent tasks by AMR" (and the other recent-work panels) of the AMR monitoring page show 10 rows a page with Previous / Next buttons (shown only above 10 rows) instead of a fixed cut of 8 or 30 rows. Each panel pages on its own. `AgvPage.tsx` only.
 
+## Inventory page (2026-12-09, owner)
+
+- "Lịch sử giao dịch tồn kho" of Vị trí và tồn kho shows 10 rows a page with Previous / Next (shown only above 10 rows); choosing another location starts at page 1. The request still asks for the latest 50 transactions; `InventoryPage.tsx` only.
+
 ## Tests
 `tsc -b` and `eslint` clean on the changed files; `i18n:check` shows no new issue (3 `ops.role*` entries are pre-existing).
 

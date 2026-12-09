@@ -5,6 +5,7 @@
 - The Vận hành RCS page keeps the connection strip on top and groups the rest into three tabs: Theo dõi (stations, task monitor, selected task), Tạo yêu cầu (form, request overview) and Hệ thống (execution mode, stop-accepting switch, unlinked messages). Layout only: no backend, PLC, RCS or task-creation change.
 - Inside the tabs: connection strip as a grid of cells, aligned task filters, task detail in the same grid (CSS and JSX structure only).
 - AMR monitoring page: the recent-work panels show 10 rows a page with Previous / Next (no backend change).
+- Inventory page: the inventory transaction history shows 10 rows a page with Previous / Next (no backend change).
 
 ## CR-149 Real AMRs move smoothly; route and destination drawn on the AMR map (2026-12-08) – APPROVED and IMPLEMENTED
 

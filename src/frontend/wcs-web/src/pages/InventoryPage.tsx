@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Location, Rack } from '../api/types'
-import { Async, EmptyState, OccupancyPill, PageHeader, Panel, RackPill } from '../components/ui'
+import type { InventoryTransaction, Location, Rack } from '../api/types'
+import { Async, Button, EmptyState, OccupancyPill, PageHeader, Panel, RackPill } from '../components/ui'
 import { StackedSummary, type SummaryItem } from '../components/charts'
 import { hasRole, useAuth } from '../auth/AuthContext'
 import { RackDialog, type RackDialogState } from './RackDialog'
@@ -16,6 +16,46 @@ import {
 } from '../i18n/vi'
 
 const EVENTS = ['InventoryChanged', 'TaskStateChanged'] as const
+
+const TX_PAGE_SIZE = 10
+
+/** Inventory transactions, 10 rows a page (newest first) with Previous / Next. The parent gives it a key per location, so a new location starts at page 1. */
+function TransactionTable({ list, loc }: { list: InventoryTransaction[]; loc: (id: string | null) => string }) {
+  const t = useT()
+  const [page, setPage] = useState(1)
+  const totalPages = Math.max(1, Math.ceil(list.length / TX_PAGE_SIZE))
+  const current = Math.min(page, totalPages)
+  const shown = list.slice((current - 1) * TX_PAGE_SIZE, current * TX_PAGE_SIZE)
+  return (
+    <>
+      <div className="table-wrap">
+        <table className="grid">
+          <thead><tr><th>{t('inventory.colTime')}</th><th>{t('inventory.colEvent')}</th><th>{t('inventory.colFromTo')}</th><th>{t('inventory.colRackStatus')}</th><th>{t('inventory.colSource')}</th><th>{t('inventory.colBind')}</th><th>{t('inventory.colNote')}</th></tr></thead>
+          <tbody>
+            {shown.map((x) => (
+              <tr key={x.id}>
+                      <td className="nowrap">{formatDateTime(x.occurredAt)}</td>
+                      <td>{INVENTORY_EVENT_VI[x.eventType] ?? x.eventType}</td>
+                      <td className="nowrap">{loc(x.fromLocationId)} → {loc(x.toLocationId)}</td>
+                      <td>{x.statusBefore ? RACK_STATUS_VI[x.statusBefore] : '—'} → {x.statusAfter ? RACK_STATUS_VI[x.statusAfter] : '—'}</td>
+                      <td>{SOURCE_VI[x.source] ?? x.source}{x.userName ? ` (${x.userName})` : ''}</td>
+                      <td>{BIND_VI[x.bind] ?? x.bind}</td>
+                      <td className="muted">{reasonVi(x.note)}</td>
+                    </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {totalPages > 1 && (
+        <div className="pad pager">
+          <Button size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>{t('logs.prev')}</Button>
+          <span className="muted">{t('logs.page', { page: current, total: totalPages })}</span>
+          <Button size="sm" disabled={current >= totalPages} onClick={() => setPage(current + 1)}>{t('logs.next')}</Button>
+        </div>
+      )}
+    </>
+  )
+}
 
 /** Groups the schematic by what the data says (type / accepted rack kind), not by hard-coded location codes. */
 function groupOf(l: Location, t: ReturnType<typeof useT>): { key: string; title: string; order: number } {
@@ -233,26 +273,7 @@ export function InventoryPage() {
 
       <Panel title={t('inventory.txPanel')} subtitle={current ? t('inventory.locationTitle', { code: current.code }) : t('inventory.txLatest')} flush className="mt">
         <Async state={tx} isEmpty={(d) => d.length === 0} empty={{ title: t('inventory.noTx') }}>
-          {(list) => (
-            <div className="table-wrap capped">
-              <table className="grid">
-                <thead><tr><th>{t('inventory.colTime')}</th><th>{t('inventory.colEvent')}</th><th>{t('inventory.colFromTo')}</th><th>{t('inventory.colRackStatus')}</th><th>{t('inventory.colSource')}</th><th>{t('inventory.colBind')}</th><th>{t('inventory.colNote')}</th></tr></thead>
-                <tbody>
-                  {list.map((x) => (
-                    <tr key={x.id}>
-                      <td className="nowrap">{formatDateTime(x.occurredAt)}</td>
-                      <td>{INVENTORY_EVENT_VI[x.eventType] ?? x.eventType}</td>
-                      <td className="nowrap">{codes.loc(x.fromLocationId)} → {codes.loc(x.toLocationId)}</td>
-                      <td>{x.statusBefore ? RACK_STATUS_VI[x.statusBefore] : '—'} → {x.statusAfter ? RACK_STATUS_VI[x.statusAfter] : '—'}</td>
-                      <td>{SOURCE_VI[x.source] ?? x.source}{x.userName ? ` (${x.userName})` : ''}</td>
-                      <td>{BIND_VI[x.bind] ?? x.bind}</td>
-                      <td className="muted">{reasonVi(x.note)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {(list) => <TransactionTable key={selected ?? 'all'} list={list} loc={codes.loc} />}
         </Async>
       </Panel>
     </>
