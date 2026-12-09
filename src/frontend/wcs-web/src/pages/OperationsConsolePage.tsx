@@ -27,6 +27,13 @@ const FINISHED: TaskState[] = ['Completed', 'Failed', 'Cancelled']
 
 const GATE_REFRESH_MS = 5000
 
+type OpsTab = 'watch' | 'create' | 'system'
+const OPS_TABS: { key: OpsTab; label: 'ops.tabWatch' | 'ops.tabCreate' | 'ops.tabSystem' }[] = [
+  { key: 'watch', label: 'ops.tabWatch' },
+  { key: 'create', label: 'ops.tabCreate' },
+  { key: 'system', label: 'ops.tabSystem' },
+]
+
 const modeApi: ModePanelApi = {
   readiness: (target) => api.executionModeReadiness(target),
   transition: (body) => api.executionModeTransition(body),
@@ -64,7 +71,9 @@ export function OperationsConsolePage() {
   const locations = useApi(useCallback(() => api.locations(), []))
   const mode = useApi(useCallback(() => api.executionMode(), []))
   const gate = dispatchGate(health.data, fleet.data, mode.error && !mode.data ? null : mode.data)
-  const select = (id: string) => setParams({ task: id })
+  const tab: OpsTab = OPS_TABS.find((x) => x.key === params.get('tab'))?.key ?? 'watch'
+  const go = (key: OpsTab) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', key); return n })
+  const select = (id: string) => setParams({ tab: 'watch', task: id })
   // The health (server guard) and the mode raise no event of their own: they are read again regularly, so the create gate never stays on an old answer (for example right after a restart)
   const { reload: reloadHealth } = health
   const { reload: reloadMode } = mode
@@ -78,21 +87,41 @@ export function OperationsConsolePage() {
   return (
     <>
       <PageHeader title={t('ops.title')} description={`${t('ops.description')} ${t('linked.roleOps')}`} actions={<Link to="/routing">{t('ops.ordersLink')}</Link>} />
-      <ModePanel view={mode.data} loadFailed={!!mode.error} isAdmin={isAdmin} api={modeApi} onChanged={() => { mode.reload(); health.reload() }} />
       <ConnectionStrip health={health.data} fleet={fleet.data} loadFailed={!!(health.error || fleet.error)} gate={gate} />
-      {isAdmin && <IntakeSwitch />}
-      <StationBoard />
-      {processes.error && !processes.data && <div className="notice notice-bad" role="alert">{t('ops.createProcessesFailed')} {processes.error}</div>}
-      {/* CR-116: no Phase 1 flow exists any more; the form is shown for the published processes (an empty list is not a load failure) */}
-      <Async state={flows} isEmpty={(d) => d.length === 0 && !processes.data?.length} empty={{ title: t('ops.createLoadFailed') }}>
-        {(list) => <CreateRequest flows={list} processes={processes.data ?? []} processApi={processCreateApi} gate={gate} api={createApi} onCreated={(x) => { tasks.reload(); select(x.id) }} />}
-      </Async>
-      <Async state={tasks} empty={{ title: t('ops.monNone') }}>
-        {(page) => <TaskMonitor tasks={page.items} locations={locations.data ?? []} selectedId={selected} onSelect={select} />}
-      </Async>
-      <RequestOverview />
-      {isAdmin && <UnlinkedMessages />}
-      {selected ? <SelectedTask id={selected} isAdmin={isAdmin} locations={locations.data ?? []} /> : <p className="muted">{t('ops.detPick')}</p>}
+      <div className="tabs" role="tablist" aria-label={t('ops.tabsLabel')}>
+        {OPS_TABS.map((x) => (
+          <button key={x.key} type="button" role="tab" id={`ops-tab-${x.key}`} aria-selected={tab === x.key} aria-controls={`ops-panel-${x.key}`}
+            className={tab === x.key ? 'tab active' : 'tab'} onClick={() => go(x.key)}>{t(x.label)}</button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`ops-panel-${tab}`} aria-labelledby={`ops-tab-${tab}`} className="ops-stack">
+        {tab === 'watch' && (
+          <>
+            <StationBoard />
+            <Async state={tasks} empty={{ title: t('ops.monNone') }}>
+              {(page) => <TaskMonitor tasks={page.items} locations={locations.data ?? []} selectedId={selected} onSelect={select} />}
+            </Async>
+            {selected ? <SelectedTask id={selected} isAdmin={isAdmin} locations={locations.data ?? []} /> : <p className="muted">{t('ops.detPick')}</p>}
+          </>
+        )}
+        {tab === 'create' && (
+          <>
+            {processes.error && !processes.data && <div className="notice notice-bad" role="alert">{t('ops.createProcessesFailed')} {processes.error}</div>}
+            {/* CR-116: no Phase 1 flow exists any more; the form is shown for the published processes (an empty list is not a load failure) */}
+            <Async state={flows} isEmpty={(d) => d.length === 0 && !processes.data?.length} empty={{ title: t('ops.createLoadFailed') }}>
+              {(list) => <CreateRequest flows={list} processes={processes.data ?? []} processApi={processCreateApi} gate={gate} api={createApi} onCreated={(x) => { tasks.reload(); select(x.id) }} />}
+            </Async>
+            <RequestOverview />
+          </>
+        )}
+        {tab === 'system' && (
+          <>
+            <ModePanel view={mode.data} loadFailed={!!mode.error} isAdmin={isAdmin} api={modeApi} onChanged={() => { mode.reload(); health.reload() }} />
+            {isAdmin && <IntakeSwitch />}
+            {isAdmin && <UnlinkedMessages />}
+          </>
+        )}
+      </div>
     </>
   )
 }

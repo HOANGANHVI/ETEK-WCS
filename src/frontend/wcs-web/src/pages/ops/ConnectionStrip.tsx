@@ -25,29 +25,19 @@ export function ConnectionStrip({ health, fleet, loadFailed, gate }: Props) {
     <section className="panel ops-conn" aria-label={t('ops.connTitle')}>
       <h2>{t('ops.connTitle')}{fleet && <InfoTip text={t('ops.connFreshRule', { n: fleet.staleAfterSeconds })} />}</h2>
       {loadFailed && !fleet && !health && <div className="notice notice-bad" role="alert">{t('ops.connLoadFailed')}</div>}
-      <dl className="kv2">
-        <dt>{t('ops.connIntegration')}</dt>
-        <dd>{health ? health.integration.mode : t('ops.noValue')}</dd>
-        <dt>{t('ops.connFleetSource')}</dt>
-        <dd>
-          {fleet ? <Pill tone={fleet.source === 'Real' && !fleet.simulatedData ? 'ok' : 'warn'}>{fleet.source === 'Real' ? t('ops.sourceReal') : t('ops.sourceSimulator')}</Pill> : t('ops.noValue')}
-          {fleet?.simulatedData && <span className="notice notice-warn" role="note"> {t('ops.simulatedData')}</span>}
-        </dd>
-        <dt>{t('ops.connRcsLink')}</dt>
-        <dd><Pill tone={link.tone}>{linkText(t, link.text)}</Pill></dd>
-        <dt>{t('ops.connGuard')}</dt>
-        <dd>{guard === undefined ? t('ops.guardUnknown') : guard.dispatchAllowed ? <Pill tone="ok">{t('ops.guardAllowed')}</Pill> : <Pill tone="bad">{t('ops.guardRefused', { code: guard.code })}</Pill>}</dd>
-        <dt>{t('ops.connDispatchMode')}</dt>
-        <dd>{fleet?.dispatchMode ? t(`ops.amrChoice_${fleet.dispatchMode}` as MsgKey) : t('ops.noValue')}</dd>
-        <dt>{t('ops.connLastSuccess')}</dt>
-        <dd>{fleet?.lastSuccessAt ? formatDateTime(fleet.lastSuccessAt) : never}</dd>
-        <dt>{t('ops.connLastAttempt')}</dt>
-        <dd>{fleet?.lastAttemptAt ? formatDateTime(fleet.lastAttemptAt) : never}</dd>
-        {fleet && fleet.consecutiveFailures > 0 && (<><dt>{t('ops.connFailures')}</dt><dd>{fleet.consecutiveFailures}</dd></>)}
-        {fleet?.lastErrorCode && (<><dt>{t('ops.connLastError')}</dt><dd title={fleet.lastErrorMessage ?? undefined}>{describeFleetError(fleet.lastErrorCode, fleet.lastErrorMessage)?.text}</dd></>)}
-        <dt>AMR</dt>
-        <dd>{fleet ? `${amrs.length} · ${fleet.freshCount} / ${amrs.length} ${t('ops.connFresh')} · ${active} ${t('ops.connActive')}` : t('ops.noValue')}</dd>
+      <dl className="ops-grid">
+        <div className="ops-cell"><dt>{t('ops.connRcsLink')}</dt><dd><Pill tone={link.tone}>{linkText(t, link.text)}</Pill></dd></div>
+        <div className="ops-cell"><dt>{t('ops.connGuard')}</dt><dd>{guard === undefined ? t('ops.guardUnknown') : guard.dispatchAllowed ? <Pill tone="ok">{t('ops.guardAllowed')}</Pill> : <Pill tone="bad">{t('ops.guardRefused', { code: guard.code })}</Pill>}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.connFleetSource')}</dt><dd>{fleet ? <Pill tone={fleet.source === 'Real' && !fleet.simulatedData ? 'ok' : 'warn'}>{fleet.source === 'Real' ? t('ops.sourceReal') : t('ops.sourceSimulator')}</Pill> : t('ops.noValue')}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.connDispatchMode')}</dt><dd>{fleet?.dispatchMode ? t(`ops.amrChoice_${fleet.dispatchMode}` as MsgKey) : t('ops.noValue')}</dd></div>
+        <div className="ops-cell"><dt>AMR</dt><dd>{fleet ? `${amrs.length} · ${fleet.freshCount} / ${amrs.length} ${t('ops.connFresh')} · ${active} ${t('ops.connActive')}` : t('ops.noValue')}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.connIntegration')}</dt><dd>{health ? health.integration.mode : t('ops.noValue')}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.connLastSuccess')}</dt><dd>{fleet?.lastSuccessAt ? formatDateTime(fleet.lastSuccessAt) : never}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.connLastAttempt')}</dt><dd>{fleet?.lastAttemptAt ? formatDateTime(fleet.lastAttemptAt) : never}</dd></div>
+        {fleet && fleet.consecutiveFailures > 0 && <div className="ops-cell"><dt>{t('ops.connFailures')}</dt><dd>{fleet.consecutiveFailures}</dd></div>}
+        {fleet?.lastErrorCode && <div className="ops-cell ops-cell-wide"><dt>{t('ops.connLastError')}</dt><dd title={fleet.lastErrorMessage ?? undefined}>{describeFleetError(fleet.lastErrorCode, fleet.lastErrorMessage)?.text}</dd></div>}
       </dl>
+      {fleet?.simulatedData && <div className="notice notice-warn" role="note">{t('ops.simulatedData')}</div>}
       {amrs.length > 0 && (
         <ul className="ops-amrs">
           {amrs.map((a) => (

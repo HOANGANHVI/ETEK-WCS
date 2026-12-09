@@ -83,19 +83,33 @@ export function AgvPage() {
       {waiting > 0 && <div className="notice notice-info">{t('linked.rcsWaitingSend', { n: waiting })}</div>}
       {work.error ? <div className="notice notice-bad" role="alert">{t('linked.rcsUnavailable')}</div> : !managed ? (
         <div className="agv-history">
-          {(agvs.data ?? []).map((a) => <WorkPanel key={a.id} title={t('agv.recentTasks', { code: a.code })} rows={workOfAgv(sent, a).slice(0, 8)} />)}
-          {other.length > 0 && <WorkPanel title={t('linked.rcsOtherTitle')} rows={other.slice(0, 8)} />}
+          {(agvs.data ?? []).map((a) => <WorkPanel key={a.id} title={t('agv.recentTasks', { code: a.code })} rows={workOfAgv(sent, a)} />)}
+          {other.length > 0 && <WorkPanel title={t('linked.rcsOtherTitle')} rows={other} />}
         </div>
-      ) : <div className="agv-history"><WorkPanel title={t('linked.rcsAllTitle')} rows={sent.slice(0, 30)} /></div>}
+      ) : <div className="agv-history"><WorkPanel title={t('linked.rcsAllTitle')} rows={sent} /></div>}
     </>
   )
 }
 
+const WORK_PAGE_SIZE = 10
+
+/** Recent work of one AMR (or the rest): 10 rows a page, newest first, a pager to see older ones. */
 function WorkPanel({ title, rows }: { title: string; rows: RcsWork[] }) {
   const t = useT()
+  const [page, setPage] = useState(1)
+  const totalPages = Math.max(1, Math.ceil(rows.length / WORK_PAGE_SIZE))
+  const current = Math.min(page, totalPages)   // the list can shrink while the page is open
+  const shown = rows.slice((current - 1) * WORK_PAGE_SIZE, current * WORK_PAGE_SIZE)
   return (
     <Panel title={title} flush>
-      {rows.length === 0 ? <div className="state state-empty"><div><strong>{t('linked.rcsNone')}</strong></div></div> : <RcsWorkTable rows={rows} />}
+      {rows.length === 0 ? <div className="state state-empty"><div><strong>{t('linked.rcsNone')}</strong></div></div> : <RcsWorkTable rows={shown} />}
+      {totalPages > 1 && (
+        <div className="pad pager">
+          <Button size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>{t('logs.prev')}</Button>
+          <span className="muted">{t('logs.page', { page: current, total: totalPages })}</span>
+          <Button size="sm" disabled={current >= totalPages} onClick={() => setPage(current + 1)}>{t('logs.next')}</Button>
+        </div>
+      )}
     </Panel>
   )
 }
