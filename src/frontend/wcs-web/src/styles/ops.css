@@ -32,3 +32,25 @@
 .station-tile.tone-warn { border-left-color: var(--amber, #f79009); }
 .station-tile.tone-info { border-left-color: var(--accent-blue, #2e90fa); }
 .station-tile.tone-ok, .station-tile.tone-muted { border-left-color: var(--border, #d0d5dd); }
+
+/* CR-152: tidier content of the operations console (layout only) */
+.ops-stack > .panel { margin: 0; }
+.ops-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 20px; margin: 0; font-size: var(--fs-sm); }
+.ops-cell { min-width: 0; }
+.ops-cell dt { color: var(--text-3, #667085); font-size: var(--fs-xs, 0.75rem); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
+.ops-cell dd { margin: 0; overflow-wrap: anywhere; }
+.ops-cell-wide { grid-column: 1 / -1; }
+.ops-conn .ops-grid + .notice, .ops-conn .notice + .ops-amrs, .ops-conn .ops-amrs + .notice, .ops-conn .ops-grid + .ops-amrs { margin-top: 12px; }
+.ops-amrs { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 0; }
+.ops-amrs li { border: 1px solid var(--border, #d0d5dd); border-radius: 999px; padding: 4px 12px; font-size: var(--fs-sm); background: var(--surface-2, rgba(0, 0, 0, 0.03)); }
+.ops-monitor .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 10px; align-items: end; margin-bottom: 12px; }
+.ops-monitor .filters label { display: grid; gap: 2px; font-size: var(--fs-xs, 0.75rem); color: var(--text-3, #667085); }
+.ops-monitor .filters input, .ops-monitor .filters select { width: 100%; min-width: 0; }
+.ops-monitor .filters .muted { align-self: center; }
+.ops-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 4px 28px; align-items: start; }
+.ops-detail > h2, .ops-detail > .timeline, .ops-detail > .event-list, .ops-detail > p { grid-column: 1 / -1; }
+.ops-detail > h3 { margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--border, #d0d5dd); grid-column: 1 / -1; }
+.ops-detail > h3:first-of-type { border-top: 0; padding-top: 0; }
+.ops-stages { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; grid-column: 1 / -1; }
+.ops-stages li { min-width: 200px; }
+.ops-detail > .ops-grid { grid-column: 1 / -1; }

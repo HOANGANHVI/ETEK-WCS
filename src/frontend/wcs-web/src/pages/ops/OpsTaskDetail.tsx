@@ -40,30 +40,30 @@ export function OpsTaskDetail({ task, history, locations }: Props) {
       </ol>
 
       <h3>{t('ops.secGeneral')}</h3>
-      <dl className="kv2">
-        <dt>{t('ops.rowTaskId')}</dt><dd className="mono">{task.id}</dd>
-        <dt>{t('ops.rowFlow')}</dt><dd>{flow.code} · {flow.label}</dd>
-        <dt>{t('ops.rowState')}</dt><dd><TaskStatePill state={task.state} /> <span className="muted">{describeHistory(task.stateReasonCode, task.stateReasonArgs, task.stateReason)}</span></dd>
-        <dt>{t('ops.rowStation')}</dt><dd>{code(task.requestLocationId)}</dd>
-        <dt>{t('ops.rowRoute')}</dt><dd>{code(task.sourceLocationId ?? task.requestLocationId)} → {code(task.destinationLocationId)}</dd>
-        <dt>{t('ops.rowRack')}</dt><dd className="mono">{task.rackId ?? t('ops.noValue')}</dd>
-        <dt>{t('ops.rowModel')}</dt><dd className="muted">{t('ops.modelNotProvided')}</dd>
-        <dt>{t('ops.rowExecMode')}</dt><dd data-exec-mode={task.executionMode ?? 'none'}>{task.executionMode ? <ModeBadge mode={task.executionMode} /> : <span className="muted">{t('ops.execModeLegacy')}</span>}</dd>
-        <dt>{t('ops.rowRequestKey')}</dt><dd className="mono">{task.requestKey}</dd>
-        <dt>{t('ops.rowCreated')}</dt><dd>{at(task.createdAt)}</dd>
-        <dt>{t('ops.rowUpdated')}</dt><dd>{at(task.updatedAt)}</dd>
-        <dt>{t('ops.rowFinished')}</dt><dd>{at(task.finishedAt)}</dd>
+      <dl className="ops-grid">
+        <div className="ops-cell"><dt>{t('ops.rowTaskId')}</dt><dd className="mono">{task.id}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowFlow')}</dt><dd>{flow.code} · {flow.label}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowState')}</dt><dd><TaskStatePill state={task.state} /> <span className="muted">{describeHistory(task.stateReasonCode, task.stateReasonArgs, task.stateReason)}</span></dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowStation')}</dt><dd>{code(task.requestLocationId)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowRoute')}</dt><dd>{code(task.sourceLocationId ?? task.requestLocationId)} → {code(task.destinationLocationId)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowRack')}</dt><dd className="mono">{task.rackId ?? t('ops.noValue')}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowModel')}</dt><dd className="muted">{t('ops.modelNotProvided')}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowExecMode')}</dt><dd data-exec-mode={task.executionMode ?? 'none'}>{task.executionMode ? <ModeBadge mode={task.executionMode} /> : <span className="muted">{t('ops.execModeLegacy')}</span>}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowRequestKey')}</dt><dd className="mono">{task.requestKey}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowCreated')}</dt><dd>{at(task.createdAt)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowUpdated')}</dt><dd>{at(task.updatedAt)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowFinished')}</dt><dd>{at(task.finishedAt)}</dd></div>
       </dl>
 
       <h3>{t('ops.secDispatch')}</h3>
-      <dl className="kv2">
-        <dt>{t('ops.rowRcsRequest')}</dt><dd className="mono">{task.rcsRequestCode}</dd>
-        <dt>{t('ops.rowRcsTask')}</dt><dd className="mono">{task.rcsTaskCode ?? t('ops.rowRcsTaskNone')}</dd>
-        <dt>{t('ops.rowDispatch')}</dt><dd>{task.rcsDispatchState ? t(`tasks.dispatchState_${task.rcsDispatchState}` as MsgKey) : t('ops.dispatchNone')}</dd>
-        <dt>{t('ops.rowAgv')}</dt><dd>{task.robotCode ?? (task.agvId ? task.agvId.slice(0, 8) : never)}</dd>
-        <dt>{t('ops.rowAssignedAt')}</dt><dd>{at(task.assignedAt)}</dd>
-        <dt>{t('ops.rowPickup')}</dt><dd>{at(task.pickConfirmedAt)}</dd>
-        <dt>{t('ops.rowDrop')}</dt><dd>{at(task.dropConfirmedAt)}</dd>
+      <dl className="ops-grid">
+        <div className="ops-cell"><dt>{t('ops.rowRcsRequest')}</dt><dd className="mono">{task.rcsRequestCode}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowRcsTask')}</dt><dd className="mono">{task.rcsTaskCode ?? t('ops.rowRcsTaskNone')}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowDispatch')}</dt><dd>{task.rcsDispatchState ? t(`tasks.dispatchState_${task.rcsDispatchState}` as MsgKey) : t('ops.dispatchNone')}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowAgv')}</dt><dd>{task.robotCode ?? (task.agvId ? task.agvId.slice(0, 8) : never)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowAssignedAt')}</dt><dd>{at(task.assignedAt)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowPickup')}</dt><dd>{at(task.pickConfirmedAt)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowDrop')}</dt><dd>{at(task.dropConfirmedAt)}</dd></div>
       </dl>
 
       <h3>{t('ops.secHistory')}</h3>
