@@ -172,20 +172,23 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
 
     /// <summary>
     /// CR-122 (as the sample code WCS-Test): E2 only asked to receive a rack (2), the order belongs to E1. When the AMR reaches E2, WCS writes Mission_Feedback = the AMR number together with
-    /// AGV_RequestTranfer = 4, exactly as at the requesting station; the cycle still ends with 0 / 0. Before the AMR reaches E2, E2 is told nothing.
+    /// AGV_RequestTranfer = 4, exactly as at the requesting station; the cycle still ends with 0 / 0.
+    /// CR-154 (owner 2026-12-13, changes CR-122): E2 gets Mission_Feedback = the AMR number as soon as the RCS has named the AMR, before the AMR reaches E2; AGV_RequestTranfer still waits for the door.
     /// </summary>
     [Fact]
-    public async Task CR122_a_station_that_did_not_make_the_request_gets_the_AMR_number_when_the_AMR_arrives()
+    public async Task CR122_CR154_a_station_that_did_not_make_the_request_gets_the_AMR_number_as_soon_as_the_RCS_names_the_AMR_and_AGV_at_the_door()
     {
         await using var s = await SiteAsync();
         var (_, task) = await RequestedAsync(s);
         await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
         Assert.Equal(1, await s.Register("E1", Ask));
         Assert.Equal(2, await s.Register("E1", Feedback));                                      // robot 77 is AMR 2
+        Assert.Equal(2, await s.Register("E2", Feedback));                                      // CR-154: the receiving station is told at once, the AMR is far from its door
+        Assert.Equal(0, await s.Register("E2", Ask));                                            // AGV_RequestTranfer waits for the door
         await s.Plc("E1", Ready, 1);
         await s.Callback(task, "release", "E1_1"); await s.Cycle();
         await s.Plc("E1", Done, 2);
-        Assert.DoesNotContain(await s.Writes(), w => w.Station == "E2");                         // the AMR has not reached E2: nothing written there
+        Assert.DoesNotContain(await s.Writes(), w => w.Station == "E2" && w.Signal == Ask);      // the AMR has not reached E2: no AGV_ written there
 
         await s.Callback(task, "applyFromAgv", "E2_1"); await s.Cycle();
         Assert.Equal(4, await s.Register("E2", Ask));
@@ -198,6 +201,20 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(OrderState.Completed, (await s.Order())!.State);
         foreach (var station in new[] { "E1", "E2" }) { Assert.Equal(0, await s.Register(station, Ask)); Assert.Equal(0, await s.Register(station, Feedback)); }
         Assert.All(await s.Writes(), w => Assert.Equal(PlcWriteState.Sent, w.State));
+    }
+
+    /// <summary>CR-154: the receiving station was told the AMR early; when the order ends before the AMR reaches its door (cancelled), the station is cleared (Mission_Feedback = 0) and no AGV_ was ever written there.</summary>
+    [Fact]
+    public async Task CR154_a_receiving_station_told_early_is_cleared_when_the_order_is_cancelled_before_the_AMR_comes()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Cycle();
+        Assert.Equal(2, await s.Register("E2", Feedback));                                      // told as soon as the RCS named the AMR
+        await s.H.Db(async db => await db.Database.ExecuteSqlRawAsync("UPDATE transport_orders SET \"State\" = 'Cancelled'"));   // as the test of the old feedback: the order ended
+        await s.Cycle(); await s.Cycle();
+        Assert.Equal(0, await s.Register("E2", Feedback));                                      // the order ended: the station is cleared
+        Assert.DoesNotContain(await s.Writes(), w => w.Station == "E2" && w.Signal == Ask);      // the AMR never reached its door
     }
 
     [Fact]

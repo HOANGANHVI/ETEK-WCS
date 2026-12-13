@@ -193,7 +193,8 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         var robot = r.Leg.RobotCode;
         if (string.IsNullOrWhiteSpace(robot)) return;
         var number = await plans.AmrNumberAsync(r.Order.ProcessCode, robot, t);
-        Output(r, station, number, phase, PlcSignalNames.Feedback);
+        // CR-154: a station that was told the AMR as soon as the RCS named it (the drop station) already holds this value of this order: it is not written a second time
+        if (await repo.LastWriteAsync(station, PlcSignalNames.Feedback, r.Order.Id, t) is not { } before || before.Value != number) Output(r, station, number, phase, PlcSignalNames.Feedback);
         Event(r, "RCS_PLAN_FEEDBACK", $"{station} {phase}: Mission_Feedback = {number} (AMR {robot})", by);
     }
 
