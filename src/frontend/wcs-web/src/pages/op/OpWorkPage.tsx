@@ -1,4 +1,5 @@
 import { AgvPage } from '../AgvPage'
+import { InventoryPage } from '../InventoryPage'
 import { TasksPage } from '../TasksPage'
 
 /**
@@ -8,7 +9,7 @@ import { TasksPage } from '../TasksPage'
 export function OpWorkPage() {
   return (
     <div className="op-work">
-      <div className="op-work-map"><AgvPage compact noCreate /></div>
+      <div className="op-work-map"><AgvPage compact noCreate below={<InventoryPage />} /></div>
       <div className="op-work-orders"><TasksPage compact noCreate /></div>
     </div>
   )

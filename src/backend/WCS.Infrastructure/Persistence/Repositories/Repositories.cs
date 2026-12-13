@@ -160,6 +160,9 @@ internal sealed class ReservationRepository(WcsDbContext db) : IReservationRepos
     public async Task<IReadOnlyList<Reservation>> ListActiveForRackAsync(Guid rackId, CancellationToken ct) =>
         await db.Reservations.AsNoTracking().Where(x => x.RackId == rackId && x.Status == ReservationStatus.Active).OrderBy(x => x.CreatedAt).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Reservation>> ListActiveForLocationAsync(Guid locationId, CancellationToken ct) =>
+        await db.Reservations.AsNoTracking().Where(x => x.LocationId == locationId && x.Status == ReservationStatus.Active).OrderBy(x => x.CreatedAt).ToListAsync(ct);
+
     public async Task<int> CountActiveDestinationAsync(Guid locationId, CancellationToken ct)
     {
         var saved = await db.Reservations.CountAsync(x => x.LocationId == locationId &&

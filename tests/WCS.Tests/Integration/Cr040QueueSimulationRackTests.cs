@@ -369,6 +369,12 @@ public class Cr040QueueSimulationRackTests(DatabaseFixture fixture)
         var order = (await kit.StartAsync("k", "A1", RequestType.PickupRequest, RackKind.Full, "T-RK")).Order;
         Assert.Equal("RACK_RESERVED", await CodeOf(() => Racks(kit, s => s.DeleteAsync(id, "x", "admin"))));
         Assert.Equal("CAPACITY_EXCEEDED", await CodeOf(() => Racks(kit, s => s.CreateAsync(new("C1", RackKind.Full, null, null, "the slot is reserved"), "admin"))));
+        // CR-157: the location with no rack says which order holds the slot, in the error and in the holders list
+        var holders = await Racks(kit, s => s.LocationHoldersAsync("C1"));
+        var holder = Assert.Single(holders, h => h.Id == order.Id);
+        Assert.Equal("Order", holder.Kind); Assert.Equal(order.RequestKey, holder.Reference);
+        var refused = await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => Racks(kit, s => s.CreateAsync(new("C1", RackKind.Full, null, null, "the slot is reserved"), "admin")));
+        Assert.Contains(order.RequestKey, refused.Message);
         await kit.PickAsync(order.Legs.Single().Id);
         Assert.Equal("RACK_IN_TRANSPORT", await CodeOf(() => Racks(kit, s => s.UpdateAsync(id, new("F1", null, null, "x"), "admin"))));
         await kit.DropAsync(order.Legs.Single().Id);

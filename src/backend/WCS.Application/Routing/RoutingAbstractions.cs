@@ -183,6 +183,8 @@ public interface IRoutingRepository
     Task<IReadOnlyList<StationIoPoint>> ListStationPointsAsync(string stationId, CancellationToken ct = default);
     /// <summary>CR-040: the request key of an open transport order that uses the rack (null = none).</summary>
     Task<string?> FindOrderOwningRackAsync(Guid rackId, CancellationToken ct = default);
+    /// <summary>CR-157: ids of the open orders that have a leg not yet finished from or to the location (code). Read only.</summary>
+    Task<IReadOnlyList<Guid>> ListOpenOrderIdsAtLocationAsync(string locationCode, CancellationToken ct = default);
 }
 
 /// <summary>Whether the link to a PLC is currently up (read from the PLC runtime). Null = unknown.</summary>

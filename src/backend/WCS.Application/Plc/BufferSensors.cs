@@ -204,17 +204,14 @@ public sealed class BufferSensorService(IBufferSensorStore store, ILocationRepos
         return recorded;
     }
 
-    /// <summary>Admin: the difference was looked at on site. The Buffer is released only when the sensor now agrees with the stock; otherwise the request stays open.</summary>
+    /// <summary>Admin: close the request and release the Buffer (CR-157: no condition and no reason needed).</summary>
     public async Task<BufferMismatchView> ResolveAsync(Guid id, string user, string? note, CancellationToken ct = default)
     {
         var m = await store.GetMismatchAsync(id, ct) ?? throw AppException.NotFound("BUFFER_MISMATCH_NOT_FOUND", "Reconciliation request not found.");
         if (m.Status == BufferMismatchStatus.Open)
         {
-            var states = await store.StatesAsync(ct);
-            var st = states.FirstOrDefault(s => s.Code == m.LocationCode);
-            var r = source.Readings().FirstOrDefault(x => x.LocationCode == m.LocationCode);
-            if (r is not null && st is not null && BufferReconcile.Evaluate(st.Racks, st.Busy, r.Occupied) == BufferCheck.Mismatch)
-                throw AppException.Conflict("BUFFER_MISMATCH_STILL_OPEN", $"{m.LocationCode}: the sensor still disagrees with the stock. Correct the stock or the rack on site first.");
+            // CR-157 (owner 2026-12-13): an Admin may close the request at any time (no reason needed, the note is optional). It changes no stock and cancels no order; a difference that
+            // lasts is recorded again by the next comparison once the Buffer is not busy.
             await uow.ExecuteAsync(async token =>
             {
                 var again = await store.GetMismatchAsync(id, token) ?? throw AppException.NotFound("BUFFER_MISMATCH_NOT_FOUND", "Reconciliation request not found.");

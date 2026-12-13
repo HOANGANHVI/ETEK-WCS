@@ -124,6 +124,32 @@ public sealed class RackAdminService(IUnitOfWork uow, IRackRepository racks, ILo
         return found;
     }
 
+    /// <summary>
+    /// CR-157: everything that holds a location: its active reservations (a destination slot or a source rack) and the open orders with an unfinished leg from or to it. Works for a location
+    /// that has no rack. Read only; each entry is the same <see cref="RackBlockerDto"/> as for a rack, so the screen can open and cancel the order.
+    /// </summary>
+    public Task<IReadOnlyList<RackBlockerDto>> LocationHoldersAsync(string locationCode, CancellationToken ct = default) => uow.ExecuteAsync(async t =>
+    {
+        var loc = await locations.GetByCodeAsync(locationCode.Trim(), t) ?? throw AppException.NotFound("LOCATION_NOT_FOUND", $"Location '{locationCode}' not found.");
+        return await HoldersOfAsync(loc, t);
+    }, ct);
+
+    private async Task<IReadOnlyList<RackBlockerDto>> HoldersOfAsync(Location loc, CancellationToken ct)
+    {
+        var found = new List<RackBlockerDto>();
+        void Add(RackBlockerDto b) { if (found.All(x => x.Id != b.Id)) found.Add(b); }
+        foreach (var job in (await reservations.ListActiveForLocationAsync(loc.Id, ct)).Select(r => r.TaskId).Distinct())
+        {
+            if (await tasks.GetAsync(job, ct) is { } task)
+                Add(new("Task", task.Id, $"NV-{task.Id.ToString("N")[..8].ToUpperInvariant()}", task.State.ToString(), task.Flow.ToString(), false, false));
+            else if (await routing.GetLegAsync(job, ct) is { } leg && await routing.GetOrderAsync(leg.OrderId, ct) is { } byLeg) Add(Describe(byLeg));
+            else if (await routing.GetOrderAsync(job, ct) is { } byOrder) Add(Describe(byOrder));
+        }
+        foreach (var orderId in await routing.ListOpenOrderIdsAtLocationAsync(loc.Code, ct))
+            if (await routing.GetOrderAsync(orderId, ct) is { IsTerminal: false } order) Add(Describe(order));
+        return found;
+    }
+
     private static RackBlockerDto Describe(TransportOrder order) => new("Order", order.Id, order.RequestKey, order.State.ToString(), order.ProcessCode,
         !order.IsTerminal && !order.Legs.Any(l => l.RackOnAgv || (l.State == LegState.InProgress && l.AgvTaskCode is not null)), order.RacksHeld);
 
@@ -171,7 +197,10 @@ public sealed class RackAdminService(IUnitOfWork uow, IRackRepository racks, ILo
     {
         var occupied = await racks.CountAtLocationAsync(loc.Id, ct);
         var reserved = await reservations.CountActiveDestinationAsync(loc.Id, ct);
-        if (occupied + reserved >= loc.RackCapacity) throw AppException.Conflict("CAPACITY_EXCEEDED", $"{loc.Code}: no free slot (capacity {loc.RackCapacity}, {occupied} occupied, {reserved} reserved).");
+        if (occupied + reserved < loc.RackCapacity) return;
+        // CR-157: when reservations take the slot, name the jobs that hold it so the operator can open and cancel them
+        var by = reserved > 0 ? string.Join(", ", (await HoldersOfAsync(loc, ct)).Select(b => b.Reference)) : "";
+        throw AppException.Conflict("CAPACITY_EXCEEDED", $"{loc.Code}: no free slot (capacity {loc.RackCapacity}, {occupied} occupied, {reserved} reserved{(by.Length > 0 ? $" by {by}" : "")}).");
     }
 
     private async Task<string?> UniqueIdAsync(string? externalId, Guid? ownId, CancellationToken ct)

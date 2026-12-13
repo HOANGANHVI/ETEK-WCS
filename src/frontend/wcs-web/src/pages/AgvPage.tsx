@@ -2,7 +2,7 @@ import { CreateTaskDialog } from './TaskDialogs'
 import { Link } from 'react-router-dom'
 import { Button } from '../components/ui'
 import { AmrMapPanel } from '../components/AmrMapPanel'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../api/client'
 import { AgvCard } from '../components/AgvCard'
 import { FleetPanel } from '../components/FleetPanel'
@@ -21,7 +21,7 @@ const EVENTS = ['TaskCreated', 'TaskStateChanged', 'AgvStatusChanged'] as const
 const WORK_EVENTS = ['TaskCreated', 'TaskStateChanged', 'OrderChanged', 'RcsMessageRecorded'] as const
 
 /** CR-156: `noCreate` hides the "create task" button (the operator screen does not create tasks). `compact` (the combined tab of the operator screen) leaves out the "recent tasks by AMR" panels: the order list stands next to the map. Without it the page is as before. */
-export function AgvPage({ compact = false, noCreate = false }: { compact?: boolean; noCreate?: boolean } = {}) {
+export function AgvPage({ compact = false, noCreate = false, below }: { compact?: boolean; noCreate?: boolean; below?: ReactNode } = {}) {
   const t = useT()
   const now = useClock(5000).getTime()
   // CR-072
@@ -67,7 +67,7 @@ export function AgvPage({ compact = false, noCreate = false }: { compact?: boole
         </Panel>
       )}
       <AmrMapPanel />
-      <Async state={fleet} empty={{ title: t('agv.fleetNoData') }}>{(f) => <FleetPanel fleet={f} />}</Async>
+      {compact ? below : <Async state={fleet} empty={{ title: t('agv.fleetNoData') }}>{(f) => <FleetPanel fleet={f} />}</Async>}
       {!managed && <Async state={agvs} isEmpty={(d) => d.length === 0} empty={{ title: t('agv.emptyTitle'), hint: t('agv.emptyHint') }}>
         {(list) => (
           <div className="agv-grid wide">

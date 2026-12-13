@@ -1,5 +1,13 @@
 # Change Log
 
+## CR-157 Buffer: orders holding a location, manual close of the reconciliation (2026-12-13) – owner approved
+
+- New read-only Admin API of the holders of a location (reservations and open orders, also with no rack); the location detail and the map point show them with a link and a cancel button; the "no free slot" error names the holding orders. An Admin closes a Buffer reconciliation request at any time (no reason needed). No migration; no change to dispatch, PLC or RCS.
+
+## CR-156 (update) OP screen: fleet block replaced by Vị trí & tồn kho (2026-12-13) – owner decision, UI only
+
+- On `/op/work` the block "Đội AMR do RCS báo" is replaced by the Vị trí và tồn kho page. No backend change.
+
 ## CR-156 (update) no create-task button on the OP screen (2026-12-13) – owner decision, UI only
 
 - The two "create task" buttons are hidden on the operator screen (option noCreate, default off); the existing pages keep them. No backend change.
