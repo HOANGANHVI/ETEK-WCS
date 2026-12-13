@@ -89,7 +89,7 @@ function App() {
           <Route path="work" element={<OpWorkPage />} />
           <Route path="map" element={<Navigate to="/op/work" replace />} />
           <Route path="orders" element={<Navigate to="/op/work" replace />} />
-          <Route path="recon" element={<TasksPage initialReconOnly />} />
+          <Route path="recon" element={<TasksPage initialReconOnly noCreate />} />
           <Route path="stations" element={<OpStationsPage />} />
           <Route path="inventory" element={<InventoryPage />} />
         </Route>

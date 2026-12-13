@@ -22,6 +22,10 @@ Not brought in (owner): configuration, simulation, map import, processes and RCS
 
 The tabs "Bản đồ & AMR" and "Lệnh" are one tab **Vận hành** (`/op/work`; `/op/map` and `/op/orders` redirect to it). Two columns from 1500 px width (map and AMR list on the left, order list with the detail of the chosen order below it on the right), stacked on a narrower screen. In this tab the "recent tasks by AMR" panels of the AMR page, the summary of the task page and its flow column are left out (`compact`, default off: the existing pages are unchanged). Tabs now: Vận hành, Đối soát, Trạm, Vị trí & tồn kho.
 
+## Update 2026-12-13 (owner): no "create task" button
+
+The operator screen has no "create task" button: the two buttons (map page, order page) are hidden here by the new option `noCreate` (default off, the existing pages keep them). The create dialogs are not reachable from the OP screen.
+
 ## Files
 New: `pages/op/OpLayout.tsx`, `pages/op/OpStationsPage.tsx`, `i18n/messages/op.ts`, `lib/stationBoard.ts` (the station tone rule moved out of `StationBoard.tsx`, same code). Changed (additive): `App.tsx` (routes), `components/Layout.tsx` (menu entry), `pages/TasksPage.tsx` (optional `initialReconOnly`, default false), `pages/ops/StationBoard.tsx` (imports the moved rule), `i18n/index.ts`, `i18n/messages/nav.ts`, `styles/ops.css`.
 
