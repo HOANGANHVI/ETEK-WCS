@@ -2,8 +2,7 @@ import { defineMessages } from '../core'
 
 /** CR-156 – "OP vận hành": one screen for the floor operator, built from the existing pages (map and AMRs, orders, reconciliation, stations, locations and stock). */
 export default defineMessages({
-  tabMap: 'Bản đồ & AMR',
-  tabOrders: 'Lệnh',
+  tabWork: 'Vận hành',
   tabRecon: 'Đối soát',
   tabStations: 'Trạm',
   tabInventory: 'Vị trí & tồn kho',
@@ -17,8 +16,7 @@ export default defineMessages({
   stationsTitle: 'Trạm PLC và hàng đợi',
   noData: '–',
 }, {
-  tabMap: 'Map & AMRs',
-  tabOrders: 'Orders',
+  tabWork: 'Operation',
   tabRecon: 'Reconciliation',
   tabStations: 'Stations',
   tabInventory: 'Locations & stock',

@@ -14,8 +14,7 @@ import '../../styles/ops.css'
 
 /** CR-156: the tabs of the operator screen. Each tab is an existing page (same component, same API, same permission); nothing new decides anything. */
 const OP_TABS: PageTab[] = [
-  { to: '/op/map', label: 'op.tabMap' },
-  { to: '/op/orders', label: 'op.tabOrders' },
+  { to: '/op/work', label: 'op.tabWork' },
   { to: '/op/recon', label: 'op.tabRecon' },
   { to: '/op/stations', label: 'op.tabStations' },
   { to: '/op/inventory', label: 'op.tabInventory' },
@@ -64,11 +63,11 @@ function OpStrip() {
   )
   return (
     <section className="op-strip" aria-label={t('op.stripLabel')}>
-      {chip('op.running', known ? running : null, '/op/orders', 'op.tabOrders', false)}
-      {chip('op.waiting', known ? waiting : null, '/op/orders', 'op.tabOrders', false)}
+      {chip('op.running', known ? running : null, '/op/work', 'op.tabWork', false)}
+      {chip('op.waiting', known ? waiting : null, '/op/work', 'op.tabWork', false)}
       {chip('op.recon', known ? recon : null, '/op/recon', 'op.tabRecon', true)}
       {chip('op.stations', board.data ? stations : null, '/op/stations', 'op.tabStations', true)}
-      {chip('op.amrFault', fleet.data ? faults : null, '/op/map', 'op.tabMap', true)}
+      {chip('op.amrFault', fleet.data ? faults : null, '/op/work', 'op.tabWork', true)}
     </section>
   )
 }

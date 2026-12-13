@@ -20,7 +20,8 @@ import { useFleet } from '../fleet/fleetState'
 const EVENTS = ['TaskCreated', 'TaskStateChanged', 'AgvStatusChanged'] as const
 const WORK_EVENTS = ['TaskCreated', 'TaskStateChanged', 'OrderChanged', 'RcsMessageRecorded'] as const
 
-export function AgvPage() {
+/** CR-156: `compact` (the combined tab of the operator screen) leaves out the "recent tasks by AMR" panels: the order list stands next to the map. Without it the page is as before. */
+export function AgvPage({ compact = false }: { compact?: boolean } = {}) {
   const t = useT()
   const now = useClock(5000).getTime()
   // CR-072
@@ -81,7 +82,7 @@ export function AgvPage() {
       </Async>}
 
       {waiting > 0 && <div className="notice notice-info">{t('linked.rcsWaitingSend', { n: waiting })}</div>}
-      {work.error ? <div className="notice notice-bad" role="alert">{t('linked.rcsUnavailable')}</div> : !managed ? (
+      {compact ? null : work.error ? <div className="notice notice-bad" role="alert">{t('linked.rcsUnavailable')}</div> : !managed ? (
         <div className="agv-history">
           {(agvs.data ?? []).map((a) => <WorkPanel key={a.id} title={t('agv.recentTasks', { code: a.code })} rows={workOfAgv(sent, a)} />)}
           {other.length > 0 && <WorkPanel title={t('linked.rcsOtherTitle')} rows={other} />}

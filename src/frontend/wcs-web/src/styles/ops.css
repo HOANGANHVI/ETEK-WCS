@@ -63,3 +63,11 @@
 .op-chip-l { font-size: var(--fs-sm); color: var(--text-2, #475467); }
 .op-chip-bad { border-color: var(--bad, #d92d20); }
 .op-chip-bad .op-chip-n { color: var(--bad, #d92d20); }
+
+/* CR-156: the map and the orders on one screen */
+.op-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1500px) { .op-work { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+.op-work > div { min-width: 0; }
+.op-work .task-layout.with-detail { grid-template-columns: minmax(0, 1fr); }
+.op-work .task-layout.with-detail > .panel:first-child, .op-work .task-layout.with-detail > .task-detail, .op-work .task-layout.with-detail > .task-overview { grid-column: 1; grid-row: auto; }
+.op-work .task-layout.with-detail > .task-detail { contain: none; min-height: 0; max-height: none; align-self: stretch; }
