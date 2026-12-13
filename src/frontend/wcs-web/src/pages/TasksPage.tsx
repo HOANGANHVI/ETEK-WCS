@@ -35,7 +35,8 @@ const HISTORY_PAGE = 20
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; task: TransportTask } | { kind: 'delete'; task: TransportTask } | null
 
-export function TasksPage() {
+/** CR-156: `initialReconOnly` opens the page on the items that need reconciliation (the "Đối soát" tab of the operator screen); without it the page is as before. */
+export function TasksPage({ initialReconOnly = false }: { initialReconOnly?: boolean } = {}) {
   const tr = useT()
   const { user } = useAuth()
   const isAdmin = user?.role === 'Admin'
@@ -51,7 +52,7 @@ export function TasksPage() {
   const showOrders = kindFilter !== 'task' && !taskState
   const [agvFilter, setAgvFilter] = useState('')
   const [search, setSearch] = useState('')
-  const [reconOnly, setReconOnly] = useState(false)
+  const [reconOnly, setReconOnly] = useState(initialReconOnly)
   const [cancelFor, setCancelFor] = useState<string | null>(null)
   // CR-114: the current list or the history; the Admin selects finished items and moves them to the history (or back)
   const [view, setView] = useState<'active' | 'history'>('active')

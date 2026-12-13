@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-156 OP vận hành - one screen for the floor operator (2026-12-13) – owner decision, UI only
+
+- New menu entry /op with counters (running, waiting, needs reconciliation, stations to handle, AMR faults) and five tabs built from the existing pages: map and AMRs, orders, reconciliation, stations, locations and stock. Nothing of configuration or simulation. Existing pages unchanged; no backend, PLC, RCS or task-creation change.
+
 ## CR-155 Task and order history filters (2026-12-13) – owner request, UI only
 
 - History: all items are read (pages of 200, up to 2000) and shown 20 a page with Previous / Next, so search and the AGV filter no longer miss older items; the AGV filter also offers the robot codes of the RCS; the reconciliation box is not offered in the history; Redirected orders are shown; filters start again when the view changes. No backend change.

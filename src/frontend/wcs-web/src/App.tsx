@@ -33,6 +33,8 @@ import { RuntimeSettingsPage } from './pages/RuntimeSettingsPage'
 import { TasksPage } from './pages/TasksPage'
 import { OperationsConsolePage } from './pages/OperationsConsolePage'
 import { UsersPage } from './pages/UsersPage'
+import { OpLayout } from './pages/op/OpLayout'
+import { OpStationsPage } from './pages/op/OpStationsPage'
 
 /**
  * Direct URL access to an area the account may not use goes back to the home page with a message.
@@ -80,6 +82,15 @@ function App() {
       <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
         <Route path="agvs" element={<AgvPage />} />
+        {/* CR-156: the operator screen; each tab is an existing page */}
+        <Route path="op" element={<OpLayout />}>
+          <Route index element={<Navigate to="map" replace />} />
+          <Route path="map" element={<AgvPage />} />
+          <Route path="orders" element={<TasksPage />} />
+          <Route path="recon" element={<TasksPage initialReconOnly />} />
+          <Route path="stations" element={<OpStationsPage />} />
+          <Route path="inventory" element={<InventoryPage />} />
+        </Route>
         <Route element={<PageTabs menu="nav.hubOrders" tabs={ORDER_TABS} />}>
           <Route path="tasks" element={<TasksPage />} />
           <Route path="routing" element={<RoutingPage />} />
