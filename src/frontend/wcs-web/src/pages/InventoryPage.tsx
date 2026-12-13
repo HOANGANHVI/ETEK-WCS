@@ -81,7 +81,8 @@ function SlotStrip({ loc, racks }: { loc: Location; racks: Rack[] }) {
   return <div className="slots">{cells.map((c, i) => <span key={i} className={c.cls} title={c.title}>{c.text}</span>)}</div>
 }
 
-export function InventoryPage() {
+/** CR-156: `compact` (the operator screen) leaves out the page title, the rack count panel and the transaction history (the Vị trí & tồn kho tab has them); without it the page is as before. */
+export function InventoryPage({ compact = false }: { compact?: boolean } = {}) {
   const t = useT()
   const [params] = useSearchParams()
   const [selected, setSelected] = useState<string | null>(() => params.get('location'))   // CR-068: opened from a point of the AMR map
@@ -149,11 +150,11 @@ export function InventoryPage() {
 
   return (
     <>
-      <PageHeader title={t('inventory.title')} />
+      {!compact && <PageHeader title={t('inventory.title')} />}
       {notice && <div className="notice notice-ok" role="status">{notice}</div>}
-      <Panel title={t('inventory.sumTitle')} subtitle={t('inventory.sumSub', { n: racks.data?.length ?? 0 })} className="mb">
+      {!compact && <Panel title={t('inventory.sumTitle')} subtitle={t('inventory.sumSub', { n: racks.data?.length ?? 0 })} className="mb">
         <StackedSummary items={rackSummary} ariaLabel={t('inventory.sumTitle')} emptyTitle={t('inventory.sumEmpty')} />
-      </Panel>
+      </Panel>}
 
       <div className="inv-top inv-floor">
         <Panel title={t('inventory.mapPanel')} className="inv-map">
@@ -195,7 +196,7 @@ export function InventoryPage() {
           </Async>
         </Panel>
 
-        <Panel title={current ? t('inventory.locationTitle', { code: current.code }) : t('inventory.locationDetail')} className="inv-detail">
+        {(!compact || current) && <Panel title={current ? t('inventory.locationTitle', { code: current.code }) : t('inventory.locationDetail')} className="inv-detail">
           {current ? (
             <>
               <dl className="kv2">
@@ -233,7 +234,7 @@ export function InventoryPage() {
           ) : (
             <EmptyState title={t('inventory.noneSelected')} hint={t('inventory.noneSelectedHint')} />
           )}
-        </Panel>
+        </Panel>}
       </div>
 
       <Panel title={t('inventory.stockTable')} subtitle={current ? t('inventory.filteredBy', { code: current.code }) : t('inventory.allRacks')} flush
@@ -273,11 +274,11 @@ export function InventoryPage() {
       {rackDialog && <RackDialog state={rackDialog} locations={locations.data ?? []} defaultLocation={current?.code ?? ''} codeOf={codes.loc}
         onClose={() => setRackDialog(null)} onDone={(message) => { setRackDialog(null); setNotice(message); racks.reload(); locations.reload(); tx.reload() }} />}
 
-      <Panel title={t('inventory.txPanel')} subtitle={current ? t('inventory.locationTitle', { code: current.code }) : t('inventory.txLatest')} flush className="mt">
+      {!compact && <Panel title={t('inventory.txPanel')} subtitle={current ? t('inventory.locationTitle', { code: current.code }) : t('inventory.txLatest')} flush className="mt">
         <Async state={tx} isEmpty={(d) => d.length === 0} empty={{ title: t('inventory.noTx') }}>
           {(list) => <TransactionTable key={selected ?? 'all'} list={list} loc={codes.loc} />}
         </Async>
-      </Panel>
+      </Panel>}
     </>
   )
 }

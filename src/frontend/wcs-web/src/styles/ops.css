@@ -66,7 +66,27 @@
 
 /* CR-156: the map and the orders on one screen */
 .op-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (min-width: 1500px) { .op-work { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+@media (min-width: 1280px) { .op-work { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+/* wide screen: the map and the location screen are stacked in the left column (the floor plan as wide as the map); the order list takes the whole right column, top to bottom */
+@media (min-width: 1280px) {
+  .op-work > .op-work-map { grid-column: 1; grid-row: 1; }
+  .op-work > .op-work-inv { grid-column: 1; grid-row: 2; }
+  .op-work > .op-work-orders { grid-column: 2; grid-row: 1 / span 2; }
+}
+/* the map is a wide strip: a lower canvas leaves less empty space around it */
+.op-work .amr-map-svg { height: 360px; }
+.op-work .inv-detail .panel-body { min-height: 0; }
+/* the floor plan keeps the whole width; the detail of a clicked location opens under it */
+.op-work .inv-top.inv-floor { grid-template-columns: minmax(0, 1fr); }
+/* the floor plan, smaller: four tiles of a zone in one row, smaller tiles and slots, a thin road */
+.op-work .floor-plan { min-width: 0; gap: 8px; }
+.op-work .floor-zone { padding: 8px 10px; }
+.op-work .floor-zone h3 { margin-bottom: 6px; padding-bottom: 3px; }
+.op-work .floor-tiles { gap: 8px; }
+.op-work .loc-tile { gap: 6px; padding: 8px 9px; }
+.op-work .tile-top strong { font-size: 18px; }
+.op-work .floor-road { min-height: 22px; }
+.op-work .floor-road span { padding: 0 10px; }
 .op-work > div { min-width: 0; }
 .op-work .task-layout.with-detail { grid-template-columns: minmax(0, 1fr); }
 .op-work .task-layout.with-detail > .panel:first-child, .op-work .task-layout.with-detail > .task-detail, .op-work .task-layout.with-detail > .task-overview { grid-column: 1; grid-row: auto; }
