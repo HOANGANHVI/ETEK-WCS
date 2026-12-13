@@ -21,6 +21,7 @@ import { useCodeMaps } from '../hooks/useLookups'
 import { useT, type MsgKey } from '../i18n'
 import { describeHistory } from '../i18n/logCatalog'
 import { formatDateTime, formatTime } from '../i18n/format'
+import { useAgvLabel } from '../lib/agvLabels'
 import {
   AGV_ROLE_VI, DEVICE_EVENT_RE, OCCUPYING_STATES, describeError, flowInfo, HISTORY_EVENT_VI, LEG_VI, SOURCE_VI, TASK_STATE_VI, taskCode,
 } from '../i18n/vi'
@@ -38,6 +39,7 @@ type Dialog = { kind: 'create' } | { kind: 'edit'; task: TransportTask } | { kin
 /** CR-156: `noCreate` hides the "create" button (the operator screen does not create tasks). `initialReconOnly` opens the page on the items that need reconciliation (the "Đối soát" tab of the operator screen); `compact` (the combined tab) leaves out the summary and the flow column. Without them the page is as before. */
 export function TasksPage({ initialReconOnly = false, compact = false, noCreate = false }: { initialReconOnly?: boolean; compact?: boolean; noCreate?: boolean } = {}) {
   const tr = useT()
+  const agvLabel = useAgvLabel()
   const { user } = useAuth()
   const isAdmin = user?.role === 'Admin'
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -167,7 +169,7 @@ export function TasksPage({ initialReconOnly = false, compact = false, noCreate 
               <select aria-label={tr('tasks.filterAgv')} value={agvFilter} onChange={(e) => { setAgvFilter(e.target.value); setPage(1) }}>
                 <option value="">{tr('tasks.allAgv')}</option>
                 {(agvs.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
-                {robotCodes.map((c) => <option key={c} value={`robot:${c}`}>{c}</option>)}
+                {robotCodes.map((c) => <option key={c} value={`robot:${c}`}>{agvLabel(c)}</option>)}
               </select>
               <select aria-label={tr('linked.workFilterKind')} value={kindFilter} onChange={(e) => { setKindFilter(e.target.value as '' | 'task' | 'order'); setStateFilter(''); setPage(1) }}>
                 <option value="">{tr('linked.workAllKinds')}</option>
@@ -224,7 +226,7 @@ export function TasksPage({ initialReconOnly = false, compact = false, noCreate 
                         <td className="nowrap" title={t.requestKey}><span className="mono">{taskCode(t.id)}</span><div className="muted small">{tr('linked.workKindTask')} · {t.requestedBy ?? '—'}</div>{archivedLine(t.archivedAt, t.archivedBy, t.archiveReason)}</td>
                         <td className="nowrap num">{formatTime(t.createdAt)}</td>
                         {!compact && <td className="nowrap"><strong>{flowInfo(t.flow).code}</strong></td>}
-                        <td>{t.robotCode ?? codes.agv(t.agvId)}{t.rcsDispatchState && t.rcsDispatchState !== 'Assigned' && !['Completed', 'Failed', 'Cancelled'].includes(t.state) && <> <Pill tone={t.rcsDispatchState === 'SyncError' ? 'bad' : 'muted'} dot={false}>{tr(`tasks.dispatchState_${t.rcsDispatchState}` as MsgKey)}</Pill></>}</td>
+                        <td>{t.robotCode ? agvLabel(t.robotCode) : codes.agv(t.agvId)}{t.rcsDispatchState && t.rcsDispatchState !== 'Assigned' && !['Completed', 'Failed', 'Cancelled'].includes(t.state) && <> <Pill tone={t.rcsDispatchState === 'SyncError' ? 'bad' : 'muted'} dot={false}>{tr(`tasks.dispatchState_${t.rcsDispatchState}` as MsgKey)}</Pill></>}</td>
                         <td>{codes.loc(t.sourceLocationId ?? t.requestLocationId)}</td>
                         <td>{codes.loc(t.destinationLocationId)}</td>
                         <td><TaskStatePill state={t.state} />{t.requiresReconciliation && <span className="flag" title={tr('tasks.reconFlag')}> ⚠</span>}</td>
@@ -293,6 +295,7 @@ interface DetailProps {
 
 function TaskDetail({ id, codes, askCancel, isAdmin, onCancelDone, onEdit, onDelete }: DetailProps) {
   const tr = useT()
+  const agvLabel = useAgvLabel()
   const task = useApi(useCallback(() => api.task(id), [id]), [...EVENTS])
   const history = useApi(useCallback(() => api.taskHistory(id), [id]), [...EVENTS])
   const health = useApi(useCallback(() => api.health(), []))
@@ -347,7 +350,7 @@ function TaskDetail({ id, codes, askCancel, isAdmin, onCancelDone, onEdit, onDel
               <section className="detail-sec">
                 <h3>{tr('tasks.secAgv')}</h3>
                 <dl className="kv2">
-                  <dt>{tr('tasks.rowAgv')}</dt><dd><strong>{t.robotCode ?? codes.agv(t.agvId)}</strong>{agv && <> · {AGV_ROLE_VI[agv.role]}</>}{t.rcsDispatchState && <> · {tr(`tasks.dispatchState_${t.rcsDispatchState}` as MsgKey)}</>}</dd>
+                  <dt>{tr('tasks.rowAgv')}</dt><dd><strong>{t.robotCode ? agvLabel(t.robotCode) : codes.agv(t.agvId)}</strong>{agv && <> · {AGV_ROLE_VI[agv.role]}</>}{t.rcsDispatchState && <> · {tr(`tasks.dispatchState_${t.rcsDispatchState}` as MsgKey)}</>}</dd>
                   <dt>{tr('tasks.rowLeg')}</dt><dd>{LEG_VI[t.leg] ?? t.leg}</dd>
                   <dt>{tr('tasks.rowPlcPermission')}</dt><dd>{t.plcPermissionGranted ? <Pill tone="ok">{tr('tasks.plcGranted')}</Pill> : <Pill tone="muted">{tr('tasks.plcNotGranted')}</Pill>}</dd>
                   <dt>{tr('tasks.rowRcsRequest')}</dt><dd className="mono">{t.rcsRequestCode}</dd>

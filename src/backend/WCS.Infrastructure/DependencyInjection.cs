@@ -80,6 +80,7 @@ public static class DependencyInjection
         // CR-027: the AMR fleet read model and where the list comes from (Rcs:Fleet:Source = Simulator (default) | Real = HTTP queryAgvStatus)
         services.AddScoped<WCS.Application.Fleet.IRcsFleetRepository, WCS.Infrastructure.Fleet.RcsFleetRepository>();
         services.AddScoped<WCS.Application.RcsMaps.IRcsMapRepository, WCS.Infrastructure.Persistence.Configurations.RcsMapRepository>();   // CR-065
+        services.AddScoped<WCS.Application.RcsAgvs.IRcsAgvRepository, WCS.Infrastructure.Persistence.Configurations.RcsAgvRepository>();   // CR-158
         services.AddSingleton<WCS.Application.RcsMaps.IMapDataReader, WCS.Infrastructure.RcsMaps.ExcelMapDataReader>();   // CR-067
         // CR-081: chosen per use, from the current source (Real in Real mode; otherwise what an Admin or the deployment chose)
         services.AddScoped<WCS.Infrastructure.Fleet.HikFleetQueryClient>();

@@ -92,6 +92,8 @@ export const SYSTEM_LOG_TEMPLATES: Record<string, Bilingual> = {
   'The dispatch mode could not be checked against the database (is the migration applied?). Mode in use: {Mode}': { vi: 'Không kiểm tra được chế độ điều phối với cơ sở dữ liệu (đã áp dụng migration chưa?). Chế độ đang dùng: {Mode}', en: 'The dispatch mode could not be checked against the database (is the migration applied?). Mode in use: {Mode}' },
   '{Message}': { vi: '{Message}', en: '{Message}' },
   'Handshake step failed': { vi: 'Bước handshake thất bại', en: 'Handshake step failed' },
+  'Seed:RcsAgvs entry {Code} skipped (empty, out of range or a duplicate)': { vi: 'Bỏ qua dòng AGV {Code} trong cấu hình Seed:RcsAgvs (trống, ngoài khoảng 1-9 hoặc trùng).', en: 'Seed:RcsAgvs entry {Code} skipped (empty, out of range or a duplicate)' },
+  'Seeded {Count} AGV table rows (CR-158)': { vi: 'Đã nạp {Count} dòng vào bảng AGV (CR-158).', en: 'Seeded {Count} AGV table rows (CR-158)' },
   'Seeding failed. Has the database migration been applied (dotnet ef database update)?': { vi: 'Nạp dữ liệu ban đầu thất bại. Đã áp dụng migration cơ sở dữ liệu chưa (dotnet ef database update)?', en: 'Seeding failed. Has the database migration been applied (dotnet ef database update)?' },
   'System log retention: removed {Removed} entries older than {Days} days. {EventCode}': { vi: 'Dọn nhật ký hệ thống: đã xóa {Removed} bản ghi cũ hơn {Days} ngày', en: 'System log retention: removed {Removed} entries older than {Days} days' },
   'Diagnostic export {JobId} finished: {Events} events, {Bytes} bytes, {Completeness}. {EventCode}': { vi: 'Xuất chẩn đoán {JobId} xong: {Events} sự kiện, {Bytes} byte, {Completeness}', en: 'Diagnostic export {JobId} finished: {Events} events, {Bytes} bytes, {Completeness}' },

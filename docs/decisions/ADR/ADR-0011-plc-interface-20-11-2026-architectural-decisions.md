@@ -72,4 +72,6 @@ No code, migration, database, Docker, `.env`, PLC IP or address, and no change t
 
 > **CR-086 (chủ dự án, 2026-11-30) thay phần "Mission_Feedback không mặc định là định danh AGV" của D-2 cho quy trình có kế hoạch RCS:** `0` chưa có AGV nhận, `1`–`3` AGV theo bảng khai báo (mã AMR của RCS → số), `10` lỗi. RCS vẫn là bên chọn AMR; WCS không gửi mã AMR khi vận hành.
 
+> **CR-158 (chủ dự án, 2026-12-13) thay D-2:** bảng AGV (Cài đặt > AGV) khai báo mã robot RCS ↔ số gửi PLC (`Mission_Feedback` = AGV nào nhận lệnh, 1–9; 10 = lỗi, cả với robot chưa có trong bảng) ↔ tên hiển thị dùng trong WCS ("AGV1 (22444)"). WCS không tự đánh số AMR nữa (bỏ CR-098/CR-126 đánh số tự động). RCS vẫn là bên chọn AMR.
+
 > **CR-089 (chủ dự án, 2026-12-01) thay một phần D-4 cho quy trình Giai đoạn 2 ở chế độ Real:** WCS không yêu cầu bản ghi rack tại trạm PLC để phục vụ yêu cầu của trạm, và không xét tồn kho tại trạm nhận. Vị trí không có PLC (buffer, QC thủ công) vẫn được quản lý. WCS vẫn ghi lấy / thả và lịch sử.

@@ -195,7 +195,7 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         var number = await plans.AmrNumberAsync(r.Order.ProcessCode, robot, t);
         // CR-154: a station that was told the AMR as soon as the RCS named it (the drop station) already holds this value of this order: it is not written a second time
         if (await repo.LastWriteAsync(station, PlcSignalNames.Feedback, r.Order.Id, t) is not { } before || before.Value != number) Output(r, station, number, phase, PlcSignalNames.Feedback);
-        Event(r, "RCS_PLAN_FEEDBACK", $"{station} {phase}: Mission_Feedback = {number} (AMR {robot})", by);
+        Event(r, "RCS_PLAN_FEEDBACK", $"{station} {phase}: Mission_Feedback = {number} (AMR {await plans.AmrLabelAsync(robot, t)}{(number == WCS.Domain.Rcs.RcsAgv.ErrorNumber ? ", not in the AGV table" : "")})", by);
     }
 
     private async Task<PlanCallbackResult> LeftCoreAsync(Running r, LegTriggerState state, string by, bool plc, CancellationToken t)

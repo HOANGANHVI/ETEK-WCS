@@ -6,6 +6,7 @@ import { useT, type MsgKey } from '../../i18n'
 import { formatDateTime } from '../../i18n/format'
 import { flowInfo, TASK_STATE_VI, taskCode } from '../../i18n/vi'
 import { filterTasks, NO_TASK_FILTER, type TaskFilter } from '../../lib/opsConsole'
+import { useAgvLabel } from '../../lib/agvLabels'
 
 interface Props {
   tasks: TransportTask[]
@@ -17,6 +18,7 @@ interface Props {
 /** The task list with its filters. Columns come only from fields the server returns; a value the server does not give is shown as "—", never guessed. */
 export function TaskMonitor({ tasks, locations, selectedId, onSelect }: Props) {
   const t = useT()
+  const agvLabel = useAgvLabel()
   const [f, setF] = useState<TaskFilter>(NO_TASK_FILTER)
   const code = useMemo(() => {
     const m = new Map(locations.map((l) => [l.id, l.code]))
@@ -65,7 +67,7 @@ export function TaskMonitor({ tasks, locations, selectedId, onSelect }: Props) {
                   <td>{code(x.sourceLocationId ?? x.requestLocationId) || dash}</td>
                   <td>{code(x.destinationLocationId) || dash}</td>
                   <td className="mono">{x.rackId ? x.rackId.slice(0, 8) : dash}</td>
-                  <td>{x.robotCode ?? (x.agvId ? x.agvId.slice(0, 8) : dash)}</td>
+                  <td>{x.robotCode ? agvLabel(x.robotCode) : (x.agvId ? x.agvId.slice(0, 8) : dash)}</td>
                   <td><TaskStatePill state={x.state} /></td>
                   <td>{x.rcsDispatchState ? t(`tasks.dispatchState_${x.rcsDispatchState}` as MsgKey) : t('ops.dispatchNone')}</td>
                   <td>{formatDateTime(x.createdAt)}</td>

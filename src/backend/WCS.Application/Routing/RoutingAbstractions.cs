@@ -185,6 +185,8 @@ public interface IRoutingRepository
     Task<string?> FindOrderOwningRackAsync(Guid rackId, CancellationToken ct = default);
     /// <summary>CR-157: ids of the open orders that have a leg not yet finished from or to the location (code). Read only.</summary>
     Task<IReadOnlyList<Guid>> ListOpenOrderIdsAtLocationAsync(string locationCode, CancellationToken ct = default);
+    /// <summary>CR-158: whether a leg not yet finished is carried by this robot code (the AGV table keeps its code and number while it is). Read only.</summary>
+    Task<bool> HasOpenLegWithRobotAsync(string robotCode, CancellationToken ct = default);
 }
 
 /// <summary>Whether the link to a PLC is currently up (read from the PLC runtime). Null = unknown.</summary>

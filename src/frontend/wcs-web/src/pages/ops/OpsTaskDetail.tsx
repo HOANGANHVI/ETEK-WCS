@@ -6,6 +6,7 @@ import { describeHistory } from '../../i18n/logCatalog'
 import { DEVICE_EVENT_RE, flowInfo, HISTORY_EVENT_VI, SOURCE_VI, TASK_STATE_VI, taskCode } from '../../i18n/vi'
 import { taskStages, type StageStatus } from '../../lib/opsConsole'
 import { ModeBadge } from './ModePanel'
+import { useAgvLabel } from '../../lib/agvLabels'
 
 const TONE: Record<StageStatus, 'ok' | 'muted' | 'warn' | 'bad'> = { done: 'ok', pending: 'muted', unknown: 'warn', failed: 'bad' }
 
@@ -17,6 +18,7 @@ interface Props { task: TransportTask; history: TaskHistory[]; locations: Locati
  */
 export function OpsTaskDetail({ task, history, locations }: Props) {
   const t = useT()
+  const agvLabel = useAgvLabel()
   const code = (id: string | null) => (id ? locations.find((l) => l.id === id)?.code ?? id.slice(0, 8) : t('ops.noValue'))
   const stages = taskStages(task, history)
   const never = t('ops.rowNever')
@@ -60,7 +62,7 @@ export function OpsTaskDetail({ task, history, locations }: Props) {
         <div className="ops-cell"><dt>{t('ops.rowRcsRequest')}</dt><dd className="mono">{task.rcsRequestCode}</dd></div>
         <div className="ops-cell"><dt>{t('ops.rowRcsTask')}</dt><dd className="mono">{task.rcsTaskCode ?? t('ops.rowRcsTaskNone')}</dd></div>
         <div className="ops-cell"><dt>{t('ops.rowDispatch')}</dt><dd>{task.rcsDispatchState ? t(`tasks.dispatchState_${task.rcsDispatchState}` as MsgKey) : t('ops.dispatchNone')}</dd></div>
-        <div className="ops-cell"><dt>{t('ops.rowAgv')}</dt><dd>{task.robotCode ?? (task.agvId ? task.agvId.slice(0, 8) : never)}</dd></div>
+        <div className="ops-cell"><dt>{t('ops.rowAgv')}</dt><dd>{task.robotCode ? agvLabel(task.robotCode) : (task.agvId ? task.agvId.slice(0, 8) : never)}</dd></div>
         <div className="ops-cell"><dt>{t('ops.rowAssignedAt')}</dt><dd>{at(task.assignedAt)}</dd></div>
         <div className="ops-cell"><dt>{t('ops.rowPickup')}</dt><dd>{at(task.pickConfirmedAt)}</dd></div>
         <div className="ops-cell"><dt>{t('ops.rowDrop')}</dt><dd>{at(task.dropConfirmedAt)}</dd></div>
