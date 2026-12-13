@@ -8,6 +8,11 @@
 
 - History: all items are read (pages of 200, up to 2000) and shown 20 a page with Previous / Next, so search and the AGV filter no longer miss older items; the AGV filter also offers the robot codes of the RCS; the reconciliation box is not offered in the history; Redirected orders are shown; filters start again when the view changes. No backend change.
 
+## CR-154 Mission_Feedback to the drop station as soon as the RCS names the AMR (2026-12-13) – owner decision, changes CR-122
+
+- The station that only receives the rack is told Mission_Feedback = the AMR number as soon as WCS has created the order and the RCS has answered which AMR carries the task, not only when the AMR reaches its door. AGV_RequestTranfer there is still written at the door. A station told early whose order ends before the AMR comes is cleared (0). No new switch, no migration, no API change; the guarded PLC write path (CR-125) is unchanged. A station with an open order of its own keeps its own value (proposal, see CR-154).
+- Tests: Cr086RealPlcCycleTests 55 passed (CR-122 test changed, one test added); full backend suite 1626 passed, 0 failed.
+
 ## CR-153 AMR status codes described from the RCS Device status table (2026-12-13) – APPROVED and IMPLEMENTED
 
 - The AMR status code of the RCS is shown with a Vietnamese + English name and, as a tooltip, the condition that raises it (163 Agv Status codes of Device+status20261212132152.xls; no Chinese text; charger and "Status" types not used). Frontend only: no backend, PLC, RCS call or task-creation change.

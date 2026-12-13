@@ -291,8 +291,49 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             else value = 0;
             if (last?.Value != value) repo.Add(new PlcWriteRecord(port.Station, PlcSignalNames.Feedback, value, orderId, port.Shadow, clock.UtcNow));
         }
+        await DropFeedbackAsync(ports, t);
         return 0;
     }, ct);
+
+    /// <summary>
+    /// CR-154 (project owner 2026-12-13, changes CR-122): the station that only RECEIVES the rack (the drop of a leg; it did not make the request of the order) is told the AMR as soon as WCS has created the
+    /// order and the RCS has answered which AMR carries the task - Mission_Feedback = the AMR number (the CR-098 numbering), the same value the requesting station gets - not only when the AMR reaches the
+    /// door. AGV_RequestTranfer of that station is still written when the AMR reaches the door (unchanged). A station that has an order of its own open (it made a request) keeps the value of its own order
+    /// (the CR-107 / CR-098 rule above); the arrival at its door still writes as in CR-122. A drop station is cleared (0) when the order ended before the AMR came (cancelled, failed). No new switch.
+    /// </summary>
+    private async Task DropFeedbackAsync(IReadOnlyList<Port> ports, CancellationToken t)
+    {
+        if (ports.Count == 0) return;
+        var drops = new Dictionary<string, (TransportOrder Order, string Robot)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in await routing.ListOpenOrderIdsAsync(200, t))   // the states of a leg are created only when the AMR gets to a door: the order and its leg are the source
+        {
+            if (await routing.GetOrderAsync(id, t) is not { IsTerminal: false, ExecutionMode: ExecutionMode.Real } order) continue;
+            if (order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault() is not { IsTerminal: false, RobotCode: { Length: > 0 } robot, DestinationLocationCode: { Length: > 0 } station } leg) continue;
+            if (await repo.GetStateAsync(leg.Id, LegPhase.Drop, t) is { Stage: LegTriggerStage.Completed or LegTriggerStage.Failed }) continue;   // the drop is over: the cycle cleared the station
+            if (await plans.EnabledAsync(order.ProcessCode, t) is null) continue;
+            drops.TryAdd(station, (order, robot));
+        }
+        var recent = (await repo.RecentWritesAsync(300, t)).Where(w => w.Signal == PlcSignalNames.Feedback).OrderByDescending(w => w.CreatedAt).ToList();
+        foreach (var port in ports)
+        {
+            var owner = await repo.GetSignalAsync(port.Station, PlcSignalNames.MissionRequest, t) is { OrderId: { } own } && await routing.GetOrderAsync(own, t) is { IsTerminal: false };
+            if (owner) continue;   // the requesting station of an open order: its own order decides (above)
+            if (drops.TryGetValue(port.Location, out var drop))
+            {
+                var value = await plans.AmrNumberAsync(drop.Order.ProcessCode, drop.Robot, t);
+                var last = await repo.LastWriteAsync(port.Station, PlcSignalNames.Feedback, drop.Order.Id, t);
+                if (last?.Value != value)
+                {
+                    repo.Add(new PlcWriteRecord(port.Station, PlcSignalNames.Feedback, value, drop.Order.Id, port.Shadow, clock.UtcNow));
+                }
+            }
+            else if (recent.FirstOrDefault(w => w.Value != 0 && string.Equals(w.Station, port.Station, StringComparison.OrdinalIgnoreCase)) is { } held
+                && held.OrderId != Guid.Empty
+                && !recent.Any(w => w.Value == 0 && w.OrderId == held.OrderId && w.CreatedAt >= held.CreatedAt && string.Equals(w.Station, port.Station, StringComparison.OrdinalIgnoreCase))   // not cleared yet
+                && await routing.GetOrderAsync(held.OrderId, t) is { IsTerminal: true })
+                repo.Add(new PlcWriteRecord(port.Station, PlcSignalNames.Feedback, 0, held.OrderId, port.Shadow, clock.UtcNow));   // the order ended before the AMR came: the station is cleared
+        }
+    }
 
     private async Task WriteAsync(CancellationToken ct)
     {
