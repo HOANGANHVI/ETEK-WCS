@@ -94,6 +94,8 @@ export function InventoryPage({ compact = false }: { compact?: boolean } = {}) {
   const [switchError, setSwitchError] = useState<string | null>(null)
   const locations = useApi(useCallback(() => api.locations(), []), [...EVENTS])
   const racks = useApi(useCallback(() => api.placedRacks(), []), [...EVENTS])
+  // CR-159: the racks of the opened location come from the server for that location, never from a list that may be cut
+  const locRacks = useApi(useCallback(() => (selected ? api.racks(selected) : Promise.resolve<Rack[]>([])), [selected]), [...EVENTS])
   const tx = useApi(useCallback(() => api.transactions(selected ?? undefined), [selected]), [...EVENTS])
   const codes = useCodeMaps(locations.data, null)
 
@@ -135,8 +137,8 @@ export function InventoryPage({ compact = false }: { compact?: boolean } = {}) {
 
   const current = (locations.data ?? []).find((l) => l.code === selected) ?? null
   const tableRacks = useMemo(
-    () => (racks.data ?? []).filter((r) => !current || r.currentLocationId === current.id),
-    [racks.data, current],
+    () => (current ? (locRacks.data ?? []) : (racks.data ?? [])),
+    [racks.data, locRacks.data, current],
   )
 
   const tile = (l: Location, style?: CSSProperties) => (
@@ -242,7 +244,7 @@ export function InventoryPage({ compact = false }: { compact?: boolean } = {}) {
           {current ? <button type="button" className="btn btn-sm btn-secondary" onClick={() => setSelected(null)}>{t('inventory.clearFilter')}</button> : null}
           {isAdmin && <button type="button" className="btn btn-sm btn-primary" onClick={() => setRackDialog({ kind: 'create' })}>{t('linked.rackAdd')}</button>}
         </>}>
-        <Async state={racks} isEmpty={() => tableRacks.length === 0} empty={{ title: t('inventory.noRacks'), hint: selected ? t('inventory.noRacksHintSelected') : t('inventory.noRacksHintAll') }}>
+        <Async state={current ? locRacks : racks} isEmpty={() => tableRacks.length === 0} empty={{ title: t('inventory.noRacks'), hint: selected ? t('inventory.noRacksHintSelected') : t('inventory.noRacksHintAll') }}>
           {() => (
             <div className="table-wrap capped">
               <table className="grid">

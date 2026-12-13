@@ -77,6 +77,8 @@ internal sealed class RackRepository(WcsDbContext db) : IRackRepository
         if (placedOnly) q = q.Where(x => x.CurrentLocationId != null);
         if (locationId is not null) q = q.Where(x => x.CurrentLocationId == locationId);
         if (status is not null) q = q.Where(x => x.Status == status);
+        // CR-159: the racks that stand somewhere are listed newest first, so the limit drops the oldest (stale) ones, not the rack that was just placed
+        if (placedOnly) return await q.OrderByDescending(x => x.LastConfirmedAt).ThenBy(x => x.Id).Take(take).ToListAsync(ct);
         return await q.OrderBy(x => x.LastConfirmedAt).ThenBy(x => x.Id).Take(take).ToListAsync(ct);
     }
 
