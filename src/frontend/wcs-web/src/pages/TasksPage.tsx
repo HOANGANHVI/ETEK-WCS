@@ -30,6 +30,8 @@ const CANCELLABLE: TaskState[] = [
 ]
 const EVENTS = ['TaskCreated', 'TaskStateChanged', 'TaskDeleted'] as const
 const ORDER_EVENTS = ['OrderChanged'] as const
+const HISTORY_CAP = 2000
+const HISTORY_PAGE = 20
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; task: TransportTask } | { kind: 'delete'; task: TransportTask } | null
 
@@ -60,16 +62,43 @@ export function TasksPage() {
   const urlId = params.get('id')
   const urlOrder = params.get('order')
 
-  const tasks = useApi(useCallback(() => api.tasks(taskState, 0, 200, history), [taskState, history]), [...EVENTS])
-  const orders = useApi(useCallback(() => api.routingOrders(orderState, 200, 0, history), [orderState, history]), [...ORDER_EVENTS])
+  // CR-155: the history is read page by page (200 each, up to HISTORY_CAP) so that the search / AGV filters work on all of it, not only on the newest 200; the list is shown 20 rows a page
+  const tasks = useApi(useCallback(async () => {
+    const first = await api.tasks(taskState, 0, 200, history)
+    if (!history) return first
+    const items = [...first.items]
+    while (items.length < first.total && items.length < HISTORY_CAP) { const next = await api.tasks(taskState, items.length, 200, true); if (next.items.length === 0) break; items.push(...next.items) }
+    return { ...first, items }
+  }, [taskState, history]), [...EVENTS])
+  const orders = useApi(useCallback(async () => {
+    const first = await api.routingOrders(orderState, 200, 0, history)
+    if (!history) return first
+    const items = [...first.items]
+    while (items.length < first.total && items.length < HISTORY_CAP) { const next = await api.routingOrders(orderState, 200, items.length, true); if (next.items.length === 0) break; items.push(...next.items) }
+    return { ...first, items }
+  }, [orderState, history]), [...ORDER_EVENTS])
   const allOrders = useApi(useCallback(() => api.routingOrders(undefined, 200), []), [...ORDER_EVENTS])
   const agvs = useApi(useCallback(() => api.agvs(), []))
   const locations = useApi(useCallback(() => api.locations(), []))
   const codes = useCodeMaps(locations.data, agvs.data)
   const allTasks = useApi(useCallback(() => api.tasks(undefined, 0, 200), []), [...EVENTS])   // unfiltered, for the status summary only
-  const listed = useMemo(() => workRows(showTasks ? tasks.data?.items ?? [] : [], showOrders ? withoutRedirected(orders.data?.items ?? [], orderState) : []), [tasks.data, orders.data, showTasks, showOrders, orderState])
-  const rows = useMemo(() => filterWork(listed, { agvId: agvFilter, agvRobotCode: agvs.data?.find((a) => a.id === agvFilter)?.rcsRobotCode ?? null, search, reconOnly, taskCodeOf: taskCode }),
-    [listed, agvs.data, agvFilter, search, reconOnly])
+  const listed = useMemo(() => workRows(showTasks ? tasks.data?.items ?? [] : [], showOrders ? (history ? orders.data?.items ?? [] : withoutRedirected(orders.data?.items ?? [], orderState)) : []), [tasks.data, orders.data, showTasks, showOrders, orderState, history])
+  const robotSel = agvFilter.startsWith('robot:') ? agvFilter.slice(6) : null
+  const agvSel = robotSel ? '' : agvFilter
+  const rows = useMemo(() => filterWork(listed, { agvId: agvSel, agvRobotCode: agvs.data?.find((a) => a.id === agvSel)?.rcsRobotCode ?? null, robotCode: robotSel, search, reconOnly: reconOnly && !history, taskCodeOf: taskCode }),
+    [listed, agvs.data, agvSel, robotSel, search, reconOnly, history])
+  // the robot codes of the work shown that no WCS AGV names: the RCS chose them, so they are offered as they are
+  const robotCodes = useMemo(() => {
+    const known = new Set((agvs.data ?? []).map((a) => a.rcsRobotCode).filter((c): c is string => !!c))
+    const seen = new Set<string>()
+    for (const r of listed) for (const c of r.kind === 'task' ? [r.task.robotCode] : r.order.legs.map((l) => l.robotCode)) if (c && !known.has(c)) seen.add(c)
+    return [...seen].sort()
+  }, [listed, agvs.data])
+  const [page, setPage] = useState(1)
+  const totalPages = history ? Math.max(1, Math.ceil(rows.length / HISTORY_PAGE)) : 1
+  const curPage = Math.min(page, totalPages)
+  const shown = history ? rows.slice((curPage - 1) * HISTORY_PAGE, curPage * HISTORY_PAGE) : rows
+  const loadedCount = (showTasks ? tasks.data?.items.length ?? 0 : 0) + (showOrders ? orders.data?.items.length ?? 0 : 0)
 
   const summary = useMemo<SummaryItem[]>(() => {
     const items = allTasks.data?.items ?? []
@@ -97,11 +126,11 @@ export function TasksPage() {
     const ok = history || (row.kind === 'order' ? row.order.canArchive : row.task.canArchive)
     return ok ? { kind: row.kind, id: row.id, code: row.kind === 'order' ? orderCode(row.id) : taskCode(row.id) } : null
   }
-  const pickable = canManage ? rows.map(itemOf).filter((x): x is HistoryItem => x !== null) : []
+  const pickable = canManage ? shown.map(itemOf).filter((x): x is HistoryItem => x !== null) : []
   const pickedItems = pickable.filter((i) => picked.has(`${i.kind}:${i.id}`))
   const togglePick = (i: HistoryItem) => setPicked((old) => { const next = new Set(old); const k = `${i.kind}:${i.id}`; if (next.has(k)) next.delete(k); else next.add(k); return next })
   const allPicked = pickable.length > 0 && pickedItems.length === pickable.length
-  const switchView = (v: 'active' | 'history') => { setView(v); setPicked(new Set()); setParams({}) }
+  const switchView = (v: 'active' | 'history') => { setView(v); setPicked(new Set()); setParams({}); setSearch(''); setAgvFilter(''); setReconOnly(false); setStateFilter(''); setKindFilter(''); setPage(1) }
   const archivedLine = (at?: string | null, by?: string | null, why?: string | null) => at
     ? <div className="muted small">{tr('tasks.archivedInfo', { at: formatDateTime(at), by: by ?? '—' })}{why ? ` · ${/^AUTO_(\d+)D$/.test(why) ? tr('tasks.archivedAuto', { days: why.replace(/\D/g, '') }) : why}` : ''}</div>
     : null
@@ -132,18 +161,19 @@ export function TasksPage() {
                   {tr(history ? 'tasks.restoreSelected' : 'tasks.archiveSelected', { n: pickedItems.length })}
                 </Button>
               )}
-              <input type="search" placeholder={tr('tasks.searchCode')} aria-label={tr('tasks.searchCode')} value={search} onChange={(e) => setSearch(e.target.value)} />
-              {isAdmin && !DEMO_MODE && <label className="inline-check"><input type="checkbox" checked={reconOnly} onChange={(e) => setReconOnly(e.target.checked)} /> {tr('tasks.needsRecon')}</label>}
-              <select aria-label={tr('tasks.filterAgv')} value={agvFilter} onChange={(e) => setAgvFilter(e.target.value)}>
+              <input type="search" placeholder={tr('tasks.searchCode')} aria-label={tr('tasks.searchCode')} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} />
+              {isAdmin && !DEMO_MODE && !history && <label className="inline-check"><input type="checkbox" checked={reconOnly} onChange={(e) => setReconOnly(e.target.checked)} /> {tr('tasks.needsRecon')}</label>}
+              <select aria-label={tr('tasks.filterAgv')} value={agvFilter} onChange={(e) => { setAgvFilter(e.target.value); setPage(1) }}>
                 <option value="">{tr('tasks.allAgv')}</option>
                 {(agvs.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}
+                {robotCodes.map((c) => <option key={c} value={`robot:${c}`}>{c}</option>)}
               </select>
-              <select aria-label={tr('linked.workFilterKind')} value={kindFilter} onChange={(e) => { setKindFilter(e.target.value as '' | 'task' | 'order'); setStateFilter('') }}>
+              <select aria-label={tr('linked.workFilterKind')} value={kindFilter} onChange={(e) => { setKindFilter(e.target.value as '' | 'task' | 'order'); setStateFilter(''); setPage(1) }}>
                 <option value="">{tr('linked.workAllKinds')}</option>
                 <option value="task">{tr('linked.workKindTask')}</option>
                 <option value="order">{tr('linked.workKindOrder')}</option>
               </select>
-              <select aria-label={tr('tasks.filterState')} value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+              <select aria-label={tr('tasks.filterState')} value={stateFilter} onChange={(e) => { setStateFilter(e.target.value); setPage(1) }}>
                 <option value="">{tr('tasks.allStates')}</option>
                 {kindFilter !== 'order' && <optgroup label={tr('linked.workStatesTask')}>{TASK_STATES.map((s) => <option key={s} value={`task:${s}`}>{TASK_STATE_VI[s]}</option>)}</optgroup>}
                 {kindFilter !== 'task' && <optgroup label={tr('linked.workStatesOrder')}>{ORDER_STATES.map((s) => <option key={s} value={`order:${s}`}>{ORDER_STATE_LABEL[s]}</option>)}</optgroup>}
@@ -156,6 +186,7 @@ export function TasksPage() {
             {() => rows.length === 0 ? (
               <div className="state state-empty"><div><strong>{tr('tasks.noMatch')}</strong></div></div>
             ) : (
+              <>
               <div className="table-wrap task-table">
                 <table className="grid clickable">
                   <thead>
@@ -163,7 +194,7 @@ export function TasksPage() {
                       onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((i) => `${i.kind}:${i.id}`)))} /></th>}<th>{tr('tasks.colCode')}</th><th>{tr('tasks.colCreated')}</th><th>{tr('tasks.colFlow')}</th><th>{tr('tasks.colAgv')}</th><th>{tr('tasks.colSource')}</th><th>{tr('tasks.colDestination')}</th><th>{tr('tasks.colState')}</th><th>{tr('tasks.colActions')}</th></tr>
                   </thead>
                   <tbody>
-                    {rows.map((row) => {
+                    {shown.map((row) => {
                       if (row.kind === 'order') {
                         const o = row.order, route = orderRoute(o)
                         return (
@@ -209,6 +240,15 @@ export function TasksPage() {
                   </tbody>
                 </table>
               </div>
+              {history && (
+              <div className="pad pager">
+                {loadedCount < total && <span className="muted small">{tr('tasks.historyCapped', { shown: loadedCount, total })}</span>}
+                <Button size="sm" disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>{tr('logs.prev')}</Button>
+                <span className="muted">{tr('logs.page', { page: curPage, total: totalPages })}</span>
+                <Button size="sm" disabled={curPage >= totalPages} onClick={() => setPage(curPage + 1)}>{tr('logs.next')}</Button>
+              </div>
+              )}
+              </>
             )}
           </Async>
         </Panel>

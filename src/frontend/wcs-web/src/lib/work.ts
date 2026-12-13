@@ -33,7 +33,7 @@ export function orderRobots(o: Order, agvCode: (id: string | null) => string): s
   return [...new Set(o.legs.map((l) => l.robotCode ?? (l.agvId ? agvCode(l.agvId) : null)).filter((x): x is string => !!x))].join(', ')
 }
 
-export interface WorkFilter { agvId: string; agvRobotCode: string | null; search: string; reconOnly: boolean; taskCodeOf: (id: string) => string }
+export interface WorkFilter { agvId: string; agvRobotCode: string | null; /** CR-155: a robot code the RCS reported (the work of an RCS-managed fleet carries no WCS AGV) */ robotCode?: string | null; search: string; reconOnly: boolean; taskCodeOf: (id: string) => string }
 
 export function filterWork(rows: WorkRow[], f: WorkFilter): WorkRow[] {
   const q = f.search.trim().toLowerCase()
@@ -42,6 +42,7 @@ export function filterWork(rows: WorkRow[], f: WorkFilter): WorkRow[] {
       const mine = r.kind === 'task' ? r.task.agvId === f.agvId : r.order.legs.some((l) => l.agvId === f.agvId || (!!f.agvRobotCode && l.robotCode === f.agvRobotCode))
       if (!mine) return false
     }
+    if (f.robotCode && !(r.kind === 'task' ? r.task.robotCode === f.robotCode : r.order.legs.some((l) => l.robotCode === f.robotCode))) return false
     if (f.reconOnly && !(r.kind === 'task' ? r.task.requiresReconciliation : r.order.state === 'ReconciliationRequired' || !!r.order.racksHeld)) return false
     if (!q) return true
     const code = r.kind === 'task' ? f.taskCodeOf(r.id) : orderCode(r.id)

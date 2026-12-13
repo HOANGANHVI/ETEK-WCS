@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-155 Task and order history filters (2026-12-13) – owner request, UI only
+
+- History: all items are read (pages of 200, up to 2000) and shown 20 a page with Previous / Next, so search and the AGV filter no longer miss older items; the AGV filter also offers the robot codes of the RCS; the reconciliation box is not offered in the history; Redirected orders are shown; filters start again when the view changes. No backend change.
+
 ## CR-153 AMR status codes described from the RCS Device status table (2026-12-13) – APPROVED and IMPLEMENTED
 
 - The AMR status code of the RCS is shown with a Vietnamese + English name and, as a tooltip, the condition that raises it (163 Agv Status codes of Device+status20261212132152.xls; no Chinese text; charger and "Status" types not used). Frontend only: no backend, PLC, RCS call or task-creation change.
