@@ -1,7 +1,9 @@
 // AMR monitoring: RCS status classification, KPIs, freshness and filters, checked on hand-made data (no backend). Run: npm run fleet:test
 import { approachOffset, bodyAngle, distanceAt, headingAt, nextOffset, passed, pointAt, turnTowards, type Point } from '../src/lib/track.ts'
 import { boundsOf, dataPositions, mapCodesOf, placeAmr, visibleBounds, withoutHidden } from '../src/lib/rcsMap'
-import { classifyStatus, DOCUMENTED_STATUS } from '../src/lib/rcsStatus.ts'
+import { classifyStatus, describeStatus, DOCUMENTED_STATUS } from '../src/lib/rcsStatus.ts'
+import { DEVICE_STATUS } from '../src/lib/rcsDeviceStatus.ts'
+import { t, type MsgKey } from '../src/i18n/index.ts'
 import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, isWaiting, isWorking, NO_FILTER, reportedAmrs } from '../src/lib/fleetModel.ts'
 import type { FleetAmr, FleetView } from '../src/api/fleetTypes.ts'
 
@@ -13,12 +15,17 @@ const fleet = (amrs: FleetAmr[]): FleetView => ({ source: 'Real', simulatedData:
 // status classification
 const s246 = classifyStatus('246')
 check('246 keeps the raw text', s246.raw === '246')
-check('246 is not documented and is Unknown (not idle, not fault)', !s246.documented && s246.category === 'Unknown')
+check('246 (Standby) is named by the Device status table but has no category: Unknown (not idle, not fault)', s246.documented && s246.category === 'Unknown')
+check('a code that is in no table is not documented', !classifyStatus('999').documented && classifyStatus('999').category === 'Unknown')
 check('documented 4 is Idle, 7 Charging, 2 Working, 5 Stopped, 1 Done', [['4', 'Idle'], ['7', 'Charging'], ['2', 'Working'], ['5', 'Stopped'], ['1', 'Done']].every(([c, k]) => classifyStatus(c).category === k))
 check('documented exception codes are Fault', ['3', '11', '16', '34'].every((c) => classifyStatus(c).category === 'Fault'))
-check('codes missing from the document (10, 19, 22, 32) are Unknown', ['10', '19', '22', '32'].every((c) => classifyStatus(c).category === 'Unknown'))
+check('codes added by the Device status table (10, 19, 22, 32) are named faults', ['10', '19', '22', '32'].every((c) => classifyStatus(c).category === 'Fault' && classifyStatus(c).documented))
 check('empty or missing status has no category', classifyStatus(null).category === null && classifyStatus('').category === null && classifyStatus('  ').category === null)
 check('prototype names are not codes', classifyStatus('constructor').category === 'Unknown' && classifyStatus('toString').category === 'Unknown')
+check('the Device status table agrees with the 30 codes of the API guide', Object.entries(DOCUMENTED_STATUS).every(([c, k]) => classifyStatus(c).category === k))
+check('the table has 163 Agv Status codes, each with a Vietnamese and an English name', Object.keys(DEVICE_STATUS).length === 163 && Object.keys(DEVICE_STATUS).every((c) => t(`devStatus.n${c}` as MsgKey).length > 0 && !t(`devStatus.n${c}` as MsgKey).startsWith('devStatus') && DEVICE_STATUS[c].en.length > 0 && !/[^\x00-\x7f]/.test(DEVICE_STATUS[c].en)))
+check('a code with a condition has a Vietnamese condition too', Object.entries(DEVICE_STATUS).every(([c, e]) => e.ce === undefined || (t(`devStatus.c${c}` as MsgKey).length > 0 && !t(`devStatus.c${c}` as MsgKey).startsWith('devStatus'))))
+check('describeStatus gives the Vietnamese and English name and the condition', describeStatus('19', t)?.text === '19 · Mất kết nối 485 với trạm sạc (Charge Station 485 Lost Connection)' && (describeStatus('19', t)?.title ?? '').includes('30 giây') && (describeStatus('19', t)?.title ?? '').includes('30 seconds') && describeStatus('constructor', t) === null && describeStatus('999', t) === null)
 check('the dictionary has exactly the 30 documented codes', Object.keys(DOCUMENTED_STATUS).length === 30, String(Object.keys(DOCUMENTED_STATUS).length))
 
 // battery and movement

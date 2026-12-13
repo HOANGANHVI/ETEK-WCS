@@ -1,5 +1,10 @@
 # Change Log
 
+## CR-153 AMR status codes described from the RCS Device status table (2026-12-13) – APPROVED and IMPLEMENTED
+
+- The AMR status code of the RCS is shown with a Vietnamese + English name and, as a tooltip, the condition that raises it (163 Agv Status codes of Device+status20261212132152.xls; no Chinese text; charger and "Status" types not used). Frontend only: no backend, PLC, RCS call or task-creation change.
+- Categories of the new codes are an approved proposal (121 faults); see CR-153.
+
 ## CR-152 Operations console page layout (2026-12-09) – owner decision, UI only
 
 - The Vận hành RCS page keeps the connection strip on top and groups the rest into three tabs: Theo dõi (stations, task monitor, selected task), Tạo yêu cầu (form, request overview) and Hệ thống (execution mode, stop-accepting switch, unlinked messages). Layout only: no backend, PLC, RCS or task-creation change.
