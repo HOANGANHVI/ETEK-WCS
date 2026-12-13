@@ -26,6 +26,10 @@ The tabs "Bản đồ & AMR" and "Lệnh" are one tab **Vận hành** (`/op/work
 
 The operator screen has no "create task" button: the two buttons (map page, order page) are hidden here by the new option `noCreate` (default off, the existing pages keep them). The create dialogs are not reachable from the OP screen.
 
+## Update 2026-12-13 (owner): the AMR fleet block is replaced by Vị trí & tồn kho
+
+On the operator screen (`/op/work`) the block "Đội AMR do RCS báo" is not shown; the Vị trí và tồn kho page stands in its place under the map (`AgvPage` option `below`, used with `compact`). The page Giám sát AGV itself is unchanged. UI only.
+
 ## Files
 New: `pages/op/OpLayout.tsx`, `pages/op/OpStationsPage.tsx`, `i18n/messages/op.ts`, `lib/stationBoard.ts` (the station tone rule moved out of `StationBoard.tsx`, same code). Changed (additive): `App.tsx` (routes), `components/Layout.tsx` (menu entry), `pages/TasksPage.tsx` (optional `initialReconOnly`, default false), `pages/ops/StationBoard.tsx` (imports the moved rule), `i18n/index.ts`, `i18n/messages/nav.ts`, `styles/ops.css`.
 

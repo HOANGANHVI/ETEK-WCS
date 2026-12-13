@@ -6,6 +6,7 @@ import { useCodeMaps } from '../hooks/useLookups'
 import { useT } from '../i18n'
 import { locationPoints } from '../lib/simMap'
 import { RackDialog, type RackDialogState } from '../pages/RackDialog'
+import { LocationHolders } from './LocationHolders'
 import { Button, RackPill } from './ui'
 
 /** CR-072: the racks of the WCS location(s) standing at a map point; an Admin adds, corrects and removes them with the same dialog (and server rules) as in the inventory. */
@@ -46,6 +47,7 @@ export function PointRacks({ map, pointId, canEdit }: { map: RcsMapView; pointId
               </ul>
             )}
             {canEdit && <Button size="sm" variant="primary" onClick={() => { setNotice(null); setDialog({ state: { kind: 'create' }, location: l.code }) }}>{t('linked.rackAdd')}</Button>}
+            {canEdit && <LocationHolders code={l.code} isBuffer={l.type === 'Buffer'} onChanged={() => { racks.reload(); locations.reload() }} />}
           </div>
         )
       })}

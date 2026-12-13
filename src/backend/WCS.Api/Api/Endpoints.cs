@@ -179,6 +179,8 @@ public static class Endpoints
                 () => s.UpdateAsync(id, new(r.LocationCode, r.RackKind, r.ExternalRackId, r.Reason, r.RackType, r.ProductModelId), c.Actor().Username, ct), x => new { x.ExternalRackId, x.Status, x.CurrentLocationId, x.RackType, x.ProductModelId }, r.Reason))).RequireAuthorization(admin);
         inv.MapGet("racks/{id:guid}/editability", async (HttpContext c, Guid id, WCS.Application.Services.RackAdminService s, CancellationToken ct) =>
             ApiResults.Ok(c, await s.CheckEditableAsync(id, ct))).RequireAuthorization(admin);
+        inv.MapGet("locations/{code}/holders", async (HttpContext c, string code, WCS.Application.Services.RackAdminService s, CancellationToken ct) =>
+            ApiResults.Ok(c, await s.LocationHoldersAsync(code, ct))).RequireAuthorization(admin);   // CR-157: what holds a location (works with no rack there)
         inv.MapDelete("racks/{id:guid}", async (HttpContext c, Guid id, string? reason, WCS.Application.Services.RackAdminService s, CancellationToken ct) =>
             ApiResults.Ok(c, new { id = await Audited.RunAsync(c, "RACK_DELETE", "Rack", id.ToString(), null, () => s.DeleteAsync(id, reason ?? "", c.Actor().Username, ct), x => new { id = x }, reason) })).RequireAuthorization(admin);
 

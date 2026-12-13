@@ -245,5 +245,12 @@ internal sealed class RoutingRepository(WcsDbContext db, WCS.Application.Plc.IPl
     public Task<string?> FindOrderOwningRackAsync(Guid rackId, CancellationToken ct) =>
         db.TransportOrders.AsNoTracking().Where(RackOwnership.Owns(rackId)).OrderBy(o => o.CreatedAt).Select(o => (string?)o.RequestKey).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<Guid>> ListOpenOrderIdsAtLocationAsync(string locationCode, CancellationToken ct)
+    {
+        var open = new[] { LegState.Pending, LegState.Ready, LegState.InProgress, LegState.Waiting };
+        return await db.TransportLegs.AsNoTracking().Where(l => open.Contains(l.State) && (l.SourceLocationCode == locationCode || l.DestinationLocationCode == locationCode))
+            .Select(l => l.OrderId).Distinct().ToListAsync(ct);
+    }
+
     public Task<bool> IsPlcEnabledAsync(string plcId, CancellationToken ct) => db.PlcConnections.AsNoTracking().Where(c => c.Id == plcId).Select(c => c.Enabled).FirstOrDefaultAsync(ct);
 }

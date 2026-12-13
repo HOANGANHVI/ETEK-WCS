@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
+import { LocationHolders } from '../components/LocationHolders'
 import type { InventoryTransaction, Location, Rack } from '../api/types'
 import { Async, Button, EmptyState, OccupancyPill, PageHeader, Panel, RackPill } from '../components/ui'
 import { StackedSummary, type SummaryItem } from '../components/charts'
@@ -227,6 +228,7 @@ export function InventoryPage() {
                   ))}
                 </ul>
               )}
+              {isAdmin && <LocationHolders code={current.code} isBuffer={current.type === 'Buffer'} onChanged={() => { locations.reload(); racks.reload() }} />}
             </>
           ) : (
             <EmptyState title={t('inventory.noneSelected')} hint={t('inventory.noneSelectedHint')} />

@@ -363,6 +363,7 @@ const realApi = {
   processQueueScope: (processId: string, scope: string | null, reason: string) =>
     request<QueueScopeResult>(`/api/processes/${processId}/queue-scope`, { method: 'PUT', body: JSON.stringify({ scope, reason }) }),
   // CR-040: one rack record (Admin)
+  locationHolders: (code: string) => request<RackBlocker[]>(`/api/inventory/locations/${encodeURIComponent(code)}/holders`),   // CR-157
   rackEditability: (id: string) => request<{ editable: boolean; code: string | null; message: string | null; blockers?: RackBlocker[] | null }>(`/api/inventory/racks/${id}/editability`),
   processApplyCatalog: (processId: string, reason: string) => request<ProcessVersion>(`/api/processes/${processId}/apply-catalog`, { method: 'POST', body: JSON.stringify({ reason }) }),
   rackCreate: (b: { locationCode: string; rackKind: 'Full' | 'Empty'; externalRackId: string | null; reason: string; rackType?: string; productModelId?: string }) =>

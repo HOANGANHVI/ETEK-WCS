@@ -115,6 +115,8 @@ public interface IReservationRepository
     Task RemoveAllForTaskAsync(Guid taskId, CancellationToken ct = default);
     Task<IReadOnlyList<Reservation>> ListActiveByTaskAsync(Guid taskId, CancellationToken ct = default);
     Task<int> CountActiveDestinationAsync(Guid locationId, CancellationToken ct = default);
+    /// <summary>CR-157: every ACTIVE reservation that holds the location (as a destination or as the place of a source rack), oldest first. Read only.</summary>
+    Task<IReadOnlyList<Reservation>> ListActiveForLocationAsync(Guid locationId, CancellationToken ct = default);
     /// <summary>CR-036: true when an ACTIVE reservation holds the rack.</summary>
     Task<bool> HasActiveForRackAsync(Guid rackId, CancellationToken ct = default);
     /// <summary>The ACTIVE reservations that hold the rack, oldest first (to say WHO holds it).</summary>

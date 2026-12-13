@@ -121,12 +121,9 @@ public class Cr142BufferSensorTests(DatabaseFixture fixture)
         Assert.True(await h.Db(db => db.Locations.Where(l => l.Code == "P1").Select(l => l.ReconciliationRequired).SingleAsync()));   // nobody is sent there until an Admin decides
         Assert.Equal(1, await h.Db(db => db.Racks.CountAsync()));                 // the stock is untouched
 
-        // still different: the request cannot be closed
-        Assert.Equal("BUFFER_MISMATCH_STILL_OPEN", (await admin.SendJsonAsync(HttpMethod.Post, $"/api/buffers/mismatches/{m.Id}/resolve", new { note = "x" })).Root.ErrorCode());
-        // the rack is put back: it can be closed, the buffer is released, the history stays
-        Assert.Equal(200, await Simulate(admin, "P1", "PLC-02", true));
-        Assert.True(await WaitFor(async () => await SensorOf(admin, "P1") == true));
-        Assert.Equal(200, (await admin.SendJsonAsync(HttpMethod.Post, $"/api/buffers/mismatches/{m.Id}/resolve", new { note = "rack put back" })).Status);
+        // CR-157: still different, yet an Admin may close the request (no condition, no note): the buffer is released, the history stays, the stock is untouched
+        Assert.Equal(200, (await admin.SendJsonAsync(HttpMethod.Post, $"/api/buffers/mismatches/{m.Id}/resolve", new { note = (string?)null })).Status);
+        Assert.Equal(1, await h.Db(db => db.Racks.CountAsync()));
         Assert.False(await h.Db(db => db.Locations.Where(l => l.Code == "P1").Select(l => l.ReconciliationRequired).SingleAsync()));
         var kept = await h.Db(db => db.BufferMismatches.SingleAsync());
         Assert.Equal(BufferMismatchStatus.Resolved, kept.Status); Assert.Equal("admin1", kept.ResolvedBy);
