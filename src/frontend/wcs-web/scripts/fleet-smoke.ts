@@ -2,6 +2,7 @@
 import { approachOffset, bodyAngle, distanceAt, headingAt, nextOffset, passed, pointAt, turnTowards, type Point } from '../src/lib/track.ts'
 import { boundsOf, dataPositions, mapCodesOf, placeAmr, visibleBounds, withoutHidden } from '../src/lib/rcsMap'
 import { classifyStatus, describeStatus, DOCUMENTED_STATUS } from '../src/lib/rcsStatus.ts'
+import { filterWork, withoutRedirected, type WorkRow } from '../src/lib/work.ts'
 import { DEVICE_STATUS } from '../src/lib/rcsDeviceStatus.ts'
 import { t, type MsgKey } from '../src/i18n/index.ts'
 import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, isWaiting, isWorking, NO_FILTER, reportedAmrs } from '../src/lib/fleetModel.ts'
@@ -135,4 +136,12 @@ check('every status text of the fleet screen is at most 90 characters (VI and EN
   }
   check('CR-071: the clock is corrected a little per frame, never in a jump', approachOffset(1000, 1100, 16) === 1001.6 && approachOffset(1000, 999.5, 16) === 999.5 && approachOffset(1000, 5000, 16) === 5000 && approachOffset(null, 7, 16) === 7)
 }
+// CR-155: history filters
+const wk = (id: string, robot: string | null): WorkRow => ({ kind: 'order', id, order: { id, requestKey: 'k' + id, state: 'Completed', legs: [{ agvId: null, robotCode: robot }] } } as unknown as WorkRow)
+const rowsW = [wk('aaa1', '22445'), wk('bbb2', '77'), wk('ccc3', null)]
+const fw = (o: Partial<Parameters<typeof filterWork>[1]>) => filterWork(rowsW, { agvId: '', agvRobotCode: null, search: '', reconOnly: false, taskCodeOf: (x) => x, ...o })
+check('CR-155: a robot code the RCS reported finds the order of that robot', fw({ robotCode: '22445' }).length === 1 && fw({ robotCode: '77' })[0].id === 'bbb2' && fw({ robotCode: '5' }).length === 0)
+check('CR-155: no robot code filter keeps every row', fw({}).length === 3)
+check('CR-155: the history keeps Redirected orders (the list hides them)', withoutRedirected([{ state: 'Redirected' }, { state: 'Completed' }]).length === 1 && withoutRedirected([{ state: 'Redirected' }], 'Redirected').length === 1)
+
 console.log(results.join('\n'))

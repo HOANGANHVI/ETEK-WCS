@@ -159,6 +159,7 @@ export default defineMessages({
   archivedAuto: 'Tự động ({days} ngày)',
   archivedNotice: 'Mục này đã được đưa vào lịch sử ({at}, {by}). Nó không còn được tính vào danh sách và số liệu Tổng quan.',
   historyNone: 'Lịch sử trống',
+  historyCapped: 'Chỉ nạp {shown} / {total} mục mới nhất của lịch sử; tìm kiếm và lọc chỉ áp dụng trên các mục đã nạp.',
   historyNoneHint: 'Các nhiệm vụ đã kết thúc mà Admin xóa (hoặc tự động sau số ngày đã cấu hình) sẽ nằm ở đây.',
 }, {
   title: 'Task Management',
@@ -316,5 +317,6 @@ export default defineMessages({
   archivedAuto: 'Automatic ({days} days)',
   archivedNotice: 'This item was moved to the history ({at}, {by}). It no longer counts in the lists and the Overview figures.',
   historyNone: 'The history is empty',
+  historyCapped: 'Only the newest {shown} of {total} history items are loaded; search and filters apply to the loaded items only.',
   historyNoneHint: 'Finished tasks an Admin deletes (or that are moved automatically after the configured number of days) are kept here.',
 })

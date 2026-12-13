@@ -54,3 +54,12 @@
 .ops-stages { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; grid-column: 1 / -1; }
 .ops-stages li { min-width: 200px; }
 .ops-detail > .ops-grid { grid-column: 1 / -1; }
+
+/* CR-156: counters of the operator screen */
+.op-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.op-chip { display: flex; align-items: baseline; gap: 8px; padding: 8px 14px; border: 1px solid var(--border, #d0d5dd); border-radius: 10px; background: var(--surface, #fff); cursor: pointer; font: inherit; color: inherit; min-height: 44px; }
+.op-chip:hover { background: var(--surface-2, rgba(0, 0, 0, 0.04)); }
+.op-chip-n { font-size: 1.4rem; font-weight: 700; line-height: 1; }
+.op-chip-l { font-size: var(--fs-sm); color: var(--text-2, #475467); }
+.op-chip-bad { border-color: var(--bad, #d92d20); }
+.op-chip-bad .op-chip-n { color: var(--bad, #d92d20); }

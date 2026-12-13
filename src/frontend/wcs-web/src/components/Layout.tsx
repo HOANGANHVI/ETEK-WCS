@@ -24,6 +24,7 @@ const SITE_NAME = (import.meta.env.VITE_SITE_NAME as string | undefined)?.trim()
 // CR-102: related pages are tabs of one entry (see App.tsx); an entry is active on any of its pages (`match`)
 const NAV: NavItem[] = [
   { to: '/', label: 'nav.dashboard', end: true, icon: <IconOverview /> },
+  ...(DEMO_MODE ? [] : [{ to: '/op', label: 'nav.op' as MsgKey, match: ['/op'], icon: <IconAgv /> }]),   // CR-156: the operator screen (the existing pages as tabs)
   { to: '/agvs', label: 'nav.agv', icon: <IconAgv /> },
   { to: '/tasks', label: 'nav.hubOrders', match: ['/tasks', '/routing', '/operations'], icon: <IconTasks /> },
   { to: '/inventory', label: 'nav.inventory', icon: <IconWarehouse /> },

@@ -3,6 +3,7 @@ import { defineMessages } from '../core'
 export default defineMessages({
   dashboard: 'Tổng quan',
   agv: 'Giám sát AGV',
+  op: 'OP vận hành',
   tasks: 'Quản lý nhiệm vụ',
   inventory: 'Vị trí và tồn kho',
   plcMonitor: 'Giám sát PLC',
@@ -60,6 +61,7 @@ export default defineMessages({
 }, {
   dashboard: 'Dashboard',
   agv: 'AGV Monitoring',
+  op: 'Operator screen',
   tasks: 'Task Management',
   inventory: 'Locations & Stock',
   plcMonitor: 'PLC Monitoring',

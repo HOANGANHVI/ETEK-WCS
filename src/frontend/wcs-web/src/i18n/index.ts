@@ -16,6 +16,7 @@ import monitor from './messages/monitor'
 import nav from './messages/nav'
 import ops from './messages/ops'
 import devStatus from './messages/devStatus'
+import op from './messages/op'
 import linked from './messages/linked'
 import trace from './messages/trace'
 import trip from './messages/trip'
@@ -36,7 +37,7 @@ import validation from './messages/validation'
 export * from './core'
 
 /** One dictionary pair per domain. A key is `<domain>.<name>`; the English dictionary must contain exactly the Vietnamese keys. */
-const domains = { about, common, account, nav, auth, dashboard, demo, monitor, agv, tasks, inventory, plc, routing, config, users, logs, diagnostics, validation, codes, taskHistory, transfer, rcsDiag, ops, linked, trace, runtime, trip, rcsPlan, support, startup, buffer, devStatus }
+const domains = { about, common, account, nav, auth, dashboard, demo, monitor, agv, tasks, inventory, plc, routing, config, users, logs, diagnostics, validation, codes, taskHistory, transfer, rcsDiag, ops, linked, trace, runtime, trip, rcsPlan, support, startup, buffer, devStatus, op }
 
 type DomainKeys<D extends keyof typeof domains> = `${D}.${Extract<keyof (typeof domains)[D]['vi'], string>}`
 export type MsgKey = { [D in keyof typeof domains]: DomainKeys<D> }[keyof typeof domains]
