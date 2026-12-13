@@ -69,7 +69,8 @@ public interface IRackRepository
     void Remove(Rack rack);
     /// <summary>CR-040: the rack that carries this external id.</summary>
     Task<Rack?> FindByExternalIdAsync(string externalRackId, CancellationToken ct = default);
-    Task<IReadOnlyList<Rack>> ListAsync(Guid? locationId, RackStatus? status, int take, CancellationToken ct = default);
+    /// <summary>placedOnly (CR-159): only the racks that stand at a location - what the stock screens draw; the oldest-first limit of <paramref name="take"/> then cannot hide a rack at a location behind the history of racks that are not placed.</summary>
+    Task<IReadOnlyList<Rack>> ListAsync(Guid? locationId, RackStatus? status, int take, CancellationToken ct = default, bool placedOnly = false);
     Task<int> CountAtLocationAsync(Guid locationId, CancellationToken ct = default);
     Task<IReadOnlyDictionary<Guid, int>> CountByLocationAsync(CancellationToken ct = default);
     /// <summary>

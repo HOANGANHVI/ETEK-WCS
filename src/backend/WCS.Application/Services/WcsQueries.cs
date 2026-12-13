@@ -53,12 +53,12 @@ public sealed class WcsQueries(
         return l.ToDto(await racks.CountAtLocationAsync(l.Id, ct), await reservations.CountActiveDestinationAsync(l.Id, ct));
     }
 
-    public async Task<IReadOnlyList<RackDto>> ListRacksAsync(string? locationCode, RackStatus? status, int take, CancellationToken ct = default)
+    public async Task<IReadOnlyList<RackDto>> ListRacksAsync(string? locationCode, RackStatus? status, int take, CancellationToken ct = default, bool placedOnly = false)
     {
         Guid? locId = null;
         if (!string.IsNullOrWhiteSpace(locationCode))
             locId = (await locations.GetByCodeAsync(locationCode, ct) ?? throw AppException.NotFound("LOCATION_NOT_FOUND", $"Location '{locationCode}' not found.")).Id;
-        return (await racks.ListAsync(locId, status, Math.Clamp(take, 1, 1000), ct)).Select(r => r.ToDto()).ToList();
+        return (await racks.ListAsync(locId, status, Math.Clamp(take, 1, 1000), ct, placedOnly)).Select(r => r.ToDto()).ToList();
     }
 
     public async Task<IReadOnlyList<InventoryTransactionDto>> ListTransactionsAsync(string? locationCode, Guid? taskId, int take, CancellationToken ct = default)

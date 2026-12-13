@@ -151,8 +151,8 @@ public static class Endpoints
 
         // ---- Inventory (owned by WCS). CR-001 (approved 2026-11-06): both roles may read AND use the existing stock operations; every change is audited.
         var inv = api.MapGroup("/inventory").WithTags("Inventory");
-        inv.MapGet("racks", async (HttpContext c, WcsQueries q, string? location, RackStatus? status, int? take, CancellationToken ct) =>
-            ApiResults.Ok(c, await q.ListRacksAsync(location, status, take ?? 200, ct)));
+        inv.MapGet("racks", async (HttpContext c, WcsQueries q, string? location, RackStatus? status, int? take, bool? placed, CancellationToken ct) =>   // CR-159: placed = only racks that stand at a location
+            ApiResults.Ok(c, await q.ListRacksAsync(location, status, take ?? 200, ct, placed ?? false)));
         inv.MapGet("transactions", async (HttpContext c, WcsQueries q, string? location, Guid? taskId, int? take, CancellationToken ct) =>
             ApiResults.Ok(c, await q.ListTransactionsAsync(location, taskId, take ?? 100, ct)));
         inv.MapPost("initial-stock", async (HttpContext c, InitialStockRequest r, IInventoryService svc, CancellationToken ct) =>

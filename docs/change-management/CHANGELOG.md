@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-159 Stock screens list the racks that stand at a location (2026-12-13) – owner approved, defect fix
+
+- The screens took the 500 oldest rack records and filtered by location in the browser; with hundreds of records created by PLC requests (CR-089) the racks at P1–P3 were cut off. New `placed=true` on the rack list; the screens use it. No migration, no business rule changed.
+
 ## CR-158 AGV table: robot code ↔ PLC number ↔ display name (2026-12-13) – owner approved, replaces D-2 of CR-029
 
 - New table `rcs_agvs` (migration AddRcsAgvs, additive) and Admin page Settings > AGV; `Mission_Feedback` takes the number of the AGV in the table (1–9), 10 for a robot that is not listed; WCS no longer numbers AMRs itself (CR-098 / CR-126 auto-numbering retired; the plan editor no longer has the AMR numbers). Screens and the feedback log line show "AGV1 (22444)". The table is filled once from `Seed:RcsAgvs` (22444/22445/34296 → 1/2/3) and from the numbers earlier saved in the RCS plans. API `GET /api/rcs-agvs` (signed in), `POST/PUT/DELETE /api/config/rcs-agvs` (Admin, audited). Code and number of an AGV with an open order cannot change. Not deployed to the real system; PLC engineer has not confirmed the meaning of 1–3 (CR-029).

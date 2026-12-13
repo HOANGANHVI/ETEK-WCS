@@ -71,9 +71,10 @@ internal sealed class RackRepository(WcsDbContext db) : IRackRepository
     public void Remove(Rack rack) => db.Racks.Remove(rack);
     public Task<Rack?> FindByExternalIdAsync(string externalRackId, CancellationToken ct) => db.Racks.FirstOrDefaultAsync(x => x.ExternalRackId == externalRackId, ct);
 
-    public async Task<IReadOnlyList<Rack>> ListAsync(Guid? locationId, RackStatus? status, int take, CancellationToken ct)
+    public async Task<IReadOnlyList<Rack>> ListAsync(Guid? locationId, RackStatus? status, int take, CancellationToken ct, bool placedOnly = false)
     {
         var q = db.Racks.AsQueryable();
+        if (placedOnly) q = q.Where(x => x.CurrentLocationId != null);
         if (locationId is not null) q = q.Where(x => x.CurrentLocationId == locationId);
         if (status is not null) q = q.Where(x => x.Status == status);
         return await q.OrderBy(x => x.LastConfirmedAt).ThenBy(x => x.Id).Take(take).ToListAsync(ct);

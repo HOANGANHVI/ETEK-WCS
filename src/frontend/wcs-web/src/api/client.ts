@@ -224,6 +224,8 @@ const realApi = {
   flows: () => request<FlowOption[]>('/api/flows'),
   locations: () => request<Location[]>('/api/locations'),
   racks: (location?: string) => request<Rack[]>(`/api/inventory/racks${qs({ location, take: 500 })}`),
+  /** CR-159: the racks that stand at a location (every location), newest history cannot push them out of the list */
+  placedRacks: () => request<Rack[]>(`/api/inventory/racks${qs({ placed: 'true', take: 1000 })}`),
   transactions: (location?: string) => request<InventoryTransaction[]>(`/api/inventory/transactions${qs({ location, take: 50 })}`),
   /** CR-114: archived = true reads the history (finished tasks an Admin or the automatic clean-up moved there). */
   tasks: (state?: TaskState, skip = 0, take = 50, archived = false) => request<Paged<TransportTask>>(`/api/tasks${qs({ state, skip, take, archived: archived ? 'true' : undefined })}`),

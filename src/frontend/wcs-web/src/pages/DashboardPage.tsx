@@ -56,7 +56,7 @@ export function DashboardPage() {
   const fleet = useFleet()   // CR-028: the one shared fleet view (also read by the header)
   const managed = fleet.data?.dispatchMode === 'RcsManaged' || fleet.data?.source === 'Real'
   const locations = useApi(useCallback(() => api.locations(), []), [...EVENTS_INV])
-  const racks = useApi(useCallback(() => api.racks(), []), [...EVENTS_INV])
+  const racks = useApi(useCallback(() => api.placedRacks(), []), [...EVENTS_INV])
   const tasks = useApi(useCallback(() => api.tasks(undefined, 0, 200), []), [...EVENTS_TASK])
   const orders = useApi(useCallback(() => api.routingOrders(undefined, 200), []), [...EVENTS_ORDER])   // CR-053
   const work = useApi(useCallback(() => api.rcsWork(true, undefined, 500), []), [...EVENTS_WORK])        // CR-053: what the AGVs have with the RCS (as on AGV monitoring)
