@@ -11,6 +11,9 @@ The location screens (Vị trí & tồn kho, map point, AMR map, dashboard) load
 - Frontend `api.placedRacks()` (placed, take 1000) used by the inventory page, map point, AMR map and dashboard.
 - Test: `Cr159PlacedRacksTests` (520 old unplaced racks + one newer placed rack: the plain list cuts it off, the placed list has it).
 
+## Second step (same day, after the first fix did not show the racks of P3)
+The diagnostic package shows ~787 racks standing at locations after 24 h (70-77 per PLC station, whose stock WCS does not control in Real mode, CR-089), so even the placed list can pass its limit. Therefore: (1) the placed list is newest first; (2) the table of an opened location and the racks of a map point come from the server for THAT location (GET /api/inventory/racks?location=code), not from a filtered global list.
+
 ## Not changed / open
 Racks still accumulate (one per PLC request, CR-089). Cleaning them is a separate Change Request, not started.
 
