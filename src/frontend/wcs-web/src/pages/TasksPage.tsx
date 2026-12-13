@@ -138,11 +138,11 @@ export function TasksPage({ initialReconOnly = false, compact = false, noCreate 
 
   return (
     <>
-      <PageHeader
+      {!compact && <PageHeader
         title={tr('tasks.title')}
         description={tr('linked.roleTasks')}
         actions={noCreate ? undefined : <Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>{tr('tasks.create')}</Button>}
-      />
+      />}
       {!compact && <Panel title={tr('tasks.sumTitle')} subtitle={tr('tasks.sumSub', { n: (allTasks.data?.items.length ?? 0) + (allOrders.data?.items.length ?? 0) })} className="mb">
         <StackedSummary variant="kpi" items={summary} ariaLabel={tr('tasks.sumTitle')} emptyTitle={tr('tasks.sumEmpty')} />
       </Panel>}

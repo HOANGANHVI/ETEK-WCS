@@ -30,6 +30,10 @@ The operator screen has no "create task" button: the two buttons (map page, orde
 
 On the operator screen (`/op/work`) the block "Đội AMR do RCS báo" is not shown; the Vị trí và tồn kho page stands in its place under the map (`AgvPage` option `below`, used with `compact`). The page Giám sát AGV itself is unchanged. UI only.
 
+## Update 2026-12-13 (owner): layout of the Vận hành tab, seen on the real screen
+
+From 1280 px two columns: the map with the Vị trí & tồn kho page under it on the left (the floor plan as wide as the map, no sideways scroll), the order list on the right from the top to the bottom and, with `compact`, leaves out its page title, the rack count panel and the transaction history (still on the Vị trí & tồn kho tab). The page titles of the three embedded pages are hidden (`compact`); the map canvas is 360 px high; the empty location detail needs no minimum height; the floor plan keeps the whole width of the left column and the detail of a location opens under it only after a click (no empty detail panel). UI only.
+
 ## Files
 New: `pages/op/OpLayout.tsx`, `pages/op/OpStationsPage.tsx`, `i18n/messages/op.ts`, `lib/stationBoard.ts` (the station tone rule moved out of `StationBoard.tsx`, same code). Changed (additive): `App.tsx` (routes), `components/Layout.tsx` (menu entry), `pages/TasksPage.tsx` (optional `initialReconOnly`, default false), `pages/ops/StationBoard.tsx` (imports the moved rule), `i18n/index.ts`, `i18n/messages/nav.ts`, `styles/ops.css`.
 
