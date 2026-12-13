@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-156 (update) map and orders on one tab (2026-12-13) – owner decision, UI only
+
+- The OP screen tabs "Bản đồ & AMR" and "Lệnh" become one tab "Vận hành": the map with the AMRs and the order list side by side from 1500 px, stacked below. Recent tasks by AMR, the summary and the flow column are left out in this tab. No backend change.
+
 ## CR-156 OP vận hành - one screen for the floor operator (2026-12-13) – owner decision, UI only
 
 - New menu entry /op with counters (running, waiting, needs reconciliation, stations to handle, AMR faults) and five tabs built from the existing pages: map and AMRs, orders, reconciliation, stations, locations and stock. Nothing of configuration or simulation. Existing pages unchanged; no backend, PLC, RCS or task-creation change.

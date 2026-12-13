@@ -35,8 +35,8 @@ const HISTORY_PAGE = 20
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; task: TransportTask } | { kind: 'delete'; task: TransportTask } | null
 
-/** CR-156: `initialReconOnly` opens the page on the items that need reconciliation (the "Đối soát" tab of the operator screen); without it the page is as before. */
-export function TasksPage({ initialReconOnly = false }: { initialReconOnly?: boolean } = {}) {
+/** CR-156: `initialReconOnly` opens the page on the items that need reconciliation (the "Đối soát" tab of the operator screen); `compact` (the combined tab) leaves out the summary and the flow column. Without them the page is as before. */
+export function TasksPage({ initialReconOnly = false, compact = false }: { initialReconOnly?: boolean; compact?: boolean } = {}) {
   const tr = useT()
   const { user } = useAuth()
   const isAdmin = user?.role === 'Admin'
@@ -143,9 +143,9 @@ export function TasksPage({ initialReconOnly = false }: { initialReconOnly?: boo
         description={tr('linked.roleTasks')}
         actions={<Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>{tr('tasks.create')}</Button>}
       />
-      <Panel title={tr('tasks.sumTitle')} subtitle={tr('tasks.sumSub', { n: (allTasks.data?.items.length ?? 0) + (allOrders.data?.items.length ?? 0) })} className="mb">
+      {!compact && <Panel title={tr('tasks.sumTitle')} subtitle={tr('tasks.sumSub', { n: (allTasks.data?.items.length ?? 0) + (allOrders.data?.items.length ?? 0) })} className="mb">
         <StackedSummary variant="kpi" items={summary} ariaLabel={tr('tasks.sumTitle')} emptyTitle={tr('tasks.sumEmpty')} />
-      </Panel>
+      </Panel>}
       <div className={`task-layout ${selectedId || selectedOrder ? 'with-detail' : ''}`}>
         <Panel
           title={tr('tasks.listPanel')}
@@ -192,7 +192,7 @@ export function TasksPage({ initialReconOnly = false }: { initialReconOnly?: boo
                 <table className="grid clickable">
                   <thead>
                     <tr>{canManage && <th className="pick-col"><input type="checkbox" aria-label={tr('tasks.selectAll')} disabled={pickable.length === 0} checked={allPicked}
-                      onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((i) => `${i.kind}:${i.id}`)))} /></th>}<th>{tr('tasks.colCode')}</th><th>{tr('tasks.colCreated')}</th><th>{tr('tasks.colFlow')}</th><th>{tr('tasks.colAgv')}</th><th>{tr('tasks.colSource')}</th><th>{tr('tasks.colDestination')}</th><th>{tr('tasks.colState')}</th><th>{tr('tasks.colActions')}</th></tr>
+                      onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((i) => `${i.kind}:${i.id}`)))} /></th>}<th>{tr('tasks.colCode')}</th><th>{tr('tasks.colCreated')}</th>{!compact && <th>{tr('tasks.colFlow')}</th>}<th>{tr('tasks.colAgv')}</th><th>{tr('tasks.colSource')}</th><th>{tr('tasks.colDestination')}</th><th>{tr('tasks.colState')}</th><th>{tr('tasks.colActions')}</th></tr>
                   </thead>
                   <tbody>
                     {shown.map((row) => {
@@ -203,7 +203,7 @@ export function TasksPage({ initialReconOnly = false }: { initialReconOnly?: boo
                             {canManage && <PickCell item={itemOf(row)} picked={picked} onToggle={togglePick} label={(c) => tr('tasks.selectRow', { code: c })} />}
                             <td className="nowrap" title={o.requestKey}><span className="mono">{orderCode(o.id)}</span><div className="muted small">{tr('linked.workKindOrder')} · {o.requestedBy ?? '—'}</div>{archivedLine(o.archivedAt, o.archivedBy, o.archiveReason)}</td>
                             <td className="nowrap num">{formatTime(o.createdAt)}</td>
-                            <td className="nowrap"><strong>{o.processCode}</strong></td>
+                            {!compact && <td className="nowrap"><strong>{o.processCode}</strong></td>}
                             <td>{orderRobots(o, codes.agv) || '—'}</td>
                             <td>{route.source}</td>
                             <td>{route.destination ?? '—'}</td>
@@ -223,7 +223,7 @@ export function TasksPage({ initialReconOnly = false }: { initialReconOnly?: boo
                         {canManage && <PickCell item={itemOf(row)} picked={picked} onToggle={togglePick} label={(c) => tr('tasks.selectRow', { code: c })} />}
                         <td className="nowrap" title={t.requestKey}><span className="mono">{taskCode(t.id)}</span><div className="muted small">{tr('linked.workKindTask')} · {t.requestedBy ?? '—'}</div>{archivedLine(t.archivedAt, t.archivedBy, t.archiveReason)}</td>
                         <td className="nowrap num">{formatTime(t.createdAt)}</td>
-                        <td className="nowrap"><strong>{flowInfo(t.flow).code}</strong></td>
+                        {!compact && <td className="nowrap"><strong>{flowInfo(t.flow).code}</strong></td>}
                         <td>{t.robotCode ?? codes.agv(t.agvId)}{t.rcsDispatchState && t.rcsDispatchState !== 'Assigned' && !['Completed', 'Failed', 'Cancelled'].includes(t.state) && <> <Pill tone={t.rcsDispatchState === 'SyncError' ? 'bad' : 'muted'} dot={false}>{tr(`tasks.dispatchState_${t.rcsDispatchState}` as MsgKey)}</Pill></>}</td>
                         <td>{codes.loc(t.sourceLocationId ?? t.requestLocationId)}</td>
                         <td>{codes.loc(t.destinationLocationId)}</td>
