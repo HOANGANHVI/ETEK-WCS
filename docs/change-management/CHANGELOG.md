@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-156 (update) no create-task button on the OP screen (2026-12-13) – owner decision, UI only
+
+- The two "create task" buttons are hidden on the operator screen (option noCreate, default off); the existing pages keep them. No backend change.
+
 ## CR-156 (update) map and orders on one tab (2026-12-13) – owner decision, UI only
 
 - The OP screen tabs "Bản đồ & AMR" and "Lệnh" become one tab "Vận hành": the map with the AMRs and the order list side by side from 1500 px, stacked below. Recent tasks by AMR, the summary and the flow column are left out in this tab. No backend change.

@@ -8,8 +8,8 @@ import { TasksPage } from '../TasksPage'
 export function OpWorkPage() {
   return (
     <div className="op-work">
-      <div className="op-work-map"><AgvPage compact /></div>
-      <div className="op-work-orders"><TasksPage compact /></div>
+      <div className="op-work-map"><AgvPage compact noCreate /></div>
+      <div className="op-work-orders"><TasksPage compact noCreate /></div>
     </div>
   )
 }

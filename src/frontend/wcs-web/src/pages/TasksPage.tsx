@@ -35,8 +35,8 @@ const HISTORY_PAGE = 20
 
 type Dialog = { kind: 'create' } | { kind: 'edit'; task: TransportTask } | { kind: 'delete'; task: TransportTask } | null
 
-/** CR-156: `initialReconOnly` opens the page on the items that need reconciliation (the "Đối soát" tab of the operator screen); `compact` (the combined tab) leaves out the summary and the flow column. Without them the page is as before. */
-export function TasksPage({ initialReconOnly = false, compact = false }: { initialReconOnly?: boolean; compact?: boolean } = {}) {
+/** CR-156: `noCreate` hides the "create" button (the operator screen does not create tasks). `initialReconOnly` opens the page on the items that need reconciliation (the "Đối soát" tab of the operator screen); `compact` (the combined tab) leaves out the summary and the flow column. Without them the page is as before. */
+export function TasksPage({ initialReconOnly = false, compact = false, noCreate = false }: { initialReconOnly?: boolean; compact?: boolean; noCreate?: boolean } = {}) {
   const tr = useT()
   const { user } = useAuth()
   const isAdmin = user?.role === 'Admin'
@@ -141,7 +141,7 @@ export function TasksPage({ initialReconOnly = false, compact = false }: { initi
       <PageHeader
         title={tr('tasks.title')}
         description={tr('linked.roleTasks')}
-        actions={<Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>{tr('tasks.create')}</Button>}
+        actions={noCreate ? undefined : <Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>{tr('tasks.create')}</Button>}
       />
       {!compact && <Panel title={tr('tasks.sumTitle')} subtitle={tr('tasks.sumSub', { n: (allTasks.data?.items.length ?? 0) + (allOrders.data?.items.length ?? 0) })} className="mb">
         <StackedSummary variant="kpi" items={summary} ariaLabel={tr('tasks.sumTitle')} emptyTitle={tr('tasks.sumEmpty')} />
