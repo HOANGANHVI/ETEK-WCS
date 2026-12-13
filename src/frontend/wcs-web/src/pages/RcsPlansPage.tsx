@@ -37,7 +37,6 @@ function PhaseFields({ title, value, onChange, name, methodsOnly }: { title: str
 }
 
 interface LocationRow extends RcsPlanLocation { code: string }
-interface AmrRow { robot: string; number: number }
 
 /** CR-095: the reason of a refused save; where the translation cannot name the field or the location, the server's own sentence follows it. */
 const reason = (e: unknown) => (e instanceof ApiRequestError && (e.code === 'RCS_PLAN_INVALID' || e.code === 'RCS_PLAN_POSITIONS_MISSING') ? `${describeError(e)} (${e.message})` : describeError(e))
@@ -48,9 +47,7 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
   const isCommon = code === '*'
   const [plan, setPlan] = useState(initial.plan)
   const [places, setPlaces] = useState<LocationRow[]>(() => Object.entries(initial.plan.locations ?? {}).map(([c, l]) => ({ code: c, ...l })).sort((a, b) => a.code.localeCompare(b.code)))
-  const [amrs, setAmrs] = useState<AmrRow[]>(() => Object.entries(initial.plan.amrNumbers ?? {}).map(([robot, number]) => ({ robot, number })))
   const place = (i: number, patch: Partial<LocationRow>) => setPlaces(places.map((r, n) => (n === i ? { ...r, ...patch } : r)))
-  const amr = (i: number, patch: Partial<AmrRow>) => setAmrs(amrs.map((r, n) => (n === i ? { ...r, ...patch } : r)))
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +63,6 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
     const body: RcsPlanDefinition = {
       ...plan,
       locations: Object.fromEntries(places.filter((r) => r.code.trim()).map((r) => [r.code.trim(), { positionCode: r.positionCode, positionType: r.positionType, waitPosition: r.waitPosition }])),
-      amrNumbers: Object.fromEntries(amrs.filter((r) => r.robot.trim()).map((r) => [r.robot.trim(), r.number])),
     }
     try { await (isCommon ? api.saveRcsCommonPlan(body) : api.saveRcsPlan(code, initial.enabled, body)); setDone(true); onSaved() } catch (e) { setError(reason(e)) } finally { setBusy(false) }
   }
@@ -113,17 +109,7 @@ function Editor({ code, initial, onSaved }: { code: string; initial: { enabled: 
       </div>
       <div className="btn-row"><Button data-add-location onClick={() => setPlaces([...places, { code: '', positionCode: '', positionType: '00', waitPosition: '' }])}>{t('rcsPlan.addLocation')}</Button></div>
 
-      {!plan.useCommon && <>
-      <h3>{t('rcsPlan.amrs')}</h3>
-      {amrs.map((r, i) => (
-        <div className="btn-row" key={i}>
-          <input aria-label={t('rcsPlan.robotCode')} placeholder={t('rcsPlan.robotCode')} size={12} value={r.robot} onChange={(e) => amr(i, { robot: e.target.value })} />
-          <select aria-label={t('rcsPlan.amrs')} value={r.number} onChange={(e) => amr(i, { number: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>AGV{n}</option>)}</select>
-          <Button size="sm" onClick={() => setAmrs(amrs.filter((_, n) => n !== i))}>{t('rcsPlan.removeRow')}</Button>
-        </div>
-      ))}
-      <div className="btn-row"><Button onClick={() => setAmrs([...amrs, { robot: '', number: 1 }])}>{t('rcsPlan.addAmr')}</Button></div>
-      </>}
+      {/* CR-158: the AMR numbers moved to the AGV table (Settings > AGV) */}
 
       </details>
       {!isCommon && <div className="btn-row">

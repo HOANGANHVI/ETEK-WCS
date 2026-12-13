@@ -4,9 +4,11 @@ import { useT, type MsgKey } from '../i18n'
 import { MapTab } from './config/MapTab'
 import { OperationsTab } from './config/OperationsTab'
 import { RcsTab } from './config/RcsTab'
+import { AgvTab } from './config/AgvTab'
 
-const TABS: { key: 'rcs' | 'ops' | 'map'; label: MsgKey }[] = [
+const TABS: { key: 'rcs' | 'agv' | 'ops' | 'map'; label: MsgKey }[] = [
   { key: 'rcs', label: 'config.tabRcs' },
+  { key: 'agv', label: 'config.tabAgv' },   // CR-158
   { key: 'ops', label: 'config.tabOps' },
   { key: 'map', label: 'config.tabMap' },   // CR-065
 ]
@@ -26,6 +28,7 @@ export function ConfigPage() {
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'rcs' && <RcsTab />}
+        {tab === 'agv' && <AgvTab />}
         {tab === 'ops' && <OperationsTab />}
         {tab === 'map' && <MapTab />}
       </div>

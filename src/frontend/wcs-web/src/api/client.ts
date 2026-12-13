@@ -24,6 +24,7 @@ import type { Trip, TripSummary, TripTemplate, TripTemplateInput } from './rcsTr
 import type { LegPlan, PlcPlanLog, RcsPlan, RcsPlanDefinition, PlanAttention } from './rcsPlanTypes'
 import type { RackBlocker } from '../lib/rackBlock'
 import type { FleetView } from './fleetTypes'
+import type { RcsAgv, RcsAgvInput } from './rcsAgvTypes'
 import type { RcsParameter, RcsParameters, RcsCallbacks, RcsCatalog, RcsCheckState, RcsExecution, RcsHistoryFilter, RcsHistoryItem, RcsHistoryPage, RcsOverview, RcsPreview } from './rcsDiagTypes'
 import type { LastTest, OperationsView, PlcConfig, RcsConfig, SaveLocationBody, SavePlcBody, SaveRcsBody } from './configTypes'
 import type {
@@ -395,6 +396,11 @@ const realApi = {
   savePlc: (b: SavePlcBody) => request<PlcConfig>('/api/config/plc', { method: 'PUT', body: JSON.stringify(b) }),
   testPlc: () => request<LastTest>('/api/config/plc/test', { method: 'POST' }),
   rcsConfig: () => request<RcsConfig>('/api/config/rcs'),
+  // CR-158: the AGV table
+  rcsAgvs: () => request<RcsAgv[]>('/api/rcs-agvs'),
+  rcsAgvAdd: (body: RcsAgvInput) => request<RcsAgv>('/api/config/rcs-agvs', { method: 'POST', body: JSON.stringify(body) }),
+  rcsAgvUpdate: (id: string, body: RcsAgvInput) => request<RcsAgv>(`/api/config/rcs-agvs/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  rcsAgvDelete: (id: string) => request<{ id: string }>(`/api/config/rcs-agvs/${id}`, { method: 'DELETE' }),
   saveRcs: (b: SaveRcsBody) => request<RcsConfig>('/api/config/rcs', { method: 'PUT', body: JSON.stringify(b) }),
   testRcs: () => request<LastTest>('/api/config/rcs/test', { method: 'POST' }),
   operations: () => request<OperationsView>('/api/config/operations'),

@@ -104,6 +104,9 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         if (atE1 > 0) await kit.H.StockAsync("E1", RackKind.Full, atE1);
         await site.With<int>(async sp => { await sp.GetRequiredService<ConnectionConfigService>().UpdateRcsAsync(
             new UpdateRcsCommand(true, new RcsSettings("MockRCS", "127.0.0.1", rcs.Port, "http://127.0.0.1", ConnectionOptions.AuthNone, null, 1500), null, false, null, false, "test")); return 0; });
+        // CR-158: the AGV table (TEST data): robot 77 is AGV 2, robot 555 is AGV 1; a robot that is not listed is reported as 10
+        await site.With(sp => sp.GetRequiredService<WCS.Application.RcsAgvs.RcsAgvService>().AddAsync(new("77", 2, "AGV2"), "test"));
+        await site.With(sp => sp.GetRequiredService<WCS.Application.RcsAgvs.RcsAgvService>().AddAsync(new("555", 1, "AGV1"), "test"));
         if (common)
         {
             await Assert.ThrowsAsync<WCS.Application.Common.AppException>(() => site.With(sp => sp.GetRequiredService<RcsPlanService>().SaveAsync(Admin, "T-REAL", true, Inherits(mode))));   // no common configuration yet
@@ -534,9 +537,9 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(PlcWriteState.Cancelled, (await s.Writes()).Single(w => w.Station == "E2" && w.Value == 3).State);
     }
 
-    // ------------------------------------------------------------------ CR-098: the AMR number is written as soon as the RCS gives the task to an AMR
+    // ------------------------------------------------------------------ CR-098 / CR-158: the AMR number is written as soon as the RCS gives the task to an AMR; the number comes from the AGV table
     [Fact]
-    public async Task Mission_Feedback_follows_the_AMR_of_an_executing_task_and_the_AMRs_are_numbered_by_WCS()
+    public async Task Mission_Feedback_follows_the_AMR_of_an_executing_task_and_the_number_comes_from_the_AGV_table()
     {
         await using var s = await SiteAsync(common: true);
         var (_, task) = await RequestedAsync(s, receive: false);
@@ -545,19 +548,16 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
         Assert.Equal(0, await s.Register("E1", Feedback));
         s.Rcs.SetStatus(task, "2");
         s.H.Clock.Advance(TimeSpan.FromSeconds(3)); await s.Cycle(); await s.Cycle();
-        Assert.Equal(1, await s.Register("E1", Feedback));                                            // before any callback; 2 is taken by "77" of the table
+        Assert.Equal(1, await s.Register("E1", Feedback));                                            // robot 555 is AGV 1 in the table
         Assert.Equal("555", (await s.Order())!.Legs.Single().RobotCode);
         Assert.Equal(0, await s.Register("E1", Ask));                                                 // nothing else moves
         Task<int> Number(string robot) => s.With(sp => sp.GetRequiredService<WCS.Application.Abstractions.IUnitOfWork>().ExecuteAsync(t => sp.GetRequiredService<RcsPlanService>().AmrNumberAsync("T-REAL", robot, t)));
-        Assert.Equal(1, await Number("555"));                                                          // kept
-        Assert.Equal(2, await Number("77"));                                                           // the Admin's entry
-        Assert.Equal(3, await Number("888"));
-        Assert.Equal(4, await Number("999"));                                                          // CR-126: a fourth AMR gets 4
-        foreach (var (robot, n) in new[] { ("A5", 5), ("A6", 6), ("A7", 7), ("A8", 8), ("A9", 9) }) Assert.Equal(n, await Number(robot));
-        Assert.Equal(10, await Number("A10"));                                                         // a tenth AMR: 10 = error, no number given
-        Assert.Equal(4, await Number("999"));                                                          // kept
-        var table = (await s.With(sp => sp.GetRequiredService<RcsPlanService>().CommonAsync()))!.Plan.AmrNumbers!;
-        Assert.Equal(9, table.Count); Assert.False(table.ContainsKey("A10"));
+        Assert.Equal(1, await Number("555"));
+        Assert.Equal(2, await Number("77"));
+        Assert.Equal(10, await Number("888"));                                                         // CR-158: not in the table - 10 (error), never numbered by WCS itself
+        Assert.Equal(10, await Number("888"));
+        Assert.Equal(10, await Number(""));
+        Assert.Empty(await s.With(sp => sp.GetRequiredService<WCS.Application.RcsAgvs.RcsAgvService>().ListAsync()) is var list ? list.Where(x => x.RobotCode == "888") : []);   // nothing was added by the lookup
     }
 
     // ------------------------------------------------------------------ CR-097: switching a point off, and taking a request again

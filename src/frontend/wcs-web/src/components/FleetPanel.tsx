@@ -10,6 +10,7 @@ import type { Tone } from '../i18n/vi'
 import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, NO_FILTER, reportedAmrs, type FleetFilter } from '../lib/fleetModel'
 import { classifyStatus, describeStatus, type StatusCategory } from '../lib/rcsStatus'
 import '../styles/fleet.css'
+import { useAgvLabel } from '../lib/agvLabels'
 
 const CATEGORY_TONE: Record<StatusCategory, Tone> = { Idle: 'ok', Done: 'ok', Working: 'info', Charging: 'info', Stopped: 'warn', Fault: 'bad', Unknown: 'muted' }
 const CATEGORIES: StatusCategory[] = ['Idle', 'Working', 'Done', 'Charging', 'Stopped', 'Fault', 'Unknown']
@@ -61,11 +62,12 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function AmrCard({ a, fleet, onOpen }: { a: FleetAmr; fleet: FleetView; onOpen: () => void }) {
   const t = useT()
+  const agvLabel = useAgvLabel()
   const nd = <span className="muted">{t('agv.noData')}</span>
   return (
-    <button type="button" className={`amr-card is-${a.state.toLowerCase()}`} onClick={onOpen} aria-label={t('agv.cardOpen', { code: a.robotCode })}>
+    <button type="button" className={`amr-card is-${a.state.toLowerCase()}`} onClick={onOpen} aria-label={t('agv.cardOpen', { code: agvLabel(a.robotCode) })}>
       <span className="amr-card-head">
-        <strong className="mono amr-code">{a.robotCode}</strong>
+        <strong className="mono amr-code">{agvLabel(a.robotCode)}</strong>
         <Pill tone={DATA_TONE[a.state]}>{t(`agv.fleetState_${a.state}` as MsgKey)}</Pill>
       </span>
       <span className="amr-card-status"><StatusPill a={a} /></span>
@@ -88,6 +90,7 @@ function AmrCard({ a, fleet, onOpen }: { a: FleetAmr; fleet: FleetView; onOpen: 
 /** Side drawer with the details of one AMR; it follows the live data (the AMR is looked up by robot code on every refresh). */
 function AmrDrawer({ a, fleet, onClose }: { a: FleetAmr; fleet: FleetView; onClose: () => void }) {
   const t = useT()
+  const agvLabel = useAgvLabel()
   const closeRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     closeRef.current?.focus()
@@ -101,9 +104,9 @@ function AmrDrawer({ a, fleet, onClose }: { a: FleetAmr; fleet: FleetView; onClo
   const err = fe?.text ?? null
   return (
     <div className="amr-drawer-overlay" onClick={onClose}>
-      <aside className="amr-drawer" role="dialog" aria-modal="true" aria-label={a.robotCode} onClick={(e) => e.stopPropagation()}>
+      <aside className="amr-drawer" role="dialog" aria-modal="true" aria-label={agvLabel(a.robotCode)} onClick={(e) => e.stopPropagation()}>
         <header className="amr-drawer-head">
-          <div><strong className="mono">{a.robotCode}</strong> <Pill tone={DATA_TONE[a.state]}>{t(`agv.fleetState_${a.state}` as MsgKey)}</Pill></div>
+          <div><strong className="mono">{agvLabel(a.robotCode)}</strong> <Pill tone={DATA_TONE[a.state]}>{t(`agv.fleetState_${a.state}` as MsgKey)}</Pill></div>
           <button ref={closeRef} type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t('agv.drawerClose')}</button>
         </header>
         <div className="amr-drawer-body">
@@ -167,6 +170,7 @@ function AmrDrawer({ a, fleet, onClose }: { a: FleetAmr; fleet: FleetView; onClo
 
 function ListView({ amrs, onOpen }: { amrs: FleetAmr[]; onOpen: (code: string) => void }) {
   const t = useT()
+  const agvLabel = useAgvLabel()
   const val = (v: string | null | undefined) => (has(v) ? v : '–')
   return (
     <div className="table-wrap">
@@ -178,7 +182,7 @@ function ListView({ amrs, onOpen }: { amrs: FleetAmr[]; onOpen: (code: string) =
         <tbody>
           {amrs.map((a) => (
             <tr key={a.robotCode} tabIndex={0} onClick={() => onOpen(a.robotCode)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(a.robotCode) }}>
-              <td className="mono nowrap"><strong>{a.robotCode}</strong>{has(a.mapCode) ? <span className="muted small"> · {a.mapCode}</span> : null}</td>
+              <td className="mono nowrap"><strong>{agvLabel(a.robotCode)}</strong>{has(a.mapCode) ? <span className="muted small"> · {a.mapCode}</span> : null}</td>
               <td><Pill tone={DATA_TONE[a.state]}>{t(`agv.fleetState_${a.state}` as MsgKey)}</Pill></td>
               <td><StatusPill a={a} /></td>
               <td className="nowrap">{batteryPercent(a.battery) !== null ? `${batteryPercent(a.battery)} %` : val(a.battery)}</td>

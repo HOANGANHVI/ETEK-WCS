@@ -1481,6 +1481,42 @@ namespace WCS.Infrastructure.Persistence.Migrations
                     b.ToTable("execution_mode_transitions", (string)null);
                 });
 
+            modelBuilder.Entity("WCS.Domain.Rcs.RcsAgv", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RobotCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("RobotCode")
+                        .IsUnique();
+
+                    b.ToTable("rcs_agvs", (string)null);
+                });
+
             modelBuilder.Entity("WCS.Domain.Rcs.RcsContinueRequest", b =>
                 {
                     b.Property<Guid>("Id")

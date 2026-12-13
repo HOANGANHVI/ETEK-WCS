@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-158 AGV table: robot code ↔ PLC number ↔ display name (2026-12-13) – owner approved, replaces D-2 of CR-029
+
+- New table `rcs_agvs` (migration AddRcsAgvs, additive) and Admin page Settings > AGV; `Mission_Feedback` takes the number of the AGV in the table (1–9), 10 for a robot that is not listed; WCS no longer numbers AMRs itself (CR-098 / CR-126 auto-numbering retired; the plan editor no longer has the AMR numbers). Screens and the feedback log line show "AGV1 (22444)". The table is filled once from `Seed:RcsAgvs` (22444/22445/34296 → 1/2/3) and from the numbers earlier saved in the RCS plans. API `GET /api/rcs-agvs` (signed in), `POST/PUT/DELETE /api/config/rcs-agvs` (Admin, audited). Code and number of an AGV with an open order cannot change. Not deployed to the real system; PLC engineer has not confirmed the meaning of 1–3 (CR-029).
+
 ## CR-157 Buffer: orders holding a location, manual close of the reconciliation (2026-12-13) – owner approved
 
 - New read-only Admin API of the holders of a location (reservations and open orders, also with no rack); the location detail and the map point show them with a link and a cancel button; the "no free slot" error names the holding orders. An Admin closes a Buffer reconciliation request at any time (no reason needed). No migration; no change to dispatch, PLC or RCS.

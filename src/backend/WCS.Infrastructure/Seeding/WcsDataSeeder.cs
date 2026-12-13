@@ -23,6 +23,15 @@ public sealed class SeedOptions
     /// <summary>Optional RCS robot code per AGV code (data, never hard-coded). NEEDS_CONFIRMATION.</summary>
     public Dictionary<string, string> AgvRobotCodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<SeedLocation> Locations { get; set; } = [];
+    /// <summary>CR-158 (project owner 2026-12-13): the AGV table filled once, only while it is empty (data from configuration, never hard-coded). An Admin keeps the table afterwards.</summary>
+    public List<SeedRcsAgv> RcsAgvs { get; set; } = [];
+}
+
+public sealed class SeedRcsAgv
+{
+    public string RobotCode { get; set; } = "";
+    public int Number { get; set; }
+    public string DisplayName { get; set; } = "";
 }
 
 public sealed class SeedLocation
@@ -51,6 +60,7 @@ public sealed class WcsDataSeeder(WcsDbContext db, IClock clock, IOptions<SeedOp
             db.Agvs.Add(new Agv(code, role, o.AgvRobotCodes.GetValueOrDefault(code)));
             logger.LogInformation("Seeded {Code}", code);
         }
+        await SeedRcsAgvsAsync(o, ct);   // CR-158
         if (o.DefaultLocations) await SeedDefaultLocationsAsync(null, ct);
         if (!o.Enabled) { await db.SaveChangesAsync(ct); return; }
 
@@ -62,6 +72,42 @@ public sealed class WcsDataSeeder(WcsDbContext db, IClock clock, IOptions<SeedOp
             logger.LogInformation("Seeded location {Code}", l.Code);
         }
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// CR-158: fills the AGV table ONCE, while it is empty: first the rows of the configuration (Seed:RcsAgvs), then the numbers an earlier version saved in the RCS plans (CR-098 amrNumbers) that do not clash
+    /// with them. Nothing is updated or deleted; an Admin keeps the table afterwards.
+    /// </summary>
+    private async Task SeedRcsAgvsAsync(SeedOptions o, CancellationToken ct)
+    {
+        if (await db.RcsAgvs.AnyAsync(ct)) return;
+        var rows = new List<WCS.Domain.Rcs.RcsAgv>();
+        bool Free(string code, int number, string name) => !rows.Any(x => string.Equals(x.RobotCode, code, StringComparison.OrdinalIgnoreCase) || x.Number == number || string.Equals(x.DisplayName, name, StringComparison.OrdinalIgnoreCase));
+        foreach (var a in o.RcsAgvs)
+        {
+            var code = (a.RobotCode ?? "").Trim(); var name = (a.DisplayName ?? "").Trim();
+            if (code.Length == 0 || name.Length == 0 || a.Number is < 1 or > WCS.Domain.Rcs.RcsAgv.MaxNumber || !Free(code, a.Number, name)) { logger.LogWarning("Seed:RcsAgvs entry {Code} skipped (empty, out of range or a duplicate)", code); continue; }
+            rows.Add(new WCS.Domain.Rcs.RcsAgv(code, a.Number, name, "seed", clock.UtcNow));
+        }
+        foreach (var plan in await db.ProcessRcsPlans.AsNoTracking().ToListAsync(ct))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(plan.PlanJson);
+                if (!doc.RootElement.TryGetProperty("amrNumbers", out var numbers) || numbers.ValueKind != JsonValueKind.Object) continue;
+                foreach (var p in numbers.EnumerateObject())
+                {
+                    if (!p.Value.TryGetInt32(out var n) || n is < 1 or > WCS.Domain.Rcs.RcsAgv.MaxNumber) continue;
+                    var code = p.Name.Trim(); var name = "AGV" + n;
+                    if (code.Length > 0 && Free(code, n, name)) rows.Add(new WCS.Domain.Rcs.RcsAgv(code, n, name, "seed (CR-098 numbers)", clock.UtcNow));
+                }
+            }
+            catch (JsonException) { /* a plan that does not parse has no numbers to copy */ }
+        }
+        if (rows.Count == 0) return;
+        db.RcsAgvs.AddRange(rows);
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Seeded {Count} AGV table rows (CR-158)", rows.Count);
     }
 
     /// <summary>Audit action that records "catalog version N has been applied to this database". It is written in the SAME transaction as the locations of that version.</summary>

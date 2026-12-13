@@ -42,6 +42,7 @@ public class WcsDbContext(DbContextOptions<WcsDbContext> options) : DbContext(op
     public DbSet<WCS.Domain.Rcs.RcsMap> RcsMaps => Set<WCS.Domain.Rcs.RcsMap>();   // CR-065
     public DbSet<WCS.Domain.Rcs.RcsMapPoint> RcsMapPoints => Set<WCS.Domain.Rcs.RcsMapPoint>();   // CR-066
     public DbSet<WCS.Domain.Rcs.RcsMapHiddenPoint> RcsMapHiddenPoints => Set<WCS.Domain.Rcs.RcsMapHiddenPoint>();   // CR-128
+    public DbSet<WCS.Domain.Rcs.RcsAgv> RcsAgvs => Set<WCS.Domain.Rcs.RcsAgv>();   // CR-158
     /// <summary>CR-032: manual RCS API calls made from the Admin-only diagnostics module (diagnostic records, never operational state) and the callbacks received from the RCS.</summary>
     public DbSet<WCS.Domain.RcsDiagnostics.RcsApiTest> RcsApiTests => Set<WCS.Domain.RcsDiagnostics.RcsApiTest>();
     public DbSet<WCS.Domain.RcsDiagnostics.RcsDiagParam> RcsDiagParams => Set<WCS.Domain.RcsDiagnostics.RcsDiagParam>();

@@ -75,7 +75,7 @@ public interface IRcsPlanRepository
 }
 
 /// <summary>CR-083: the RCS plans of the processes: read by the dispatcher and the engine, edited by an Admin.</summary>
-public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRoutingRepository routing, IClock clock, IAuditLog audit)
+public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRoutingRepository routing, IClock clock, IAuditLog audit, WCS.Application.RcsAgvs.RcsAgvService agvs)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly RcsPlanPhase NoPhase = new("", "", "", "", "", "", "");
@@ -112,34 +112,15 @@ public sealed class RcsPlanService(IUnitOfWork uow, IRcsPlanRepository repo, IRo
         await repo.GetAsync(RcsPlanDefinition.CommonCode, ct) is { } row ? new RcsPlanView(row.ProcessCode, false, Read(row), row.UpdatedAt, row.UpdatedBy) : null;
 
     /// <summary>
-    /// CR-098 (project owner): the number written to Mission_Feedback for an AMR - 1, 2 or 3, "10" when there is none. WCS numbers the AMRs itself, in the order it first meets them, and keeps the number:
-    /// a number entered by an Admin (or given before) for the robot code is used wherever it stands; otherwise the next free one is given and saved in the table the process uses (the common one, or its own).
-    /// A fourth AMR gets no number (10). Staged in the caller's unit of work.
+    /// CR-158 (project owner 2026-12-13): the number written to Mission_Feedback for an AMR is the number of its row in the AGV table (RcsAgvService); 10 (error) when the robot is not listed.
+    /// WCS no longer numbers AMRs by itself (CR-098 / CR-126 retired). Staged in the caller's unit of work.
     /// </summary>
-    /// <summary>CR-126 (project owner 2026-12-04): at most 9 numbered AMRs; Mission_Feedback = 10 means an error (also for a tenth AMR).</summary>
-    public const int MaxAmrNumber = 9;
+    public const int MaxAmrNumber = WCS.Domain.Rcs.RcsAgv.MaxNumber;
 
-    public async Task<int> AmrNumberAsync(string processCode, string robotCode, CancellationToken ct = default)
-    {
-        var robot = (robotCode ?? "").Trim();
-        if (robot.Length == 0 || await repo.GetAsync(processCode, ct) is not { } own) return 10;
-        var table = Read(own).UseCommon ? await repo.GetAsync(RcsPlanDefinition.CommonCode, ct) : own;
-        if (table is null) return 10;
-        static int Of(Dictionary<string, int>? numbers, string code) => numbers?.FirstOrDefault(x => string.Equals(x.Key, code, StringComparison.OrdinalIgnoreCase)) is { Value: > 0 } n ? n.Value : 0;
-        var plan = Read(table);
-        if (Of(plan.AmrNumbers, robot) is > 0 and var here) return here;
-        var all = (await repo.ListAsync(ct)).Select(row => Read(row).AmrNumbers).ToList();
-        var number = all.Select(n => Of(n, robot)).FirstOrDefault(n => n > 0);
-        if (number == 0)
-        {
-            var used = all.SelectMany(n => n?.Values ?? Enumerable.Empty<int>()).ToHashSet();
-            number = Enumerable.Range(1, MaxAmrNumber).FirstOrDefault(n => !used.Contains(n));   // CR-126: 1..9 in the order the AMRs are met; 10 stays the error value
-        }
-        if (number == 0) return 10;
-        var numbers = new Dictionary<string, int>(plan.AmrNumbers ?? [], StringComparer.OrdinalIgnoreCase) { [robot] = number };
-        table.Save(table.Enabled, JsonSerializer.Serialize(plan with { AmrNumbers = numbers }, Json), "WCS", clock.UtcNow);
-        return number;
-    }
+    public Task<int> AmrNumberAsync(string processCode, string robotCode, CancellationToken ct = default) => agvs.NumberOfAsync(robotCode, ct);
+
+    /// <summary>CR-158: "AGV1 (22444)" for a listed robot, the bare code for an unlisted one.</summary>
+    public Task<string> AmrLabelAsync(string? robotCode, CancellationToken ct = default) => agvs.LabelOfAsync(robotCode, ct);
 
     /// <summary>CR-108: the last PLC_MissionRequest WCS read at the PLC station of a location; NULL = no PLC station or never read.</summary>
     public async Task<int?> RequestValueAtAsync(string locationCode, CancellationToken ct = default) =>

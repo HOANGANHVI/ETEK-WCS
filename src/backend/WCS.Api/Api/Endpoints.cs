@@ -199,6 +199,7 @@ public static class Endpoints
         api.MapPlcApi();
         api.MapRoutingApi();   // CR-010
         api.MapRcsMapApi(admin);   // CR-065
+        api.MapRcsAgvApi(admin);   // CR-158
         api.MapDiagnosticApi();   // PLC diagnostic export
         api.MapSupportApi();   // CR-139 operator support (read-only)
 
