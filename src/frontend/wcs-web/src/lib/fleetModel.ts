@@ -1,5 +1,6 @@
 import type { FleetAmr, FleetView } from '../api/fleetTypes'
-import { classifyStatus, type StatusCategory } from './rcsStatus'
+import { t, type MsgKey } from '../i18n'
+import { classifyStatus, deviceStatus, type StatusCategory } from './rcsStatus'
 
 /** A reported number, or null when it is missing or not a number (nothing is filled in). */
 export function num(v: string | null | undefined): number | null {
@@ -55,7 +56,7 @@ export const NO_FILTER: FleetFilter = { text: '', category: '', map: '', data: '
 export function filterAmrs(amrs: readonly FleetAmr[], f: FleetFilter): FleetAmr[] {
   const q = f.text.trim().toLowerCase()
   return amrs.filter((a) => {
-    if (q && ![a.robotCode, a.status ?? '', a.linkedAgvCode ?? '', a.mapCode ?? ''].some((s) => s.toLowerCase().includes(q))) return false
+    if (q && ![a.robotCode, a.status ?? '', deviceStatus(a.status) ? t(`devStatus.n${a.status?.trim()}` as MsgKey) : '', deviceStatus(a.status)?.en ?? '', a.linkedAgvCode ?? '', a.mapCode ?? ''].some((s) => s.toLowerCase().includes(q))) return false
     if (f.category) {
       const c = classifyStatus(a.status).category
       if (f.category === 'NoStatus' ? c !== null : c !== f.category) return false

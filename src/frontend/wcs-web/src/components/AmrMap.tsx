@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { reportedAmrs } from '../lib/fleetModel'
+import { describeStatus } from '../lib/rcsStatus'
 import type { FleetView } from '../api/fleetTypes'
 import type { RcsMapView } from '../api/rcsMapTypes'
 import { hasMessage, useT, type MsgKey } from '../i18n'
@@ -263,7 +264,7 @@ export function AmrMap({ map: full, fleet, loadFailed, canEdit = false, onChange
   const status = (raw: string | null) => {
     if (!raw) return t('agv.noData')
     const key = `agv.amrStatus_${raw}` as MsgKey
-    return hasMessage(key) ? `${raw} · ${t(key)}` : t('agv.amrStatusUnknown', { code: raw })
+    return describeStatus(raw, t, hasMessage(key) ? t(key) : undefined)?.text ?? t('agv.amrStatusUnknown', { code: raw })   // CR-153
   }
 
   // CR-128: the Excel-only points; while choosing they lie above the road points so that they can be pressed

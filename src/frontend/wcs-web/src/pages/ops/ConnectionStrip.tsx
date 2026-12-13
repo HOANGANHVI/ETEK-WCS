@@ -7,6 +7,7 @@ import { formatDateTime } from '../../i18n/format'
 import { describeFleetError } from '../../i18n/logCatalog'
 import type { Gate } from '../../lib/opsConsole'
 import { reportedAmrs } from '../../lib/fleetModel'
+import { describeStatus } from '../../lib/rcsStatus'
 
 interface Props { health: SystemHealth | null; fleet: FleetView | null; loadFailed: boolean; gate: Gate }
 
@@ -42,7 +43,7 @@ export function ConnectionStrip({ health, fleet, loadFailed, gate }: Props) {
         <ul className="ops-amrs">
           {amrs.map((a) => (
             <li key={a.robotCode}>
-              <strong>{a.robotCode}</strong> · {a.status ?? t('ops.noValue')} · <Pill tone={a.state === 'Fresh' ? 'ok' : 'warn'}>{t(`ops.amr_${a.state}` as MsgKey)}</Pill>
+              <strong>{a.robotCode}</strong> · <span title={a.status ? describeStatus(a.status, t)?.title : undefined}>{a.status ? describeStatus(a.status, t)?.text ?? a.status : t('ops.noValue')}</span> · <Pill tone={a.state === 'Fresh' ? 'ok' : 'warn'}>{t(`ops.amr_${a.state}` as MsgKey)}</Pill>
               {a.activeTaskId && <span className="muted"> · {a.activeTaskState ?? ''}</span>}
             </li>
           ))}

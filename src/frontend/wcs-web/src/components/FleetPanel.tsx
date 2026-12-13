@@ -8,7 +8,7 @@ import { describeFleetError } from '../i18n/logCatalog'
 import { taskCode } from '../i18n/vi'
 import type { Tone } from '../i18n/vi'
 import { batteryPercent, computeKpis, distinctMaps, filterAmrs, isMoving, NO_FILTER, reportedAmrs, type FleetFilter } from '../lib/fleetModel'
-import { classifyStatus, type StatusCategory } from '../lib/rcsStatus'
+import { classifyStatus, describeStatus, type StatusCategory } from '../lib/rcsStatus'
 import '../styles/fleet.css'
 
 const CATEGORY_TONE: Record<StatusCategory, Tone> = { Idle: 'ok', Done: 'ok', Working: 'info', Charging: 'info', Stopped: 'warn', Fault: 'bad', Unknown: 'muted' }
@@ -29,7 +29,8 @@ function StatusPill({ a }: { a: FleetAmr }) {
   if (c.category === null) return <span className="muted">{t('agv.noData')}</span>
   if (!c.documented) return <Pill tone="muted">{t('agv.amrStatusUnknown', { code: c.raw ?? '' })}</Pill>
   const key = `agv.amrStatus_${c.raw}` as MsgKey
-  return <Pill tone={CATEGORY_TONE[c.category]}>{c.raw} · {hasMessage(key) ? t(key) : t(`agv.statusCat_${c.category}` as MsgKey)}</Pill>
+  const d = describeStatus(c.raw ?? '', t, hasMessage(key) ? t(key) : undefined)   // CR-153: Vietnamese + English name, the condition of the code as the tooltip
+  return <span title={d?.title}><Pill tone={CATEGORY_TONE[c.category!]}>{d?.text ?? `${c.raw} · ${t(`agv.statusCat_${c.category}` as MsgKey)}`}</Pill></span>
 }
 
 function Battery({ value }: { value: string | null }) {
