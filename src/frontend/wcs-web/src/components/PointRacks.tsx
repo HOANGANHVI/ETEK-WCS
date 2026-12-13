@@ -13,7 +13,7 @@ import { Button, RackPill } from './ui'
 export function PointRacks({ map, pointId, canEdit }: { map: RcsMapView; pointId: number; canEdit: boolean }) {
   const t = useT()
   const locations = useApi(useCallback(() => api.locations(), []), ['InventoryChanged'])
-  const racks = useApi(useCallback(() => api.racks(), []), ['InventoryChanged', 'TaskStateChanged'])
+  const racks = useApi(useCallback(() => api.placedRacks(), []), ['InventoryChanged', 'TaskStateChanged'])
   const codes = useCodeMaps(locations.data, null)
   const [dialog, setDialog] = useState<{ state: RackDialogState; location: string } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)

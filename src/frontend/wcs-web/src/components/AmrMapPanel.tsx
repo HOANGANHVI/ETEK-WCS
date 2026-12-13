@@ -33,7 +33,7 @@ export function AmrMapPanel() {
     return () => { clearInterval(timer); window.removeEventListener('focus', reload) }
   }, [reload])
   const live = useApi(useCallback(() => api.amrLive(), []))
-  const racks = useApi(useCallback(() => api.racks(), []), ['InventoryChanged', 'TaskStateChanged'])
+  const racks = useApi(useCallback(() => api.placedRacks(), []), ['InventoryChanged', 'TaskStateChanged'])
   const locations = useApi(useCallback(() => api.locations(), []), ['InventoryChanged'])
   const active = !!live.data?.active
   const { reload: reloadLive } = live

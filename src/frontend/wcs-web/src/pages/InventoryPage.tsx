@@ -93,7 +93,7 @@ export function InventoryPage({ compact = false }: { compact?: boolean } = {}) {
   const [asking, setAsking] = useState<string | null>(null)   // CR-097: the code whose switch waits for a confirmation
   const [switchError, setSwitchError] = useState<string | null>(null)
   const locations = useApi(useCallback(() => api.locations(), []), [...EVENTS])
-  const racks = useApi(useCallback(() => api.racks(), []), [...EVENTS])
+  const racks = useApi(useCallback(() => api.placedRacks(), []), [...EVENTS])
   const tx = useApi(useCallback(() => api.transactions(selected ?? undefined), [selected]), [...EVENTS])
   const codes = useCodeMaps(locations.data, null)
 
