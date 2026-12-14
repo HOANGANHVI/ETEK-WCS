@@ -100,6 +100,40 @@ public sealed class RackAdminService(IUnitOfWork uow, IRackRepository racks, ILo
         return id;
     }
 
+    /// <summary>
+    /// CR-160 (project owner 2026-12-14): an Admin removes a STUCK rack record that the normal removal refuses - a rack left in transit or with a task id that no longer runs, in an unknown state or in manual handling, with a reservation
+    /// nobody uses, or held by a finished order (RacksHeld). A reason is required; the removal writes an inventory transaction and its active reservations are released. It is still REFUSED while something real holds the rack:
+    /// an open transport order or Phase 1 task (cancel it first - the screen offers that), or a rack on an AMR. It never moves a rack and never touches the PLC or the RCS.
+    /// </summary>
+    public async Task<Guid> ForceRemoveAsync(Guid id, string reason, string user, CancellationToken ct = default)
+    {
+        var why = Required(reason);
+        var code = await uow.ExecuteAsync(async t =>
+        {
+            var rack = await racks.GetAsync(id, t) ?? throw AppException.NotFound("RACK_NOT_FOUND", "Rack not found.");
+            if (rack.CurrentLocationId is not { } locationId) throw AppException.Conflict("RACK_NO_LOCATION", "The rack has no location: it is not on a stock screen, so it is not removed here.");
+            var loc = (await locations.ListAsync(t)).FirstOrDefault(l => l.Id == locationId) ?? throw AppException.NotFound("LOCATION_NOT_FOUND", "The location of the rack was not found.");
+            if (loc.ReconciliationRequired && loc.Type != LocationType.Buffer) throw AppException.Conflict("LOCATION_RECONCILIATION_REQUIRED", $"{loc.Code} needs reconciliation: no manual change until it is resolved.");
+            var active = await reservations.ListActiveForRackAsync(id, t);
+            var jobs = active.Select(r => r.TaskId).ToList();
+            if (rack.CurrentTaskId is { } current) jobs.Add(current);
+            foreach (var job in jobs.Distinct())
+            {
+                if (await tasks.GetAsync(job, t) is { } task) { if (!task.IsTerminal) throw AppException.Conflict("RACK_FORCE_TASK_OPEN", $"The rack belongs to the running task {task.Id.ToString("N")[..8].ToUpperInvariant()}: cancel it first."); }
+                else if (await routing.GetLegAsync(job, t) is { } leg && await routing.GetOrderAsync(leg.OrderId, t) is { IsTerminal: false } open) throw AppException.Conflict("RACK_FORCE_ORDER_OPEN", $"The rack belongs to the open transport order {open.RequestKey}: cancel it first.");
+            }
+            if (await routing.FindOrderOwningRackAsync(id, t) is { } key && await routing.GetOrderByRequestKeyAsync(key, t) is { IsTerminal: false } owner)
+                throw AppException.Conflict("RACK_FORCE_ORDER_OPEN", $"The rack belongs to the open transport order {owner.RequestKey}: cancel it first.");
+            foreach (var r in active) r.Release(clock.UtcNow);
+            Record(rack.Id, loc.Id, null, rack.Status, null, user, $"Rack {Name(rack.ExternalRackId)} FORCE-removed from {loc.Code} (was {rack.Status}{(rack.CurrentTaskId is not null ? ", task id kept" : "")}{(rack.Disposition == RackDisposition.ManualHandling ? ", manual handling" : "")}): {why}");
+            racks.Remove(rack);
+            loc.Touch(clock.UtcNow);
+            return loc.Code;
+        }, ct);
+        await NotifyAsync(code, ct);
+        return id;
+    }
+
     public Task<RackEditabilityDto> CheckEditableAsync(Guid id, CancellationToken ct = default) => uow.ExecuteAsync(async t =>
     {
         try { await EditableAsync(id, t); return new RackEditabilityDto(true, null, null); }

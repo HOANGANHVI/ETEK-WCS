@@ -374,6 +374,8 @@ const realApi = {
   rackUpdate: (id: string, b: { locationCode?: string; rackKind?: 'Full' | 'Empty'; externalRackId?: string; reason: string; rackType?: string; productModelId?: string }) =>
     request<Rack>(`/api/inventory/racks/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
   rackDelete: (id: string, reason: string) => request<{ id: string }>(`/api/inventory/racks/${id}${qs({ reason })}`, { method: 'DELETE' }),
+  /** CR-160: an Admin removes a stuck rack record that the normal removal refuses (still refused while an open order or task holds it) */
+  rackForceRemove: (id: string, reason: string) => request<{ id: string }>(`/api/inventory/racks/${id}/force${qs({ reason })}`, { method: 'DELETE' }),
   plcAdd: (b: AddPlcBody) => request<PlcConnection>('/api/plc/connections', { method: 'POST', body: JSON.stringify(b) }),
   plcStations: () => request<PortView[]>('/api/plc/stations'),
   plcLinkPort: (stationId: string, locationCode: string | null, enabled: boolean) =>

@@ -184,6 +184,10 @@ public static class Endpoints
         inv.MapDelete("racks/{id:guid}", async (HttpContext c, Guid id, string? reason, WCS.Application.Services.RackAdminService s, CancellationToken ct) =>
             ApiResults.Ok(c, new { id = await Audited.RunAsync(c, "RACK_DELETE", "Rack", id.ToString(), null, () => s.DeleteAsync(id, reason ?? "", c.Actor().Username, ct), x => new { id = x }, reason) })).RequireAuthorization(admin);
 
+        // CR-160: remove a stuck rack record (Admin, reason required, still refused while an open order or task holds the rack)
+        inv.MapDelete("racks/{id:guid}/force", async (HttpContext c, Guid id, string? reason, WCS.Application.Services.RackAdminService s, CancellationToken ct) =>
+            ApiResults.Ok(c, new { id = await Audited.RunAsync(c, "RACK_FORCE_REMOVE", "Rack", id.ToString(), null, () => s.ForceRemoveAsync(id, reason ?? "", c.Actor().Username, ct), x => new { id = x }, reason) })).RequireAuthorization(admin);
+
         // ---- CR-036: product models and the audited assignment of a model to an existing rack (Admin only). Nothing here infers a model from a location.
         var models = api.MapGroup("/product-models").WithTags("ProductModels").RequireAuthorization(admin);
         models.MapGet("", async (HttpContext c, ProductModelService s, CancellationToken ct) => ApiResults.Ok(c, await s.ListAsync(ct)));

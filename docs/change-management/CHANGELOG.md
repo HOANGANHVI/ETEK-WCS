@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-160 Admin force-removal of a stuck rack record (2026-12-14) – owner approved
+
+- New Admin-only `DELETE /api/inventory/racks/{id}/force` and a button in the rack delete dialog: removes a rack the normal removal refuses (unknown state, manual handling, dead task id, unused reservation, finished order holding it); reason required, inventory transaction written. Refused while an open order or running task holds the rack. No migration.
+
 ## CR-159 Stock screens list the racks that stand at a location (2026-12-13) – owner approved, defect fix
 
 - The screens took the 500 oldest rack records and filtered by location in the browser; with hundreds of records created by PLC requests (CR-089) the racks at P1–P3 were cut off. New `placed=true` on the rack list; the screens use it. No migration, no business rule changed.
