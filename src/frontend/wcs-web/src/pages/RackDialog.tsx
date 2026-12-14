@@ -43,10 +43,16 @@ export function RackDialog({ state, locations, defaultLocation, codeOf, onClose,
       onDone(t(state.kind === 'create' ? 'linked.rackCreated' : state.kind === 'edit' ? 'linked.rackUpdated' : 'linked.rackDeleted', { rack: name }))
     } catch (e) { setError(describeError(e)); editability.reload() } finally { setBusy(false) }   // a refusal here means the rack became locked meanwhile: say by whom
   }
+  const force = async () => {
+    if (!rack) return
+    setBusy(true); setError(null)
+    try { await api.rackForceRemove(rack.id, reason); onDone(t('linked.rackDeleted', { rack: rack.externalRackId ?? rack.id.slice(0, 8) })) } catch (e) { setError(describeError(e)); editability.reload() } finally { setBusy(false) }
+  }
   const title = t(state.kind === 'create' ? 'linked.rackAdd' : state.kind === 'edit' ? 'linked.rackEdit' : 'linked.rackDelete')
   return (
     <Modal title={title} onClose={onClose} footer={<>
       <Button onClick={onClose}>{t('linked.cancel')}</Button>
+      {state.kind === 'delete' && locked && <Button variant="danger" disabled={busy || reason.trim() === ''} data-rack-force onClick={() => void force()}>{t('linked.rackForce')}</Button>}
       <Button variant={state.kind === 'delete' ? 'danger' : 'primary'} disabled={busy || !!locked || reason.trim() === '' || (state.kind !== 'delete' && location === '')} onClick={() => void save()}>{title}</Button>
     </>}>
       <div className="notice notice-warn" role="note">{t('linked.rackWarning')}</div>
@@ -95,6 +101,7 @@ export function RackDialog({ state, locations, defaultLocation, codeOf, onClose,
         )}
         <Field label={t('linked.reason')}><input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></Field>
       </div>
+      {state.kind === 'delete' && locked && <p className="muted small">{t('linked.rackForceHint')}</p>}
       {!locked && reason.trim() === '' && <p className="muted small">{t('linked.rackNeedReason', { action: title })}</p>}
     </Modal>
   )

@@ -327,4 +327,28 @@ public class Cr042RackOwnershipTests(DatabaseFixture fixture)
         }
         finally { await scratch.DisposeAsync(); }
     }
+    // ------------------------------------------------------------------ CR-160: force-removing a stuck rack
+    private static Task<Guid> ForceRemoveAsync(RoutingKit kit, Guid rack, string reason = "stuck, checked on site") => kit.With(sp => sp.GetRequiredService<RackAdminService>().ForceRemoveAsync(rack, reason, "admin"));
+
+    [Fact]
+    public async Task CR160_force_removal_is_refused_while_an_open_order_holds_the_rack()
+    {
+        var (kit, _, rack) = await AtBufferAsync(fixture);
+        await using var _ = kit;
+        Assert.Equal("RACK_IN_USE_BY_ORDER", await CodeOf(() => DeleteRackAsync(kit, rack)));
+        Assert.Equal("RACK_FORCE_ORDER_OPEN", await CodeOf(() => ForceRemoveAsync(kit, rack)));   // the order must be cancelled first
+        Assert.True(await kit.H.Db(d => d.Racks.AnyAsync(r => r.Id == rack)));
+    }
+
+    [Fact]
+    public async Task CR160_force_removal_takes_a_rack_that_a_finished_order_still_holds_and_needs_a_reason()
+    {
+        var (kit, _, rack) = await FailedWithRackAsync(fixture);
+        await using var _ = kit;
+        Assert.Equal("RACK_IN_USE_BY_ORDER", await CodeOf(() => DeleteRackAsync(kit, rack)));   // the normal removal refuses
+        Assert.Equal("REASON_REQUIRED", await CodeOf(() => ForceRemoveAsync(kit, rack, "  ")));
+        await ForceRemoveAsync(kit, rack);
+        Assert.False(await kit.H.Db(d => d.Racks.AnyAsync(r => r.Id == rack)));
+        Assert.Equal(1, await kit.H.Db(d => d.InventoryTransactions.CountAsync(t => t.RackId == rack && t.Note!.Contains("FORCE-removed"))));   // the removal is recorded
+    }
 }
