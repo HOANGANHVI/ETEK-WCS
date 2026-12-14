@@ -63,7 +63,7 @@ function LocationRacks({ l, version, canEdit, onAction, onChanged }: { l: Locati
         </ul>
       )}
       {canEdit && <Button size="sm" variant="primary" onClick={() => onAction({ kind: 'create' })}>{t('linked.rackAdd')}</Button>}
-      {canEdit && <LocationHolders code={l.code} isBuffer={l.type === 'Buffer'} onChanged={onChanged} />}
+      <LocationHolders code={l.code} isBuffer={l.type === 'Buffer'} canAct={canEdit} onChanged={onChanged} />
     </div>
   )
 }

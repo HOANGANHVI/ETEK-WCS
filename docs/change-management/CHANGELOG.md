@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-161 What holds a location, visible to every role (2026-12-14) – owner approved
+
+- `GET /api/inventory/locations/{code}/holders` is now read only for every signed-in role; the holders list shows to all roles (cancel/close stay Admin); a Buffer under reconciliation shows stock vs sensor, time and that it is not caused by one order. No migration, no change to orders or PLC.
+
 ## CR-160 Admin force-removal of a stuck rack record (2026-12-14) – owner approved
 
 - New Admin-only `DELETE /api/inventory/racks/{id}/force` and a button in the rack delete dialog: removes a rack the normal removal refuses (unknown state, manual handling, dead task id, unused reservation, finished order holding it); reason required, inventory transaction written. Refused while an open order or running task holds the rack. No migration.

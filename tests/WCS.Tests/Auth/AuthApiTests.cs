@@ -83,6 +83,20 @@ public class AuthApiTests
     }
 
     [Fact]
+    public async Task CR161_an_operator_is_not_refused_the_read_only_holders_of_a_location_but_still_the_admin_rack_actions()
+    {
+        await using var f = new ConfigApiFactory();
+        var op = await As(f, "op1");
+        // CR-161: reading what holds a location is open to every signed-in role (the factory has no inventory data, so any answer except 401/403 proves the policy let it through).
+        int status;
+        try { status = (await op.SendJsonAsync(HttpMethod.Get, "/api/inventory/locations/P1/holders")).Status; } catch { status = 500; }
+        Assert.NotEqual(401, status);
+        Assert.NotEqual(403, status);
+        // the actions stay Admin only
+        Assert.Equal(403, (await op.SendJsonAsync(HttpMethod.Delete, "/api/inventory/racks/00000000-0000-0000-0000-000000000001/force?reason=x")).Status);
+    }
+
+    [Fact]
     public async Task State_changing_calls_without_the_client_header_are_rejected()
     {
         await using var f = new ConfigApiFactory();
