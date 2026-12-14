@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { useApi } from '../hooks/useApi'
 import { useT } from '../i18n'
+import { formatDateTime } from '../i18n/format'
 import { describeError, TASK_STATE_VI } from '../i18n/vi'
 import { ORDER_STATE_LABEL } from '../i18n/routing'
 import type { TaskState } from '../api/types'
@@ -14,7 +15,7 @@ import { Button } from './ui'
  * (the server applies the same rule as everywhere: not while a leg runs or the rack is on the AMR) and, for a Buffer with an open request to reconcile, the Admin's button to close it.
  * Nothing is decided here; an Admin sees it (the server refuses anyone else).
  */
-export function LocationHolders({ code, isBuffer, onChanged }: { code: string; isBuffer: boolean; onChanged?: () => void }) {
+export function LocationHolders({ code, isBuffer, canAct = false, onChanged }: { code: string; isBuffer: boolean; canAct?: boolean; onChanged?: () => void }) {
   const t = useT()
   const holders = useApi(useCallback(() => api.locationHolders(code), [code]), ['InventoryChanged', 'OrderChanged', 'TaskStateChanged'])
   const mismatches = useApi(useCallback(() => (isBuffer ? api.bufferMismatches() : Promise.resolve([])), [isBuffer]), ['InventoryChanged'])
@@ -41,7 +42,7 @@ export function LocationHolders({ code, isBuffer, onChanged }: { code: string; i
               </span>
               <span className="btn-row">
                 <Link to={blockerLink(b)}>{t(b.kind === 'Order' ? 'linked.rackOpenOrder' : 'linked.rackOpenTask')}</Link>
-                {b.kind === 'Order' && blockerAction(b) === 'cancelOrder' && (
+                {canAct && b.kind === 'Order' && blockerAction(b) === 'cancelOrder' && (
                   <Button size="sm" variant="danger" disabled={busy !== null} onClick={() => void run(b.id, () => api.routingCancel(b.id))}>{t('linked.holdersCancel')}</Button>
                 )}
               </span>
@@ -51,8 +52,9 @@ export function LocationHolders({ code, isBuffer, onChanged }: { code: string; i
       )}
       {open && (
         <div className="notice notice-warn" role="status">
-          {t('linked.holdersReconOpen')}{' '}
-          <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => void run(open.id, () => api.bufferMismatchResolve(open.id, ''))}>{t('linked.holdersCloseRecon')}</Button>
+          {t(canAct ? 'linked.holdersReconOpen' : 'linked.holdersReconOpenView')}{' '}
+          {canAct && <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => void run(open.id, () => api.bufferMismatchResolve(open.id, ''))}>{t('linked.holdersCloseRecon')}</Button>}
+          <div className="small" data-recon-detail>{t('linked.holdersReconDetail', { inv: t(open.inventoryOccupied ? 'linked.holdersOccupied' : 'linked.holdersEmpty'), n: open.rackCount, sensor: t(open.sensorOccupied ? 'linked.holdersOccupied' : 'linked.holdersEmpty'), at: formatDateTime(open.detectedAt) })}</div>
         </div>
       )}
     </section>

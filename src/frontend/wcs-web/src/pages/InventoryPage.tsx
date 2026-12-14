@@ -231,7 +231,7 @@ export function InventoryPage({ compact = false }: { compact?: boolean } = {}) {
                   ))}
                 </ul>
               )}
-              {isAdmin && <LocationHolders code={current.code} isBuffer={current.type === 'Buffer'} onChanged={() => { locations.reload(); racks.reload() }} />}
+              <LocationHolders code={current.code} isBuffer={current.type === 'Buffer'} canAct={isAdmin} onChanged={() => { locations.reload(); racks.reload() }} />
             </>
           ) : (
             <EmptyState title={t('inventory.noneSelected')} hint={t('inventory.noneSelectedHint')} />
