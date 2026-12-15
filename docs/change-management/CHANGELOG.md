@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-163 Diagnostic logging for steps that stall after continueTask (2026-12-15) – owner approved
+
+- Log only: escalating warning/error (180 s / 600 s) when the AMR has not left after an accepted continueTask, with the AMR fleet state and the station PLC signals; the RCS task status is probed every 30 s and logged on change; the fleet poll logs AMR status/stop/exclType/pod changes. No migration, no change to orders, dispatch, cancel or PLC.
+
 ## CR-161 What holds a location, visible to every role (2026-12-14) – owner approved
 
 - `GET /api/inventory/locations/{code}/holders` is now read only for every signed-in role; the holders list shows to all roles (cancel/close stay Admin); a Buffer under reconciliation shows stock vs sensor, time and that it is not caused by one order. No migration, no change to orders or PLC.

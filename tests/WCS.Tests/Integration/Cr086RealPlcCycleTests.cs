@@ -1024,6 +1024,41 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task CR163_an_AMR_that_does_not_leave_after_continueTask_gives_a_warning_then_an_error_and_nothing_is_sent_or_changed()
+    {
+        await using var s = await SiteAsync();
+        var (order, task) = await RequestedAsync(s);
+        await s.Callback(task, "applyToAgv", "E1_1"); await s.Plc("E1", Ready, 1);
+        Assert.Equal(1, s.Rcs.Count("continueTask"));
+        await s.Cycle();
+        Assert.Equal(0, await s.H.Db(db => db.RoutingEvents.CountAsync(x => x.Kind.StartsWith("WAIT_AFTER_CONTINUE"))));       // too early
+        s.H.Clock.Advance(TimeSpan.FromSeconds(181)); await s.Cycle(); await s.Cycle();
+        Assert.Equal(1, await s.H.Db(db => db.RoutingEvents.CountAsync(x => x.Kind == "WAIT_AFTER_CONTINUE_WARNING")));        // once
+        Assert.Equal(0, await s.H.Db(db => db.RoutingEvents.CountAsync(x => x.Kind == "WAIT_AFTER_CONTINUE_CRITICAL")));
+        s.H.Clock.Advance(TimeSpan.FromSeconds(500)); await s.Cycle(); await s.Cycle();
+        Assert.Equal(1, await s.H.Db(db => db.RoutingEvents.CountAsync(x => x.Kind == "WAIT_AFTER_CONTINUE_CRITICAL")));
+        Assert.Equal(1, await s.H.Db(db => db.RoutingEvents.CountAsync(x => x.Kind == "WAIT_AFTER_CONTINUE_WARNING")));
+        var detail = await s.H.Db(db => db.RoutingEvents.Where(x => x.Kind == "WAIT_AFTER_CONTINUE_CRITICAL").Select(x => x.Detail).SingleAsync());
+        Assert.Contains("PLC E1", detail);                                                                                    // the station signals are in the entry
+        Assert.Equal(1, s.Rcs.Count("continueTask"));                                                                         // nothing was sent again
+        Assert.Equal(0, s.Rcs.Count("cancelTask"));
+        Assert.NotEqual(OrderState.Cancelled, (await s.Order())!.State);                                                      // the order is not touched
+    }
+
+    [Fact]
+    public void CR163_the_runtime_memory_logs_a_changed_status_at_once_and_an_unchanged_one_only_after_the_repeat_time()
+    {
+        var m = new PlanRuntimeMemory(); var t0 = DateTimeOffset.UnixEpoch; var repeat = TimeSpan.FromSeconds(300);
+        Assert.True(m.Observe("k", "2|22444", t0, repeat));
+        Assert.False(m.Observe("k", "2|22444", t0.AddSeconds(30), repeat));
+        Assert.True(m.Observe("k", "9|22444", t0.AddSeconds(31), repeat));       // changed
+        Assert.True(m.Observe("k", "9|22444", t0.AddSeconds(400), repeat));      // repeated after the repeat time
+        Assert.True(m.Probe("p", t0, TimeSpan.FromSeconds(30)));
+        Assert.False(m.Probe("p", t0.AddSeconds(10), TimeSpan.FromSeconds(30)));
+        Assert.True(m.Probe("p", t0.AddSeconds(31), TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
     public async Task CR107_manual_trigger_mode_waits_for_the_operator_to_create_the_task_and_to_let_the_AMR_in()
     {
         await using var s = await SiteAsync(common: true);

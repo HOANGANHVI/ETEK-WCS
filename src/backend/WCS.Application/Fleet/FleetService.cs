@@ -64,9 +64,10 @@ public sealed class FleetService(IRcsFleetQuery query, IRcsFleetRepository repo,
         }
 
         bool wasOk = false, changed = false; int count = 0, failures = 0, newAmrs = 0, missingAmrs = 0;
+        var transitions = new List<string>();   // CR-163: what changed in the state of an AMR (log only)
         await uow.ExecuteAsync(async t =>
         {
-            changed = false;
+            changed = false; transitions.Clear();
             var s = await repo.GetStateAsync(Source, t);
             if (s is null) { s = new RcsFleetState(Source); repo.AddState(s); }
             wasOk = s.LastAttemptOk;
@@ -88,6 +89,8 @@ public sealed class FleetService(IRcsFleetQuery query, IRcsFleetRepository repo,
                     repo.Add(snap);
                     changed = true; newAmrs++;                                                // a new AMR appeared
                 }
+                if (snap.Status != a.Status || snap.Stop != a.Stop || snap.ExclType != a.ExclType || snap.PodCode != a.PodCode)
+                    transitions.Add($"{a.RobotCode}: status {snap.Status ?? "-"} -> {a.Status ?? "-"}, stop {snap.Stop ?? "-"} -> {a.Stop ?? "-"}, exclType {snap.ExclType ?? "-"} -> {a.ExclType ?? "-"}, pod {snap.PodCode ?? "-"} -> {a.PodCode ?? "-"}, battery {a.Battery ?? "-"}, position ({a.PosX ?? "-"},{a.PosY ?? "-"}) map {a.MapCode ?? "-"}, speed {a.Speed ?? "-"}");
                 if (snap.Apply(a.RobotDir, a.RobotIp, a.Battery, a.PosX, a.PosY, a.MapCode, a.Speed, a.Status, a.ExclType, a.Stop, a.PodCode, a.PodDir, path, now)) changed = true;
             }
             missingAmrs = known.Values.Count(k => result.Amrs.All(a => a.RobotCode != k.RobotCode));
@@ -99,6 +102,8 @@ public sealed class FleetService(IRcsFleetQuery query, IRcsFleetRepository repo,
             return 0;
         }, ct);
 
+        foreach (var line in transitions)   // CR-163: the AMR state as the RCS reported it, only when status / stop / exclusion / pod changed
+            using (Scope(false)) logger.LogInformation("RCS AMR state changed: {Transition:l}. {EventCode}", line, "RCS_AMR_STATE_CHANGED");
         if (!string.IsNullOrEmpty(result.MapCode)) _lastMapCode = result.MapCode;
         var durationMs = result.LatencyMs ?? pollWatch.ElapsedMilliseconds;
         if (result.Success)

@@ -23,7 +23,7 @@ public sealed record PlanCallbackResult(bool Applied, string Message, bool Defer
 /// </summary>
 public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, RcsPlanService plans, IRoutingRepository routing, ILocationRepository locations, IRouteEngine engine, StationTransactionService stations,
     IRcsSequenceContinue continues, RcsIntegrationService integration, IRcsIntegrationRepository integrationRepo, PlcSimulationState simulation, PlcHandshakeState registers, IPlcEvents plcEvents, IClock clock,
-    IRcsDispatchGuard guard, IRcsClient rcsClient, PlanRuntimeMemory memory, IOptions<RouteEngineOptions> routeOptions, ILogger<RcsPlanHandshake> logger)
+    IRcsDispatchGuard guard, IRcsClient rcsClient, WCS.Application.Fleet.IRcsFleetRepository fleet, WCS.Application.Fleet.IRcsFleetQuery fleetQuery, PlanRuntimeMemory memory, IOptions<RouteEngineOptions> routeOptions, ILogger<RcsPlanHandshake> logger)
 {
     public const string TriggerPrefix = "seq:";
     /// <summary>CR-107: a step ended by a PLC error 10 or a PLC failure while the AMR is in the station: AGV_ 0, Mission_Feedback 10 until an Admin resets. A failed PLC evaluation: 0 / 0.</summary>
@@ -658,7 +658,9 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         foreach (var (legId, code) in due)
         {
             if (!memory.Ask(legId, clock.UtcNow, TimeSpan.FromSeconds(1))) continue;
-            if ((await query(code, ct)).Status != RcsTaskStatus.Completed) continue;
+            var info = await query(code, ct);
+            ObserveStatus(legId, LegPhase.Drop, code, info);
+            if (info.Status != RcsTaskStatus.Completed) continue;
             var hand = false; var applied = false;
             await uow.ExecuteAsync(async t =>
             {
@@ -692,11 +694,69 @@ public sealed class RcsPlanHandshake(IUnitOfWork uow, IRcsPlanRepository repo, R
         return ((int)Math.Max(0, (clock.UtcNow - since.Value).TotalSeconds), limit);
     }
 
+    /// <summary>CR-163: log (never act on) what the RCS answered about the task of a waiting step: at once when it changed, again after StatusLogRepeatSeconds when it did not.</summary>
+    private void ObserveStatus(Guid legId, LegPhase phase, string requestCode, RcsTaskInfo info)
+    {
+        var o = routeOptions.Value;
+        if (!memory.Observe($"{legId}:{phase}", $"{info.Status}|{info.AgvCode}", clock.UtcNow, TimeSpan.FromSeconds(Math.Max(1, o.StatusLogRepeatSeconds)))) return;
+        logger.LogInformation("RCS task status of leg {LegId} {Phase} (request {RequestCode:l}): status {Status}, AMR {Agv:l}, RCS task {RcsTask:l}. {EventCode}",
+            legId, phase, requestCode, info.Status, info.AgvCode ?? "-", info.RcsTaskCode ?? "-", "RCS_TASK_STATUS_OBSERVED");
+    }
+
+    /// <summary>CR-163: while a step waits for the "left" callback, ask the RCS about the task now and then and LOG the answer. Read only; nothing is decided from it.</summary>
+    public async Task<int> ProbeWaitingAsync(Func<string, CancellationToken, Task<RcsTaskInfo>> query, CancellationToken ct = default)
+    {
+        var every = routeOptions.Value.StatusProbeSeconds;
+        if (every <= 0) return 0;
+        var due = await uow.ExecuteAsync(async t => (await ActiveStepsAsync(t))
+            .Where(x => x.S is { Stage: LegTriggerStage.Continuing, PermittedAt: not null } && !Shadow(x.R.Plan))
+            .Select(x => (x.R.Leg.Id, x.Phase, x.R.Leg.AgvRequestCode)).ToList(), ct);
+        var n = 0;
+        foreach (var (legId, phase, code) in due)
+        {
+            if (!memory.Probe($"{legId}:{phase}", clock.UtcNow, TimeSpan.FromSeconds(every))) continue;
+            try { ObserveStatus(legId, phase, code, await query(code, ct)); n++; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The RCS task status of leg {LegId} {Phase} could not be read. {EventCode}", legId, phase, "RCS_TASK_STATUS_PROBE_FAILED"); }
+        }
+        return n;
+    }
+
+    /// <summary>CR-163: what the RCS fleet and the PLC station looked like when a step has waited too long after continueTask. Text for the log only.</summary>
+    private async Task<string> StallContextAsync(Running r, LegPhase phase, CancellationToken t)
+    {
+        var station = Station(r.Leg, phase);
+        string amr = "no AMR code on the leg";
+        if (r.Leg.RobotCode is { Length: > 0 } code)
+        {
+            var s = (await fleet.ListAsync(fleetQuery.Source, t)).FirstOrDefault(x => x.RobotCode == code);
+            amr = s is null ? $"AMR {code}: not in the last fleet answer"
+                : $"AMR {code}: status {s.Status ?? "-"}, stop {s.Stop ?? "-"}, exclType {s.ExclType ?? "-"}, battery {s.Battery ?? "-"}, position ({s.PosX ?? "-"},{s.PosY ?? "-"}) map {s.MapCode ?? "-"}, pod {s.PodCode ?? "-"}, last seen {s.LastSeenAt:HH:mm:ss}Z";
+        }
+        var port = (await routing.ListLinkedPortsAsync(t)).FirstOrDefault(p => string.Equals(p.LocationCode, station, StringComparison.OrdinalIgnoreCase));
+        var plc = port is null ? "no PLC port" : string.Join(", ", (await repo.ListSignalsAsync(t)).Where(x => string.Equals(x.Station, port.Id, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(x => x.Signal).Select(g => g.OrderByDescending(x => x.ChangedAt).First()).Select(x => $"{x.Signal}={x.Value} (since {x.ChangedAt:HH:mm:ss}Z)"));
+        return $"{amr}; PLC {station}: {plc}";
+    }
+
     /// <summary>A warning, once per step, when the AMR or the PLC keeps a step waiting longer than the limit. Nothing is changed or sent.</summary>
     public Task WarnOverdueAsync(CancellationToken ct = default) => uow.ExecuteAsync(async t =>
     {
         foreach (var (r, phase, s) in await ActiveStepsAsync(t))
         {
+            if (s is { Stage: LegTriggerStage.Continuing, PermittedAt: { } permitted } && !Shadow(r.Plan))
+            {   // CR-163: the AMR was let go on and has not left: warning, then error, with the AMR and the station as they are now
+                var waited = (int)Math.Max(0, (clock.UtcNow - permitted).TotalSeconds);
+                var (warn, crit) = (routeOptions.Value.ContinueWaitWarningSeconds, routeOptions.Value.ContinueWaitCriticalSeconds);
+                foreach (var (limit, code, error) in new[] { (crit, "WAIT_AFTER_CONTINUE_CRITICAL", true), (warn, "WAIT_AFTER_CONTINUE_WARNING", false) })
+                {
+                    if (limit <= 0 || waited < limit || !memory.Warn(r.Leg.Id, phase.ToString(), code)) continue;
+                    var context = await StallContextAsync(r, phase, t);
+                    Event(r, code, $"{Station(r.Leg, phase)} {phase}: continueTask was accepted {waited} s ago and the AMR has not left; {context}", "WCS");
+                    if (error) logger.LogError("Step {Phase} of {Station}: the AMR has not left {Seconds} s after continueTask. {Context:l} {EventCode}", phase, Station(r.Leg, phase), waited, context, code);
+                    else logger.LogWarning("Step {Phase} of {Station}: the AMR has not left {Seconds} s after continueTask. {Context:l} {EventCode}", phase, Station(r.Leg, phase), waited, context, code);
+                    break;   // the error level includes the warning: one entry per pass is enough
+                }
+            }
             var pick = phase == LegPhase.Drop ? await repo.GetStateAsync(r.Leg.Id, LegPhase.Pick, t) : null;
             if (Waiting(r, phase, s, pick) is not { } w || w.Seconds < w.Limit) continue;
             var stage = (s?.Stage ?? LegTriggerStage.AwaitArrival).ToString();
