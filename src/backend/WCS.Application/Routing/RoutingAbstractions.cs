@@ -60,6 +60,15 @@ public sealed class RouteEngineOptions
     /// <summary>CR-107: without the last "left" callback, an RCS task status 9 (completed) this long after the drop was released counts as the AMR having left.</summary>
     public int ExitByStatusSeconds { get; set; } = 5;
 
+    /// <summary>CR-163 (diagnostic log only): a warning when the AMR has not left this long after continueTask was permitted. 0 = no warning.</summary>
+    public int ContinueWaitWarningSeconds { get; set; } = 180;
+    /// <summary>CR-163: an error-level log (the step is still not touched) after this long. 0 = none.</summary>
+    public int ContinueWaitCriticalSeconds { get; set; } = 600;
+    /// <summary>CR-163: while a step waits for "left", the RCS task status is read this often and LOGGED (read only; nothing is decided from it). 0 = off.</summary>
+    public int StatusProbeSeconds { get; set; } = 30;
+    /// <summary>CR-163: an unchanged RCS task status is logged again after this long; a changed one is logged at once.</summary>
+    public int StatusLogRepeatSeconds { get; set; } = 300;
+
     /// <summary>CR-108 (project owner): an order of a physical PLC request is sent to the RCS only while the station it takes from still asks (1) and the PLC station it brings to still asks (2).
     /// A waiting order whose station withdrew is cancelled; false = the behaviour before CR-108.</summary>
     public bool CancelWaitingOnWithdraw { get; set; } = true;

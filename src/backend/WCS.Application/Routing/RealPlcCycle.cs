@@ -61,6 +61,8 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The AMR of a task could not be asked from the RCS. {EventCode}", "PLC_AMR_QUERY_FAILED"); }
         try { await handshake.ExitByStatusAsync(dispatcher.QueryAsync, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The RCS task status could not be checked. {EventCode}", "RCS_PLAN_EXIT_QUERY_FAILED"); }
+        try { await handshake.ProbeWaitingAsync(dispatcher.QueryAsync, ct); }   // CR-163: log only
+        catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The RCS task status probe failed. {EventCode}", "RCS_TASK_STATUS_PROBE_FAILED"); }
         try { await handshake.WarnOverdueAsync(ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "The waiting steps could not be checked. {EventCode}", "WAIT_CHECK_FAILED"); }
         try { await FeedbackAsync(ports, ct); }
