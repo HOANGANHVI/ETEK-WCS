@@ -837,6 +837,9 @@ public sealed partial class RouteEngine(
                     await ReleaseLegReservationsAsync(leg, t);
                     await stations.CloseForRejectedLegAsync(leg, t);   // CR-050: its untouched ports too, otherwise nothing could ever release them
                     leg.TransitionTo(LegState.Failed, $"AGV_REJECTED: {result.Reason}", WaitKind.None, clock.UtcNow);
+                    // CR-164: keep what the AGV system answered, in the order history and in the log (the real adapter does not log it itself)
+                    Event(order, leg, null, "LEG_REJECTED", result.Reason is { Length: > 1000 } ? result.Reason[..1000] : result.Reason);
+                    logger.LogWarning("The AGV system refused the task of {Source} -> {Destination} (request {RequestCode}): {Reason}. {EventCode}", leg.SourceLocationCode, leg.DestinationLocationCode, leg.AgvRequestCode, result.Reason ?? "-", "RCS_LEG_REFUSED");
                     FailOrder(order, "LEG_REJECTED_BY_AGV_SYSTEM");
                     await EndExchangePartnerAfterRejectionAsync(order, t);   // CR-073
                     break;
@@ -845,7 +848,11 @@ public sealed partial class RouteEngine(
                     // CR-042: recorded when the reason is new or has changed, not on every pass
                     var reason = result.Reason is { Length: > 1000 } ? result.Reason[..1000] : result.Reason;
                     if (await routing.GetLastLegEventAsync(leg.Id, "LEG_DISPATCH_PENDING", t) is not { } last || last.Detail != reason)
+                    {
                         Event(order, leg, null, "LEG_DISPATCH_PENDING", reason);
+                        if (result.Outcome == LegDispatchOutcome.Unknown)   // CR-164: an unclear answer of the AGV system, once per reason
+                            logger.LogWarning("The answer to the task of {Source} -> {Destination} (request {RequestCode}) is unclear: {Reason}. {EventCode}", leg.SourceLocationCode, leg.DestinationLocationCode, leg.AgvRequestCode, reason ?? "-", "RCS_LEG_ANSWER_UNKNOWN");
+                    }
                     break;
             }
             return 0;

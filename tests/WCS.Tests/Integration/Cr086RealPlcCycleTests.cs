@@ -221,6 +221,41 @@ public class Cr086RealPlcCycleTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task CR164_a_station_whose_order_the_RCS_refused_keeps_Mission_Feedback_10_without_flipping_and_the_answer_of_the_RCS_is_recorded()
+    {
+        await using var s = await SiteAsync();
+        s.Rcs.NextCreateCode = "1";
+        await s.Plc("E2", Request, 2); await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        Assert.Equal(OrderState.Failed, (await s.Order())!.State);
+        for (var i = 0; i < 6; i++) await s.Cycle();
+        Assert.Equal(10, await s.Register("E1", Feedback));
+        Assert.Equal([10], (await s.Writes()).Where(w => w.Station == "E1" && w.Signal == Feedback).Select(w => w.Value));   // written once, never 10 / 0 / 10
+        var detail = await s.H.Db(db => db.RoutingEvents.Where(x => x.Kind == "LEG_REJECTED").Select(x => x.Detail).SingleAsync());
+        Assert.Contains("position is locked by another task", detail);
+    }
+
+    [Fact]
+    public async Task CR164_a_station_with_an_old_failed_order_that_now_receives_a_rack_shows_the_AMR_number_without_flipping()
+    {
+        await using var s = await SiteAsync();
+        s.Rcs.NextCreateCode = "1";
+        await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        var failed = (await s.Order())!;
+        Assert.Equal(OrderState.Failed, failed.State);
+        await s.Plc("E1", Request, 0); s.H.Clock.Advance(TimeSpan.FromSeconds(10)); await s.Cycle();
+        await s.Plc("E2", Request, 2); await s.Plc("E1", Request, 1); await s.Kit.TickAsync();
+        var order = await s.H.Db(db => db.TransportOrders.AsNoTracking().SingleAsync(x => x.Id != failed.Id));
+        var task = await s.H.Db(db => db.TransportLegs.AsNoTracking().Where(l => l.OrderId == order.Id).Select(l => l.AgvRequestCode).SingleAsync());
+        // TEST ONLY: E2 still points at the old failed order (as a station does that made a request before)
+        await s.H.Db(async db => await db.Database.ExecuteSqlRawAsync("UPDATE plc_signal_memory SET \"OrderId\" = {0} WHERE \"Station\" = 'E2'", failed.Id));
+        await s.Callback(task, "applyToAgv", "E1_1");
+        for (var i = 0; i < 6; i++) await s.Cycle();
+        Assert.Equal(2, await s.Register("E2", Feedback));
+        Assert.Equal([2], (await s.Writes()).Where(w => w.Station == "E2" && w.Signal == Feedback && w.OrderId == order.Id).Select(w => w.Value));
+        Assert.DoesNotContain(await s.Writes(), w => w.Station == "E2" && w.Signal == Feedback && w.Value == 10);
+    }
+
+    [Fact]
     public async Task A_process_on_the_common_configuration_runs_with_positions_taken_from_the_location_codes()
     {
         await using var s = await SiteAsync(common: true);

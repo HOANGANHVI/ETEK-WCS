@@ -1,5 +1,9 @@
 # Change Log
 
+## CR-164 Mission_Feedback flipping 10/0 and the RCS answer of a refused task (2026-12-16) – owner approved, defect fix
+
+- A station whose own order failed keeps Mission_Feedback = 10 instead of 10 and 0 alternating every cycle (conflict of CR-107 and CR-154); a rack coming to it from another order shows that AMR. A refused task records the RCS answer (LEG_REJECTED, RCS_LEG_REFUSED). No migration.
+
 ## CR-163 Diagnostic logging for steps that stall after continueTask (2026-12-15) – owner approved
 
 - Log only: escalating warning/error (180 s / 600 s) when the AMR has not left after an accepted continueTask, with the AMR fleet state and the station PLC signals; the RCS task status is probed every 30 s and logged on change; the fleet poll logs AMR status/stop/exclType/pod changes. No migration, no change to orders, dispatch, cancel or PLC.
