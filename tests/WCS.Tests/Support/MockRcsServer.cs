@@ -45,6 +45,8 @@ public sealed class MockRcsServer : IAsyncDisposable
     public string? GeneratedTaskIdPrefix { get; set; }
     /// <summary>CR-080: the next continueTask answers this code (the task is not continued).</summary>
     public string? NextContinueCode { get; set; }
+    /// <summary>CR-164: the answer code of the next genAgvSchedulingTask only (nothing is stored).</summary>
+    public string? NextCreateCode { get; set; }
     /// <summary>CR-080: the next continueTask is applied but answered only after this delay: a timeout with an unknown result.</summary>
     public TimeSpan DelayNextContinue { get; set; }
 
@@ -91,6 +93,7 @@ public sealed class MockRcsServer : IAsyncDisposable
             case "genAgvSchedulingTask":
             {
                 if (FailNextCreateBeforeStoring) { FailNextCreateBeforeStoring = false; return Results.StatusCode(500); }
+                if (NextCreateCode is { } refused) { NextCreateCode = null; return Answer(refused, "position is locked by another task", reqCode); }
                 var taskCode = Str(root, "taskCode"); var taskTyp = Str(root, "taskTyp");
                 if (taskTyp.Length == 0) return Answer("1", "taskTyp is required", reqCode);
                 if (!root.TryGetProperty("positionCodePath", out var path) || path.ValueKind != JsonValueKind.Array || path.GetArrayLength() == 0) return Answer("1", "wbCode or positionCodePath is required", reqCode);

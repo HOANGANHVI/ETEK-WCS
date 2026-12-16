@@ -274,6 +274,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
     /// <summary>The register of the station that sent the last request follows that order.</summary>
     private Task FeedbackAsync(IReadOnlyList<Port> ports, CancellationToken ct) => uow.ExecuteAsync(async t =>
     {
+        var drops = await IncomingDropsAsync(t);
         foreach (var port in ports)
         {
             if (await repo.GetSignalAsync(port.Station, PlcSignalNames.MissionRequest, t) is not { OrderId: { } orderId }) continue;
@@ -283,6 +284,9 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             var step = order.Legs.OrderByDescending(l => l.Sequence).FirstOrDefault() is { } leg0 ? (await repo.ListStatesAsync(leg0.Id, t))
                 .Where(s => string.Equals(s.Phase == LegPhase.Pick ? leg0.SourceLocationCode : leg0.DestinationLocationCode, port.Location, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(s => s.Phase).FirstOrDefault() : null;
+            // CR-164: the own order has ended and another order is bringing a rack here: that order tells the station its AMR (CR-154). Both writing made the register flip. A latched PLC error stays.
+            var faulted = step is { Stage: LegTriggerStage.Failed } && step.Note?.StartsWith(RcsPlanHandshake.FaultNote, StringComparison.Ordinal) == true;
+            if (order.IsTerminal && !faulted && drops.ContainsKey(port.Location)) continue;
             int value;
             if (step is { Stage: LegTriggerStage.Completed }) value = 0;
             else if (step is { Stage: LegTriggerStage.Failed }) value = step.Note?.StartsWith(RcsPlanHandshake.FaultNote, StringComparison.Ordinal) == true ? 10 : 0;
@@ -293,7 +297,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             else value = 0;
             if (last?.Value != value) repo.Add(new PlcWriteRecord(port.Station, PlcSignalNames.Feedback, value, orderId, port.Shadow, clock.UtcNow));
         }
-        await DropFeedbackAsync(ports, t);
+        await DropFeedbackAsync(ports, drops, t);
         return 0;
     }, ct);
 
@@ -303,9 +307,8 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
     /// door. AGV_RequestTranfer of that station is still written when the AMR reaches the door (unchanged). A station that has an order of its own open (it made a request) keeps the value of its own order
     /// (the CR-107 / CR-098 rule above); the arrival at its door still writes as in CR-122. A drop station is cleared (0) when the order ended before the AMR came (cancelled, failed). No new switch.
     /// </summary>
-    private async Task DropFeedbackAsync(IReadOnlyList<Port> ports, CancellationToken t)
+    private async Task<Dictionary<string, (TransportOrder Order, string Robot)>> IncomingDropsAsync(CancellationToken t)
     {
-        if (ports.Count == 0) return;
         var drops = new Dictionary<string, (TransportOrder Order, string Robot)>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in await routing.ListOpenOrderIdsAsync(200, t))   // the states of a leg are created only when the AMR gets to a door: the order and its leg are the source
         {
@@ -315,10 +318,17 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             if (await plans.EnabledAsync(order.ProcessCode, t) is null) continue;
             drops.TryAdd(station, (order, robot));
         }
+        return drops;
+    }
+
+    private async Task DropFeedbackAsync(IReadOnlyList<Port> ports, Dictionary<string, (TransportOrder Order, string Robot)> drops, CancellationToken t)
+    {
+        if (ports.Count == 0) return;
         var recent = (await repo.RecentWritesAsync(300, t)).Where(w => w.Signal == PlcSignalNames.Feedback).OrderByDescending(w => w.CreatedAt).ToList();
         foreach (var port in ports)
         {
-            var owner = await repo.GetSignalAsync(port.Station, PlcSignalNames.MissionRequest, t) is { OrderId: { } own } && await routing.GetOrderAsync(own, t) is { IsTerminal: false };
+            var own = (await repo.GetSignalAsync(port.Station, PlcSignalNames.MissionRequest, t))?.OrderId;
+            var owner = own is { } mine && await routing.GetOrderAsync(mine, t) is { IsTerminal: false };
             if (owner) continue;   // the requesting station of an open order: its own order decides (above)
             if (drops.TryGetValue(port.Location, out var drop))
             {
@@ -331,6 +341,7 @@ public sealed class RealPlcCycle(IUnitOfWork uow, IRcsPlanRepository repo, RcsPl
             }
             else if (recent.FirstOrDefault(w => w.Value != 0 && string.Equals(w.Station, port.Station, StringComparison.OrdinalIgnoreCase)) is { } held
                 && held.OrderId != Guid.Empty
+                && held.OrderId != own   // CR-164: the value of the station's OWN order is decided above (10 of a failed order stays); clearing it here made the register flip 10 / 0 every cycle
                 && !recent.Any(w => w.Value == 0 && w.OrderId == held.OrderId && w.CreatedAt >= held.CreatedAt && string.Equals(w.Station, port.Station, StringComparison.OrdinalIgnoreCase))   // not cleared yet
                 && await routing.GetOrderAsync(held.OrderId, t) is { IsTerminal: true })
                 repo.Add(new PlcWriteRecord(port.Station, PlcSignalNames.Feedback, 0, held.OrderId, port.Shadow, clock.UtcNow));   // the order ended before the AMR came: the station is cleared
